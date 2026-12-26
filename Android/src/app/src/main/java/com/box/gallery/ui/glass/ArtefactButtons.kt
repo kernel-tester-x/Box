@@ -408,13 +408,15 @@ fun DeskChip(
   modifier: Modifier = Modifier,
 ) {
   val c = clear
+  val selectedFill = if (c.dark) Color(0xFFE2E8F0) else Color(0xFF0F172A)
+  val selectedInk = if (c.dark) Color(0xFF0F172A) else Color.White
   val fill by animateColorAsState(
-    targetValue = if (selected) Candy.Chip else Color.Transparent,
+    targetValue = if (selected) selectedFill else Color.Transparent,
     animationSpec = tween(220),
     label = "desk_chip_fill",
   )
   val ink by animateColorAsState(
-    targetValue = if (selected) Color(0xFF172033) else c.ink,
+    targetValue = if (selected) selectedInk else c.inkSoft,
     animationSpec = tween(220),
     label = "desk_chip_ink",
   )
