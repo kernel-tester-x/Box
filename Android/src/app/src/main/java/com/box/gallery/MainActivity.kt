@@ -16,24 +16,14 @@
 
 package com.box.gallery
 
-import android.animation.ObjectAnimator
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
-import android.view.View
 import android.view.WindowManager
-import android.view.animation.DecelerateInterpolator
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,12 +48,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.core.animation.doOnEnd
 import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import com.box.gallery.ui.glass.GlassSettings
+import com.box.gallery.ui.glass.MotionSettings
+import com.box.gallery.ui.theme.AppFont
+import com.box.gallery.ui.theme.ClearAppearance
+import com.google.ai.edge.gallery.GalleryApp
 import com.google.ai.edge.gallery.security.AppLockManager
 import com.google.ai.edge.gallery.security.BiometricEncryptionManager
 import com.google.ai.edge.gallery.security.BiometricHelper
@@ -71,11 +66,9 @@ import com.google.ai.edge.gallery.security.PassphraseHolder
 import com.google.ai.edge.gallery.security.SecurityAuditLog
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 import com.google.ai.edge.gallery.ui.theme.GalleryTheme
-import com.google.ai.edge.gallery.GalleryApp
 import com.google.ai.edge.litertlm.ExperimentalApi
 import com.google.ai.edge.litertlm.ExperimentalFlags
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
@@ -89,12 +82,18 @@ class MainActivity : FragmentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
 
+    // Load Artefact Liquid Glass, Motion, Font, and Appearance preferences.
+    GlassSettings.load(this)
+    MotionSettings.load(this)
+    AppFont.load(this)
+    ClearAppearance.load(this)
+
     // Box: Initialize biometric authentication, app lock, and DB encryption
     biometricHelper = BiometricHelper(this)
     AppLockManager.init(this)
     BiometricEncryptionManager.init(this)
 
-    // Box: Apply FLAG_SECURE based on user preference; observe for runtime changes.No new features.
+    // Box: Apply FLAG_SECURE based on user preference; observe for runtime changes.
     lifecycleScope.launch {
       AppLockManager.screenshotsEnabled.collect { enabled ->
         if (enabled) {
@@ -110,14 +109,12 @@ class MainActivity : FragmentActivity() {
 
     SecurityAuditLog.log(this, "APP_LAUNCHED")
 
-    // Debug: Dump all intent extras to see what FCM unloads
     intent.extras?.let { extras ->
       for (key in extras.keySet()) {
         Log.d(TAG, "onCreate Extra -> Key: $key, Value: ${extras.get(key)}")
       }
     }
 
-    // Convert FCM Console data extras to intent data for GalleryNavGraph to pick up
     intent.getStringExtra("deeplink")?.let { link ->
       Log.d(TAG, "onCreate: Found deeplink extra: $link")
       if (link.startsWith("http://") || link.startsWith("https://")) {
@@ -135,7 +132,7 @@ class MainActivity : FragmentActivity() {
 
       setContent {
         GalleryTheme {
-          Surface(modifier = Modifier.fillMaxSize()) {
+          Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
             val dbEncEnabled by BiometricEncryptionManager.isEnabledFlow.collectAsState()
             val dbDecrypted by PassphraseHolder.isSet.collectAsState()
 
@@ -156,17 +153,13 @@ class MainActivity : FragmentActivity() {
 
     modelManagerViewModel.loadModelAllowlist()
 
-    // Disable the system splash screen's custom exit animation and just show content.
-    val splashScreen = installSplashScreen()
+    installSplashScreen()
     setContent()
 
     enableEdgeToEdge()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      // Fix for three-button nav not properly going edge-to-edge.
-      // See: https://issuetracker.google.com/issues/298296168
       window.isNavigationBarContrastEnforced = false
     }
-    // Keep the screen on while the app is running for a better demo experience.
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
   }
 
@@ -174,7 +167,6 @@ class MainActivity : FragmentActivity() {
     super.onNewIntent(intent)
     setIntent(intent)
 
-    // Debug: Dump all intent extras to see what FCM unloads
     intent.extras?.let { extras ->
       for (key in extras.keySet()) {
         Log.d(TAG, "onNewIntent Extra -> Key: $key, Value: ${extras.get(key)}")
@@ -195,7 +187,6 @@ class MainActivity : FragmentActivity() {
   override fun onResume() {
     super.onResume()
 
-    // Box: Biometric app lock — prompt once per session if opted in.
     if (AppLockManager.isBiometricLockEnabled() && !isAuthenticated &&
         biometricHelper.canAuthenticate() == BiometricHelper.BiometricStatus.AVAILABLE) {
       biometricHelper.authenticate(
@@ -214,7 +205,6 @@ class MainActivity : FragmentActivity() {
         }
       )
     }
-
   }
 
   companion object {
@@ -248,7 +238,6 @@ private fun DbLockedScreen(activity: FragmentActivity) {
         isPrompting = false
       },
       onError = { code, msg ->
-        // 5=ERROR_CANCELED, 10=ERROR_USER_CANCELED, 13=ERROR_NEGATIVE_BUTTON
         if (code != 5 && code != 10 && code != 13) error = msg.toString()
         isPrompting = false
       },

@@ -19,14 +19,22 @@ package com.google.ai.edge.gallery
 import androidx.compose.runtime.Composable
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
+import com.box.gallery.ui.glass.Aurora
+import com.box.gallery.ui.glass.AuroraMoods
+import com.box.gallery.ui.glass.GlassStage
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 import com.google.ai.edge.gallery.ui.navigation.GalleryNavHost
 
-/** Top level composable representing the main screen of the application. */
+/** Top level composable wrapped in Artefact's GlassStage + Aurora sky backdrop. */
 @Composable
 fun GalleryApp(
   navController: NavHostController = rememberNavController(),
   modelManagerViewModel: ModelManagerViewModel,
 ) {
-  GalleryNavHost(navController = navController, modelManagerViewModel = modelManagerViewModel)
+  GlassStage(
+    wallpaper = { Aurora(AuroraMoods.Desk) },
+    screens = {
+      GalleryNavHost(navController = navController, modelManagerViewModel = modelManagerViewModel)
+    },
+  )
 }
