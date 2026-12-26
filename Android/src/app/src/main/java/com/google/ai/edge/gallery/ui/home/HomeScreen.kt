@@ -134,6 +134,7 @@ import com.google.ai.edge.gallery.ui.common.rememberDelayedAnimationProgress
 import com.google.ai.edge.gallery.ui.common.tos.AppTosDialog
 import com.google.ai.edge.gallery.ui.common.tos.TosViewModel
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
+import com.box.gallery.ui.glass.groupAlpha
 import com.google.ai.edge.gallery.ui.theme.customColors
 import com.google.ai.edge.gallery.ui.theme.homePageTitleStyle
 import kotlinx.coroutines.delay
@@ -339,107 +340,45 @@ fun HomeScreen(
         },
         gesturesEnabled = drawerState.isOpen,
       ) {
-        Scaffold(
-          containerColor = Color.Black, // Black background
-          topBar = {
-            // Top bar animation:
-            //
-            // Fade in and move down at the same time.
-            val progress =
-              if (!enableAnimation) 1f
-              else
-                rememberDelayedAnimationProgress(
-                  initialDelay = ANIMATION_INIT_DELAY - 50,
-                  animationDurationMs = TOP_APP_BAR_ANIMATION_DURATION,
-                  animationLabel = "top bar",
-                )
-            Box(
-              modifier =
-                Modifier.graphicsLayer {
-                  alpha = progress
-                  translationY = ((-16).dp * (1 - progress)).toPx()
-                }
-            ) {
-              GalleryTopAppBar(
-                title = "",
-                leftAction =
-                  AppBarAction(
-                    actionType = AppBarActionType.MENU,
-                    actionFn = {
-                      scope.launch { drawerState.apply { if (isClosed) open() else close() } }
-                    },
-                  ),
-              )
-            }
-          },
-        ) { innerPadding ->
-          // Outer box for coloring the background edge to edge.
-          Box(
-            contentAlignment = Alignment.TopCenter,
-            modifier =
-              Modifier.fillMaxSize()
-                .background(
-                  Brush.radialGradient(
-                    colors = listOf(
-                      Color(0xFF1A1A1A), // Dark grey center
-                      Color(0xFF141414), // Medium dark grey mid
-                      Color.Black // Black edges
-                    ),
-                    radius = 2000f
+        com.box.gallery.ui.glass.BoxAmbientCanvas {
+          Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
+              val progress =
+                if (!enableAnimation) 1f
+                else
+                  rememberDelayedAnimationProgress(
+                    initialDelay = ANIMATION_INIT_DELAY - 50,
+                    animationDurationMs = TOP_APP_BAR_ANIMATION_DURATION,
+                    animationLabel = "top bar",
                   )
-                ),
-          ) {
-            // Inner box to hold content.
+              Box(
+                modifier =
+                  Modifier.graphicsLayer {
+                    alpha = progress
+                    translationY = ((-16).dp * (1 - progress)).toPx()
+                  }
+              ) {
+                GalleryTopAppBar(
+                  title = "",
+                  leftAction =
+                    AppBarAction(
+                      actionType = AppBarActionType.MENU,
+                      actionFn = {
+                        scope.launch { drawerState.apply { if (isClosed) open() else close() } }
+                      },
+                    ),
+                )
+              }
+            },
+          ) { innerPadding ->
             Box(
               contentAlignment = Alignment.TopCenter,
               modifier =
                 Modifier.fillMaxSize()
-                  .background(
-                    Brush.radialGradient(
-                      colors = listOf(
-                        Color(0xFF1A1A1A), // Dark grey center
-                        Color(0xFF141414), // Medium dark grey mid
-                        Color.Black // Black edges
-                      ),
-                      radius = 2000f
-                    )
-                  )
                   .padding(top = innerPadding.calculateTopPadding())
                   .verticalScroll(rememberScrollState()),
             ) {
-              // Background star at top - disabled
-              if (false) {
-                val progress =
-                  if (!enableAnimation) {
-                    1f
-                  } else {
-                    rememberDelayedAnimationProgress(
-                      initialDelay = ANIMATION_INIT_DELAY,
-                      animationDurationMs = 2000,
-                      animationLabel = "bg star",
-                    )
-                  }
-                val configuration = LocalConfiguration.current
-                val screenWidth = configuration.screenWidthDp.dp
-                val targetWidth = screenWidth * 1.5f
-                Image(
-                  painter = painterResource(id = R.drawable.bg_star),
-                  contentDescription = null,
-                  modifier =
-                    Modifier.requiredWidth(targetWidth)
-                      .blur(radius = 35.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
-                      .offset(x = screenWidth * 0.25f, y = -screenWidth * 0.1f)
-                      .graphicsLayer {
-                        rotationZ = (1f - progress) * 40f
-                        scaleX = 0.4f + 0.6f * progress
-                        scaleY = 0.4f + 0.6f * progress
-                        alpha = progress * 2f
-                      },
-                  contentScale = ContentScale.Crop,
-                  colorFilter = ColorFilter.tint(MaterialTheme.customColors.bgStarColor),
-                )
-              }
-
               Column(modifier = Modifier.fillMaxWidth()) {
                 var selectedCategoryIndex by remember { mutableIntStateOf(0) }
 
@@ -448,9 +387,9 @@ fun HomeScreen(
                   modifier =
                     Modifier.padding(
                         horizontal = if (gm4) 24.dp else 40.dp,
-                        vertical = if (gm4) 0.dp else 48.dp,
+                        vertical = if (gm4) 0.dp else 32.dp,
                       )
-                      .padding(top = 24.dp, bottom = 16.dp)
+                      .padding(top = 16.dp, bottom = 12.dp)
                       .semantics(mergeDescendants = true) {},
                   verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -460,59 +399,53 @@ fun HomeScreen(
                   }
                 }
 
-                // Quick-action buttons row.
+                // Liquid Glass quick-action capsule row (non-wrapping labels, spring press).
                 Row(
                   modifier = Modifier
                     .fillMaxWidth()
                     .height(IntrinsicSize.Min)
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = 16.dp),
-                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 18.dp),
+                  horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                  FilledTonalButton(
+                  com.box.gallery.ui.glass.BoxGlassPill(
+                    label = "New Chat",
                     onClick = onNewChatClicked,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                  ) {
-                    Icon(
-                      Icons.Rounded.AddComment,
-                      contentDescription = null,
-                      modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("New Chat", maxLines = 1)
-                  }
-                  FilledTonalButton(
-                    onClick = navigateToChatHistory,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                  ) {
-                    Icon(
-                      Icons.Rounded.Forum,
-                      contentDescription = null,
-                      modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("History", maxLines = 1)
-                  }
-                  FilledTonalButton(
-                    onClick = onImportModelClicked,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                  ) {
-                    Icon(
-                      Icons.Rounded.FolderOpen,
-                      contentDescription = null,
-                      modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Column {
-                      Text("Import", maxLines = 1)
-                      Text(
-                        "GGUF · LiteRT",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MaterialTheme.colorScheme.primary,
+                    leadingIcon = {
+                      Icon(
+                        Icons.Rounded.AddComment,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
                       )
-                    }
-                  }
+                    },
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                  )
+                  com.box.gallery.ui.glass.BoxGlassPill(
+                    label = "History",
+                    onClick = navigateToChatHistory,
+                    leadingIcon = {
+                      Icon(
+                        Icons.Rounded.Forum,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                      )
+                    },
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                  )
+                  com.box.gallery.ui.glass.BoxGlassPill(
+                    label = "Import",
+                    subtitle = "GGUF · LiteRT",
+                    onClick = onImportModelClicked,
+                    leadingIcon = {
+                      Icon(
+                        Icons.Rounded.FolderOpen,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                      )
+                    },
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                  )
                 }
 
                 // Tab header for categories.
@@ -751,45 +684,29 @@ private fun CategoryTabHeader(
   ) {
     item(key = "spacer_start") { Spacer(modifier = Modifier.width(8.dp)) }
     itemsIndexed(items = sortedCategories) { index, category ->
-      Row(
-        modifier =
-          Modifier.height(40.dp)
-            .clip(CircleShape)
-            .background(
-              color =
-                if (selectedIndex == index) MaterialTheme.customColors.tabHeaderBgColor
-                else Color.Transparent
-            )
-            .clickable {
-              onCategorySelected(index)
+      com.box.gallery.ui.glass.BoxGlassChip(
+        label = getCategoryLabel(context = context, category = category),
+        selected = selectedIndex == index,
+        onClick = {
+          onCategorySelected(index)
 
-              // Scroll to clicked item when the item is not fully inside view.
-              scope.launch {
-                val visibleItems = listState.layoutInfo.visibleItemsInfo
-                val targetItem = visibleItems.find {
-                  // +1 because the first item is the item keyed at spacer_start.
-                  it.index == index + 1
-                }
-                if (
-                  targetItem == null ||
-                    targetItem.offset < 0 ||
-                    targetItem.offset + targetItem.size > listState.layoutInfo.viewportSize.width
-                ) {
-                  listState.animateScrollToItem(index = index)
-                }
-              }
-            },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-      ) {
-        Text(
-          getCategoryLabel(context = context, category = category),
-          modifier = Modifier.padding(horizontal = 16.dp),
-          style = MaterialTheme.typography.labelLarge,
-          color =
-            if (selectedIndex == index) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
+          // Scroll to clicked item when the item is not fully inside view.
+          scope.launch {
+            val visibleItems = listState.layoutInfo.visibleItemsInfo
+            val targetItem = visibleItems.find {
+              // +1 because the first item is the item keyed at spacer_start.
+              it.index == index + 1
+            }
+            if (
+              targetItem == null ||
+                targetItem.offset < 0 ||
+                targetItem.offset + targetItem.size > listState.layoutInfo.viewportSize.width
+            ) {
+              listState.animateScrollToItem(index = index)
+            }
+          }
+        },
+      )
     }
     item(key = "spacer_end") { Spacer(modifier = Modifier.width(8.dp)) }
   }
@@ -959,23 +876,21 @@ private fun TaskCard(
     else 1f
 
   val cbTask = stringResource(R.string.cd_task_card, task.label, task.models.size)
-  Card(
+  val cardTint =
+    if (description.isNotEmpty() || square) {
+      MaterialTheme.colorScheme.surfaceContainer
+    } else {
+      MaterialTheme.customColors.taskCardBgColor
+    }
+  com.box.gallery.ui.glass.BoxGlassCard(
+    cornerRadius = 24.dp,
+    tint = cardTint,
     modifier =
       modifier
+        .groupAlpha(progress)
         .clip(RoundedCornerShape(24.dp))
         .clickable(onClick = onClick)
-        .graphicsLayer { alpha = progress }
         .semantics { contentDescription = cbTask },
-    colors =
-      CardDefaults.cardColors(
-        containerColor =
-          if (description.isNotEmpty() || square) {
-            MaterialTheme.colorScheme.surfaceContainer
-          } else {
-
-            MaterialTheme.customColors.taskCardBgColor
-          }
-      ),
   ) {
     if (square) {
       Column(
@@ -983,27 +898,27 @@ private fun TaskCard(
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
         TaskIcon(task = task, width = 40.dp)
-        Column() {
+        Column {
           Text(
             curModelCountLabel,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+            style = com.google.ai.edge.gallery.ui.theme.BoxTabularStyle,
+            maxLines = 1,
             modifier = Modifier.clearAndSetSemantics {},
           )
           Text(
             task.label,
             color = MaterialTheme.colorScheme.onSurface,
             style = MaterialTheme.typography.titleMedium,
+            maxLines = 2,
           )
           Text(
             task.shortDescription,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 14.sp),
+            style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.clearAndSetSemantics {},
             minLines = 2,
             maxLines = 2,
-            autoSize =
-              TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 12.sp, stepSize = 1.sp),
           )
         }
       }
@@ -1028,31 +943,31 @@ private fun TaskCard(
                 task.label,
                 color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
               )
-              // Removed "New" badge from agentic skills features
             }
             Text(
               description,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
-              style =
-                MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 15.sp),
+              style = MaterialTheme.typography.labelSmall,
               modifier = Modifier.clearAndSetSemantics {},
             )
           }
         } else {
           // Title and model count
-          Column {
+          Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
               Text(
                 task.label,
                 color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
               )
               if (task.experimental) {
                 Icon(
                   painter = painterResource(R.drawable.ic_experiment),
                   contentDescription = "Experimental",
-                  modifier = Modifier.size(20.dp).padding(start = 4.dp),
+                  modifier = Modifier.size(18.dp).padding(start = 4.dp),
                   tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
               }
@@ -1060,7 +975,8 @@ private fun TaskCard(
             Text(
               curModelCountLabel,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
-              style = MaterialTheme.typography.bodyMedium,
+              style = com.google.ai.edge.gallery.ui.theme.BoxTabularStyle,
+              maxLines = 1,
               modifier = Modifier.clearAndSetSemantics {},
             )
           }

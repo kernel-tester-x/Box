@@ -82,7 +82,7 @@ fun ModelNameAndStatus(
       ) {
         Icon(
           Icons.Filled.Star,
-          tint = Color(0xFFFCC934),
+          tint = MaterialTheme.customColors.warningTextColor,
           contentDescription = null,
           modifier = Modifier.size(18.dp),
         )
@@ -176,10 +176,10 @@ fun ModelNameAndStatus(
                 maxLines = 1,
                 style =
                   MaterialTheme.typography.bodyMedium.copy(
-                    // This stops numbers from "jumping around" when being updated.
-                    fontFeatureSettings = "tnum"
+                    // Prevents digits jumping and distinguishes 0 vs O.
+                    fontFeatureSettings = "zero, tnum"
                   ),
-                overflow = TextOverflow.Visible,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.offset(y = if (index == 0) 0.dp else (-1).dp),
               )
             }

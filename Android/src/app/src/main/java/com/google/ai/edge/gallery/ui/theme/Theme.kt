@@ -146,152 +146,109 @@ val LocalCustomColors = staticCompositionLocalOf { CustomColors() }
 
 val lightCustomColors =
   CustomColors(
-    appTitleGradientColors = listOf(Color(0xFF85B1F8), Color(0xFF3174F1)),
-    tabHeaderBgColor = Color(0xFF3174F1),
+    appTitleGradientColors = listOf(Color(0xFF5A9BFF), primaryLight),
+    tabHeaderBgColor = primaryLight,
     taskCardBgColor = surfaceContainerLowestLight,
     taskBgColors =
       listOf(
-        // red
-        Color(0xFFFFF5F5),
-        // green
-        Color(0xFFF4FBF6),
-        // phosphorus green
-        Color(0xFFF1F6FE),
-        // yellow
-        Color(0xFFFFFBF0),
+        Color(0xFFF3F5FA),
+        Color(0xFFEFF4F2),
+        Color(0xFFEEF2F9),
+        Color(0xFFF6F3EC),
       ),
     taskBgGradientColors =
       listOf(
-        // dark grey gradient
-        listOf(Color(0xFF4A4A4A), Color(0xFF2C2C2C)),
-        // dark grey gradient
-        listOf(Color(0xFF4A4A4A), Color(0xFF2C2C2C)),
-        // dark grey gradient
-        listOf(Color(0xFF4A4A4A), Color(0xFF2C2C2C)),
-        // dark grey gradient
-        listOf(Color(0xFF4A4A4A), Color(0xFF2C2C2C)),
+        listOf(Color(0xFF3E4859), Color(0xFF232934)),
+        listOf(Color(0xFF3E4859), Color(0xFF232934)),
+        listOf(Color(0xFF3E4859), Color(0xFF232934)),
+        listOf(Color(0xFF3E4859), Color(0xFF232934)),
       ),
     taskIconColors =
       listOf(
-        // green gradient 1
-        Color(0xFF2D5A2D),
-        // green gradient 2
-        Color(0xFF128937),
-        // phosphorus green
-        Color(0xFF4BFF00),
-        // green gradient 3
-        Color(0xFF1A331A),
+        Color(0xFF1F6FEB),
+        Color(0xFF287A68),
+        Color(0xFF3E638B),
+        Color(0xFF39465B),
       ),
-    taskIconShapeBgColor = Color.White,
-    homeBottomGradient = listOf(Color(0x00F8F9FF), Color(0xffFFEFC9)),
-    agentBubbleBgColor = Color(0xFFe9eef6),
-    userBubbleBgColor = Color(0xFF32628D),
-    linkColor = Color(0xFF32628D),
-    successColor = Color(0xff3d860b),
-    recordButtonBgColor = Color(0xFFEE675C),
-    waveFormBgColor = Color(0xFFaaaaaa),
-    modelInfoIconColor = Color(0xFFCCCCCC),
-    warningContainerColor = Color(0xfffef7e0),
-    warningTextColor = Color(0xffe37400),
-    errorContainerColor = Color(0xfffce8e6),
-    errorTextColor = Color(0xffd93025),
-    newFeatureContainerColor = Color(0xFFEEDCFE),
-    newFeatureTextColor = Color(0xFF400B84),
-    bgStarColor = Color(0x3A669AF5),
+    taskIconShapeBgColor = Color(0xFFFFFFFF),
+    homeBottomGradient = listOf(Color(0x00F4F6FA), Color(0xFFE6ECF7)),
+    agentBubbleBgColor = surfaceContainerHighLight,
+    userBubbleBgColor = primaryContainerLight,
+    linkColor = primaryLight,
+    successColor = statusSuccessLight,
+    recordButtonBgColor = errorLight,
+    waveFormBgColor = outlineLight,
+    modelInfoIconColor = outlineLight,
+    warningContainerColor = statusWarningContainerLight,
+    warningTextColor = statusWarningTextLight,
+    errorContainerColor = statusErrorContainerLight,
+    errorTextColor = statusErrorTextLight,
+    newFeatureContainerColor = primaryContainerLight,
+    newFeatureTextColor = onPrimaryContainerLight,
+    bgStarColor = primaryLight.copy(alpha = 0.14f),
     promoBannerBgBrush =
-      Brush.linearGradient(
-        colorStops =
-          arrayOf(
-            0.0f to Color(0x42ACB7FF),
-            0.6154f to Color(0x422D96FF),
-            1.0f to Color(0x423C6BFF),
-          ),
-        start = Offset(0f, 0f),
-        end = Offset(0f, Float.POSITIVE_INFINITY),
+      com.box.gallery.ui.glass.easedVerticalGradient(
+        start = primaryLight.copy(alpha = 0.18f),
+        end = secondaryLight.copy(alpha = 0.08f),
       ),
     promoBannerIconBgBrush =
-      Brush.linearGradient(
-        colorStops =
-          arrayOf(
-            0.2442f to Color(0x3B446EFF),
-            0.4296f to Color(0x3B2E96FF),
-            0.6651f to Color(0x3BB1C5FF),
-          ),
-        start = Offset(0f, 1f),
-        end = Offset(1f, 0f),
+      com.box.gallery.ui.glass.easedVerticalGradient(
+        start = primaryLight.copy(alpha = 0.28f),
+        end = primaryLight.copy(alpha = 0.12f),
       ),
   )
 
 val darkCustomColors =
   CustomColors(
-    appTitleGradientColors = listOf(Color(0xFF85B1F8), Color(0xFF3174F1)),
-    tabHeaderBgColor = Color(0xFF3174F1),
-    taskCardBgColor = surfaceContainerHighDark,
+    appTitleGradientColors = listOf(Color(0xFF9AC5FF), primaryDark),
+    tabHeaderBgColor = primaryDark,
+    taskCardBgColor = surfaceContainerDark,
     taskBgColors =
       listOf(
-        // red
-        Color(0xFF181210),
-        // green
-        Color(0xFF131711),
-        // phosphorus green
-        Color(0xFF191924),
-        // yellow
-        Color(0xFF1A1813),
+        Color(0xFF161A22),
+        Color(0xFF141B1A),
+        Color(0xFF141923),
+        Color(0xFF1C1A16),
       ),
     taskBgGradientColors =
       listOf(
-        // dark grey gradient
-        listOf(Color(0xFF4A4A4A), Color(0xFF2C2C2C)),
-        // dark grey gradient
-        listOf(Color(0xFF4A4A4A), Color(0xFF2C2C2C)),
-        // dark grey gradient
-        listOf(Color(0xFF4A4A4A), Color(0xFF2C2C2C)),
-        // dark grey gradient
-        listOf(Color(0xFF4A4A4A), Color(0xFF2C2C2C)),
+        listOf(Color(0xFF3A4454), Color(0xFF212731)),
+        listOf(Color(0xFF3A4454), Color(0xFF212731)),
+        listOf(Color(0xFF3A4454), Color(0xFF212731)),
+        listOf(Color(0xFF3A4454), Color(0xFF212731)),
       ),
     taskIconColors =
       listOf(
-        // green gradient 1
-        Color(0xFF2D5A2D),
-        // green gradient 2
-        Color(0xFF41A15F),
-        // phosphorus green
-        Color(0xFF4BFF00),
-        // green gradient 3
-        Color(0xFF1A331A),
+        Color(0xFF7CB2FF),
+        Color(0xFF73C9AC),
+        Color(0xFF9FBCE0),
+        Color(0xFFA8B3C5),
       ),
-    taskIconShapeBgColor = Color(0xFF202124),
-    homeBottomGradient = listOf(Color(0x00F8F9FF), Color(0x1AF6AD01)),
-    agentBubbleBgColor = Color(0xFF1b1c1d),
-    userBubbleBgColor = Color(0xFF1f3760),
-    linkColor = Color(0xFF9DCAFC),
-    successColor = Color(0xFFA1CE83),
-    recordButtonBgColor = Color(0xFFEE675C),
-    waveFormBgColor = Color(0xFFaaaaaa),
-    modelInfoIconColor = Color(0xFFCCCCCC),
-    warningContainerColor = Color(0xff554c33),
-    warningTextColor = Color(0xfffcc934),
-    errorContainerColor = Color(0xff523a3b),
-    errorTextColor = Color(0xffee675c),
-    newFeatureContainerColor = Color(0xFFEEDCFE),
-    newFeatureTextColor = Color(0xFF400B84),
-    bgStarColor = Color(0x19346BF0),
+    taskIconShapeBgColor = surfaceContainerHighDark,
+    homeBottomGradient = listOf(Color(0x000E1116), Color(0x281F6FEB)),
+    agentBubbleBgColor = surfaceContainerDark,
+    userBubbleBgColor = primaryContainerDark,
+    linkColor = primaryDark,
+    successColor = statusSuccessDark,
+    recordButtonBgColor = errorDark,
+    waveFormBgColor = outlineDark,
+    modelInfoIconColor = outlineDark,
+    warningContainerColor = statusWarningContainerDark,
+    warningTextColor = statusWarningTextDark,
+    errorContainerColor = statusErrorContainerDark,
+    errorTextColor = statusErrorTextDark,
+    newFeatureContainerColor = primaryContainerDark,
+    newFeatureTextColor = onPrimaryContainerDark,
+    bgStarColor = primaryDark.copy(alpha = 0.14f),
     promoBannerBgBrush =
-      Brush.linearGradient(
-        colorStops = arrayOf(0.0f to Color(0x82183570), 0.8077f to Color(0x820A122D)),
-        start = Offset(0f, 0f),
-        end = Offset(0f, Float.POSITIVE_INFINITY),
+      com.box.gallery.ui.glass.easedVerticalGradient(
+        start = primaryDark.copy(alpha = 0.24f),
+        end = secondaryDark.copy(alpha = 0.08f),
       ),
     promoBannerIconBgBrush =
-      Brush.linearGradient(
-        colorStops =
-          arrayOf(
-            0.2442f to Color(0x6F0F41F8),
-            0.4296f to Color(0x6F1685F8),
-            0.6651f to Color(0x6F809EF3),
-          ),
-        start = Offset(0f, 1f),
-        end = Offset(1f, 0f),
+      com.box.gallery.ui.glass.easedVerticalGradient(
+        start = primaryDark.copy(alpha = 0.32f),
+        end = primaryDark.copy(alpha = 0.12f),
       ),
   )
 
@@ -311,7 +268,7 @@ fun StatusBarColorController(useDarkTheme: Boolean) {
     SideEffect {
       WindowCompat.setDecorFitsSystemWindows(currentWindow, false)
       val controller = WindowCompat.getInsetsController(currentWindow, view)
-      controller.isAppearanceLightStatusBars = !useDarkTheme // Set to true for light icons
+      controller.isAppearanceLightStatusBars = !useDarkTheme
     }
   }
 }
@@ -323,25 +280,45 @@ fun GalleryTheme(content: @Composable () -> Unit) {
     (isSystemInDarkTheme() || themeOverride.value == Theme.THEME_DARK) &&
       themeOverride.value != Theme.THEME_LIGHT
   val view = LocalView.current
+  val context = view.context
+
+  LaunchedEffect(context) {
+    com.box.gallery.ui.glass.BoxGlassSettings.init(context)
+  }
 
   StatusBarColorController(useDarkTheme = darkTheme)
 
-  // Box: Use Material 3 You dynamic colors extracted from wallpaper.
-  // minSdk 35 guarantees dynamic color is always available.
-  val context = view.context
-  val colorScheme = when {
-    darkTheme -> androidx.compose.material3.dynamicDarkColorScheme(context)
-    else -> androidx.compose.material3.dynamicLightColorScheme(context)
+  // Harmonize dynamic wallpaper accent with single-temperature cool-slate neutral surfaces.
+  val baseDynamic = if (darkTheme) {
+    androidx.compose.material3.dynamicDarkColorScheme(context)
+  } else {
+    androidx.compose.material3.dynamicLightColorScheme(context)
+  }
+  val colorScheme = if (darkTheme) {
+    darkScheme.copy(
+      primary = baseDynamic.primary,
+      onPrimary = baseDynamic.onPrimary,
+      primaryContainer = baseDynamic.primaryContainer,
+      onPrimaryContainer = baseDynamic.onPrimaryContainer,
+      secondary = baseDynamic.secondary,
+    )
+  } else {
+    lightScheme.copy(
+      primary = baseDynamic.primary,
+      onPrimary = baseDynamic.onPrimary,
+      primaryContainer = baseDynamic.primaryContainer,
+      onPrimaryContainer = baseDynamic.onPrimaryContainer,
+      secondary = baseDynamic.secondary,
+    )
   }
 
-  // Derive custom colors from the dynamic scheme for backward compatibility
   val customColorsPalette = if (darkTheme) {
     darkCustomColors.copy(
       userBubbleBgColor = colorScheme.primaryContainer,
       agentBubbleBgColor = colorScheme.surfaceContainerHigh,
       linkColor = colorScheme.primary,
       tabHeaderBgColor = colorScheme.primary,
-      taskCardBgColor = colorScheme.surfaceContainerHigh,
+      taskCardBgColor = colorScheme.surfaceContainer,
     )
   } else {
     lightCustomColors.copy(
@@ -357,10 +334,9 @@ fun GalleryTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = colorScheme, typography = AppTypography, content = content)
   }
 
-  // Make sure the navigation bar stays transparent on manual theme changes.
+  // Keep the navigation bar transparent on manual theme changes.
   LaunchedEffect(darkTheme) {
-    val window = (view.context as Activity).window
-
+    val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       window.isNavigationBarContrastEnforced = false
     }

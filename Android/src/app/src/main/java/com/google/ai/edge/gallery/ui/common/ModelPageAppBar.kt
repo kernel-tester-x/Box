@@ -96,6 +96,10 @@ fun ModelPageAppBar(
     modelInitializationStatus?.status == ModelInitializationStatusType.ERROR
 
   CenterAlignedTopAppBar(
+    colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
+      containerColor = androidx.compose.ui.graphics.Color.Transparent,
+      scrolledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+    ),
     title = {
       Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -112,10 +116,15 @@ fun ModelPageAppBar(
           Icon(
             task.icon ?: ImageVector.vectorResource(task.iconVectorResourceId!!),
             tint = tintColor,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(22.dp),
             contentDescription = null,
           )
-          Text(task.label, style = MaterialTheme.typography.titleMedium, color = tintColor)
+          Text(
+            task.label,
+            maxLines = 1,
+            style = MaterialTheme.typography.titleMedium,
+            color = tintColor,
+          )
         }
 
         // Model chips pager.
@@ -132,13 +141,17 @@ fun ModelPageAppBar(
       }
     },
     modifier = modifier,
-    // The back button.
     navigationIcon = {
       val enableBackButton = !isModelInitializing && !inProgress
-      IconButton(onClick = onBackClicked, enabled = enableBackButton) {
+      com.box.gallery.ui.glass.BoxGlassCircle(
+        onClick = onBackClicked,
+        enabled = enableBackButton,
+        size = 40.dp,
+      ) {
         Icon(
           imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
           contentDescription = stringResource(R.string.cd_navigate_back_icon),
+          modifier = Modifier.size(20.dp),
         )
       }
     },

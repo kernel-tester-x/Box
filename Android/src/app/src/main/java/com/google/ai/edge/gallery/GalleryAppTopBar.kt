@@ -21,6 +21,7 @@ package com.google.ai.edge.gallery
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
@@ -60,14 +61,15 @@ fun GalleryTopAppBar(
 ) {
   val titleColor = MaterialTheme.colorScheme.onSurface
   CenterAlignedTopAppBar(
-    colors = androidx.compose.material3.TopAppBarDefaults.centerAlignedTopAppBarColors(
-      containerColor = Color.Transparent
+    colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
+      containerColor = Color.Transparent,
+      scrolledContainerColor = Color.Transparent,
     ),
     title = {
       Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Row(
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
           if (title == stringResource(R.string.app_name)) {
             Icon(
@@ -77,18 +79,21 @@ fun GalleryTopAppBar(
               tint = Color.Unspecified,
             )
           }
-          BasicText(
-            text = title,
-            maxLines = 1,
-            color = { titleColor },
-            style = MaterialTheme.typography.titleMedium,
-            autoSize =
-              TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 16.sp, stepSize = 1.sp),
-          )
+          if (title.isNotEmpty()) {
+            BasicText(
+              text = title,
+              maxLines = 1,
+              color = { titleColor },
+              style = MaterialTheme.typography.titleMedium,
+              autoSize =
+                TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 16.sp, stepSize = 1.sp),
+            )
+          }
         }
         if (subtitle.isNotEmpty()) {
           Text(
             subtitle,
+            maxLines = 1,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.secondary,
           )
@@ -97,22 +102,31 @@ fun GalleryTopAppBar(
     },
     modifier = modifier,
     scrollBehavior = scrollBehavior,
-    // The button at the left.
     navigationIcon = {
       when (leftAction?.actionType) {
         AppBarActionType.NAVIGATE_UP -> {
-          IconButton(onClick = leftAction.actionFn) {
+          com.box.gallery.ui.glass.BoxGlassCircle(
+            onClick = leftAction.actionFn,
+            size = 40.dp,
+            modifier = Modifier.padding(start = 6.dp),
+          ) {
             Icon(
               imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
               contentDescription = stringResource(R.string.cd_navigate_back_icon),
+              modifier = Modifier.size(20.dp),
             )
           }
         }
         AppBarActionType.MENU -> {
-          IconButton(onClick = leftAction.actionFn) {
+          com.box.gallery.ui.glass.BoxGlassCircle(
+            onClick = leftAction.actionFn,
+            size = 40.dp,
+            modifier = Modifier.padding(start = 6.dp),
+          ) {
             Icon(
               imageVector = Icons.Rounded.Menu,
               contentDescription = stringResource(R.string.cd_menu),
+              modifier = Modifier.size(20.dp),
             )
           }
         }
@@ -120,23 +134,30 @@ fun GalleryTopAppBar(
         else -> {}
       }
     },
-    // The "action" component at the right.
     actions = {
       when (rightAction?.actionType) {
-        // Click an icon to open "app setting".
         AppBarActionType.APP_SETTING -> {
-          IconButton(onClick = rightAction.actionFn) {
+          com.box.gallery.ui.glass.BoxGlassCircle(
+            onClick = rightAction.actionFn,
+            size = 40.dp,
+            modifier = Modifier.padding(end = 6.dp),
+          ) {
             Icon(
               imageVector = Icons.Rounded.Settings,
               contentDescription = stringResource(R.string.cd_app_settings_icon),
               tint = MaterialTheme.colorScheme.onSurface,
+              modifier = Modifier.size(20.dp),
             )
           }
         }
 
-        // Click a button to navigate up.
         AppBarActionType.NAVIGATE_UP -> {
-          TextButton(onClick = rightAction.actionFn) { Text("Done") }
+          com.box.gallery.ui.glass.BoxGlassPill(
+            label = "Done",
+            tint = MaterialTheme.colorScheme.primary,
+            onClick = rightAction.actionFn,
+            modifier = Modifier.padding(end = 6.dp),
+          )
         }
 
         else -> {}

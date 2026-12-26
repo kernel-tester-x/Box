@@ -116,18 +116,19 @@ fun SettingsDialog(
   val focusRequester = remember { FocusRequester() }
   val interactionSource = remember { MutableInteractionSource() }
   var showTos by remember { mutableStateOf(false) }
+  var showOpenSourceStack by remember { mutableStateOf(false) }
 
   Dialog(onDismissRequest = onDismissed) {
     val focusManager = LocalFocusManager.current
-    Card(
+    com.box.gallery.ui.glass.BoxGlassCard(
+      cornerRadius = 24.dp,
       modifier =
         Modifier.fillMaxWidth().clickable(
           interactionSource = interactionSource,
-          indication = null, // Disable the ripple effect
+          indication = null,
         ) {
           focusManager.clearFocus()
         },
-      shape = RoundedCornerShape(16.dp),
     ) {
       Column(
         modifier = Modifier.padding(20.dp),
@@ -143,9 +144,9 @@ fun SettingsDialog(
           // Subtitle.
           Text(
             "App version: ${BuildConfig.VERSION_NAME}",
-            style = labelSmallNarrow,
+            style = com.google.ai.edge.gallery.ui.theme.BoxCodeStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.offset(y = (-6).dp),
+            modifier = Modifier.offset(y = (-4).dp),
           )
         }
 
@@ -197,6 +198,53 @@ fun SettingsDialog(
             }
           }
 
+          // Liquid glass & motion controls (live presets persisted via BoxGlassSettings).
+          val currentGlassPreset by com.box.gallery.ui.glass.BoxGlassSettings.preset
+          val motionEnabled by com.box.gallery.ui.glass.BoxGlassSettings.motionEnabled
+          Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Text(
+              "Liquid glass & motion",
+              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+            )
+            Text(
+              currentGlassPreset.summary,
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              for (preset in com.box.gallery.ui.glass.GlassPreset.entries) {
+                com.box.gallery.ui.glass.BoxGlassChip(
+                  label = preset.label,
+                  selected = preset == currentGlassPreset,
+                  onClick = { com.box.gallery.ui.glass.BoxGlassSettings.setPreset(context, preset) },
+                  modifier = Modifier.weight(1f),
+                )
+              }
+            }
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                "Spring motion & press stretch",
+                style = MaterialTheme.typography.bodyMedium,
+              )
+              androidx.compose.material3.Switch(
+                checked = motionEnabled,
+                onCheckedChange = {
+                  com.box.gallery.ui.glass.BoxGlassSettings.setMotionEnabled(context, it)
+                },
+              )
+            }
+          }
+
           // HF Token management.
           Column(
             modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
@@ -206,17 +254,16 @@ fun SettingsDialog(
               "HuggingFace access token",
               style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
             )
-            // Show the start of the token.
             val curHfToken = hfToken
             if (curHfToken != null && curHfToken.accessToken.isNotEmpty()) {
               Text(
-                curHfToken.accessToken.substring(0, min(16, curHfToken.accessToken.length)) + "...",
-                style = MaterialTheme.typography.bodyMedium,
+                SecurityUtils.redactForLog(curHfToken.accessToken),
+                style = com.google.ai.edge.gallery.ui.theme.BoxCodeStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
               Text(
                 "Expires at: ${dateFormatter.format(Instant.ofEpochMilli(curHfToken.expiresAtMs))}",
-                style = MaterialTheme.typography.bodyMedium,
+                style = com.google.ai.edge.gallery.ui.theme.BoxTabularStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
             } else {
@@ -419,21 +466,29 @@ fun SettingsDialog(
             )
           }
 
-          // Third party licenses.
-          Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+          // Third party libraries & Rust open-source stack.
+          Column(
+            modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
             Text(
               "Third-party libraries",
               style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
             )
-            OutlinedButton(
-              onClick = {
-                // Create an Intent to launch a license viewer that displays a list of
-                // third-party library names. Clicking a name will show its license content.
-                val intent = Intent(context, OssLicensesMenuActivity::class.java)
-                context.startActivity(intent)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              com.box.gallery.ui.glass.BoxGlassPill(
+                label = "Open-source stack",
+                tint = MaterialTheme.colorScheme.primary,
+                onClick = { showOpenSourceStack = true },
+              )
+              OutlinedButton(
+                onClick = {
+                  val intent = Intent(context, OssLicensesMenuActivity::class.java)
+                  context.startActivity(intent)
+                }
+              ) {
+                Text("OSS menu", maxLines = 1)
               }
-            ) {
-              Text("View licenses")
             }
           }
 
@@ -453,7 +508,7 @@ fun SettingsDialog(
             )
             Text(
               "Box fork version: v1.0.1",
-              style = MaterialTheme.typography.bodySmall,
+              style = com.google.ai.edge.gallery.ui.theme.BoxCodeStyle,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             ClickableLink(
@@ -493,8 +548,11 @@ fun SettingsDialog(
           modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
           horizontalArrangement = Arrangement.End,
         ) {
-          // Close button
-          Button(onClick = { onDismissed() }) { Text("Close") }
+          com.box.gallery.ui.glass.BoxGlassPill(
+            label = "Close",
+            tint = MaterialTheme.colorScheme.primary,
+            onClick = { onDismissed() },
+          )
         }
       }
     }
@@ -502,6 +560,9 @@ fun SettingsDialog(
 
   if (showTos) {
     AppTosDialog(onTosAccepted = { showTos = false }, viewingMode = true)
+  }
+  if (showOpenSourceStack) {
+    com.box.gallery.ui.glass.OpenSourceStackDialog(onDismiss = { showOpenSourceStack = false })
   }
 }
 

@@ -93,11 +93,7 @@ fun ModelItem(
   val isDownloadFailed = downloadStatus?.status == ModelDownloadStatusType.FAILED
   val isAicore = model.runtimeType == RuntimeType.AICORE
 
-  var boxModifier =
-    modifier
-      .fillMaxWidth()
-      .clip(RoundedCornerShape(size = 12.dp))
-      .background(color = MaterialTheme.customColors.taskCardBgColor)
+  var boxModifier = modifier.fillMaxWidth().clip(RoundedCornerShape(size = 16.dp))
   boxModifier =
     if (canExpand) {
       boxModifier.clickable(
@@ -116,7 +112,11 @@ fun ModelItem(
       boxModifier
     }
 
-  Box(modifier = boxModifier) {
+  com.box.gallery.ui.glass.BoxGlassCard(
+    cornerRadius = 16.dp,
+    tint = MaterialTheme.customColors.taskCardBgColor,
+    modifier = boxModifier,
+  ) {
     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Box(
         modifier = Modifier.semantics { isTraversalGroup = true },

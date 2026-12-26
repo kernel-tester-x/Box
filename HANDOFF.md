@@ -2,11 +2,24 @@
 
 ## Base Repository
 - Repo: `https://github.com/kernel-tester-x/Box` (fork of `jegly/Box`)
-- Branch: `feat/rust-core-expanded` (branched from `ee932a7` to avoid clobbering concurrent commits on `main`)
-- App ID / SDKs (unchanged from `ee932a7`): `applicationId = "com.box.gallery"`, `namespace = "com.google.ai.edge.gallery"`, `minSdk = 35`, `compileSdk = 37` (`compileSdkMinor = 2`), `targetSdk = 37`, `agp = 9.5.3`, `kotlin = 2.5.0`, `composeBom = 2026.12.00`, `gradle-9.9.4`.
+- Branch: `feat/liquid-glass-ui` (branched from `feat/rust-core-expanded` / `90488e0`, leaving `main` untouched)
+- App ID / SDKs: `applicationId = "com.box.gallery"`, `namespace = "com.google.ai.edge.gallery"`, `minSdk = 35`, `compileSdk = 37` (`compileSdkMinor = 2`), `targetSdk = 37`, `agp = 9.5.3`, `kotlin = 2.5.0`, `composeBom = 2026.12.00`, `gradle-9.9.4`.
 - Native C++ submodules (unchanged): `Android/src/llama.cpp` (`:smollm`), `Android/src/stable-diffusion.cpp` (`:stablediffusion`), `Android/src/whisper.cpp` (`:whisper`) — all pinned to `ndkVersion = "27.2.12479018"` and `cmake 3.22.1`.
 
-## What Changed in This Expanded Rust Base Rebuild
+## Liquid Glass & Anti-Slop Polish Layer (`feat/liquid-glass-ui`)
+- **`docs/DESIGN_POLISH.md`** — `charles-polish` loop, 10 motion reference sites, and the 20-point anti-AI-slop checklist mapped to Jetpack Compose.
+- **Liquid Glass design system (`com.box.gallery.ui.glass`):**
+  - `GlassStyle.kt` — `GlassPreset` (`Liquid`, `Crystal`, `Frosted`, `Lite`), persisted `BoxGlassSettings`, `LocalBoxBackdrop`, `BoxMotion` springs, `easedVerticalGradient` / `easedRadialGradient`, `concentricRadius`, `groupAlpha` (`CompositingStrategy.Offscreen`), `tintedGlassShadow`, `boxFocusRing`.
+  - `GlassComponents.kt` — `BoxAmbientCanvas` (separated capture layer preventing recursive `RenderEffect` feedback), `BoxGlassSurface` (Kyant0 `drawBackdrop` with `vibrancy`, `blur`, AGSL `lens` dispersion, `Highlight`, `Shadow`, plus clean `Lite` fallback), `BoxGlassCircle`, `BoxGlassPill` (`LiquidStretch` spring press, non-wrapping text, optical icon padding), `BoxGlassChip` (constant weight), `BoxGlassCard`.
+  - `OpenSourceStackDialog.kt` — frosted modal backed live by Rust `BoxEngineBridge.openSourceStack()` (27 entries, slashed-zero mono badges, middle-ellipsized URLs).
+- **Theme & polish upgrades:**
+  - `Color.kt` — fixed dark-on-dark `backgroundLight` bug, unified single-temperature cool-slate neutral ramp, palette-matched status hues.
+  - `Type.kt` — 5-step Plus Jakarta Sans (`R.font.jakarta`) scale (no thin small weights) + `BoxCodeStyle` (`R.font.jetbrains_mono`, `"zero, tnum"`) and `BoxTabularStyle`.
+  - `Theme.kt` — initializes `BoxGlassSettings`, harmonizes dynamic accent onto cool-slate neutrals, eased promo gradient brushes.
+  - `HomeScreen.kt`, `GalleryAppTopBar.kt`, `ModelPageAppBar.kt`, `ModelItem.kt`, `ModelNameAndStatus.kt`, `MessageLatency.kt`, `SettingsDialog.kt` — real Liquid Glass chrome, live **Liquid glass & motion** settings section, redacted HF token (`SecurityUtils.redactForLog` in `BoxCodeStyle`), `OpenSourceStackDialog` entry point, palette-matched star tint, and zero-jitter tabular numerals.
+  - Staged `jetbrains_mono.ttf` and `inter_{regular,medium,semibold}.ttf` into `res/font/`.
+
+## What Changed in the Underlying Rust Base Rebuild (`feat/rust-core-expanded`)
 1. **Rust core workspace (`engine/`)** — UniFFI `=0.32.2` + `android_logger = "0.15"`, zero extra crates added (`engine/Cargo.lock` untouched), producing 16 KB-aligned `libbox_engine.so` + `box-engine-bindgen` CLI.
 2. **Expanded Rust modules (6 core modules, 36 UniFFI exports, 15 passing unit tests):**
    - `security.rs` — prompt sanitization, log redaction, component-safe `is_path_sandboxed`, `validate_sandbox_path`, 3-pass `secure_wipe_file`, CR/LF-safe `format_audit_entry`, `is_safe_download_url`, `sanitize_filename`, bounded UTF-8-safe `read_file_tail_utf8` (from `Mobile-Harness`), zero-dep FIPS 180-4 `sha256_hex` & streaming `sha256_file_hex`.

@@ -33,8 +33,8 @@ fun LatencyText(message: ChatMessage) {
   if (message.latencyMs >= 0) {
     Text(
       message.latencyMs.humanReadableDuration(),
-      modifier = Modifier.alpha(0.5f).testTag("latency_label"),
-      style = MaterialTheme.typography.labelSmall,
+      modifier = Modifier.alpha(0.65f).testTag("latency_label"),
+      style = com.google.ai.edge.gallery.ui.theme.BoxTabularStyle,
     )
   }
 }

@@ -2,7 +2,7 @@ name: Box Rust Core + Android Debug CI
 
 on:
   push:
-    branches: [ "main", "feat/rust-core-expanded" ]
+    branches: [ "main", "feat/rust-core-expanded", "feat/liquid-glass-ui" ]
   workflow_dispatch:
 
 jobs:
