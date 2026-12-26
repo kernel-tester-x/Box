@@ -218,13 +218,13 @@ fun SettingsDialog(
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 GlassPill(onClick = {}, tint = Candy.Sky, height = 40.dp, onLongClick = {}) {
-                  Text("Press me", style = ClearType.BodyStrong, color = Color.White)
+                  Text("Press me", style = ClearType.BodyStrong, color = Color.White, maxLines = 1, softWrap = false)
                 }
                 GlassCircle(onClick = {}, size = 40.dp, onLongClick = {}) {
                   GlassIcon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp))
                 }
                 GlassChip(onClick = {}, height = 38.dp, bloom = true) {
-                  Text("Glass", style = ClearType.Caption, color = c.ink)
+                  Text("Glass", style = ClearType.Caption, color = c.ink, maxLines = 1, softWrap = false)
                 }
               }
               Row(
@@ -371,7 +371,7 @@ fun SettingsDialog(
                 ThemeSettings.reducedTransparency.value = false
               },
             ) {
-              Text("Reset glass & motion defaults", color = Candy.Tomato)
+              Text("Reset glass & motion defaults", color = Candy.Tomato, maxLines = 1, softWrap = false)
             }
           }
 
@@ -404,7 +404,7 @@ fun SettingsDialog(
                     }
                   },
                   checked = theme == selectedTheme,
-                  label = { Text(themeLabel(theme)) },
+                  label = { Text(themeLabel(theme), maxLines = 1, softWrap = false) },
                 )
               }
             }
@@ -422,8 +422,8 @@ fun SettingsDialog(
             val curHfToken = hfToken
             if (curHfToken != null && curHfToken.accessToken.isNotEmpty()) {
               Text(
-                curHfToken.accessToken.substring(0, min(16, curHfToken.accessToken.length)) + "...",
-                style = MaterialTheme.typography.bodyMedium,
+                "Active · " + curHfToken.accessToken.substring(0, min(16, curHfToken.accessToken.length)) + "…",
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum, zero"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
               Text(
@@ -645,7 +645,7 @@ fun SettingsDialog(
           modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
           horizontalArrangement = Arrangement.End,
         ) {
-          Button(onClick = { onDismissed() }) { Text("Close") }
+          Button(onClick = { onDismissed() }) { Text("Close", maxLines = 1, softWrap = false) }
         }
       }
     }
@@ -715,7 +715,7 @@ private fun BiometricEncryptionSection(context: Context) {
         Icon(
           if (hardwareLevel == "StrongBox") Icons.Rounded.Security else Icons.Rounded.Shield,
           contentDescription = null,
-          tint = MaterialTheme.colorScheme.primary,
+          tint = Candy.Mint,
           modifier = Modifier.padding(end = 4.dp).size(16.dp),
         )
         Text(
@@ -729,7 +729,7 @@ private fun BiometricEncryptionSection(context: Context) {
       Text(
         statusText,
         style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.error,
+        color = Candy.Tomato,
       )
     }
   }
