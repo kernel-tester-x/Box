@@ -48,8 +48,6 @@ fun ModelManager(
   onModelClicked: (Model) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  // Set title based on the task.
-  val title = task.label
   // Model count.
   val modelCount by remember {
     derivedStateOf {
@@ -76,7 +74,7 @@ fun ModelManager(
     modifier = modifier,
     topBar = {
       GalleryTopAppBar(
-        title = title,
+        title = "",
         leftAction = AppBarAction(actionType = AppBarActionType.NAVIGATE_UP, actionFn = navigateUp),
       )
     },
