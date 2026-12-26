@@ -267,25 +267,35 @@ fun SettingsDialog(
               )
             }
 
-            // Wallpaper: Aurora vs Liquid
+            // Wallpaper: Minimal (default) vs Aurora vs Liquid
             if (!ClearAppearance.clean) {
               Text("Wallpaper", style = ClearType.Label, color = c.inkSoft)
-              Row(
-                modifier = Modifier.fillMaxWidth(),
+              LazyRow(
+                modifier = Modifier.fillMaxWidth().chipRowFade(),
+                contentPadding = PaddingValues(horizontal = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
-                DeskChip(
-                  label = "Aurora",
-                  selected = GlassSettings.wallpaper == Wallpaper.Aurora,
-                  onClick = { GlassSettings.updateWallpaper(context, Wallpaper.Aurora) },
-                  modifier = Modifier.weight(1f),
-                )
-                DeskChip(
-                  label = "Liquid",
-                  selected = GlassSettings.wallpaper == Wallpaper.Liquid,
-                  onClick = { GlassSettings.updateWallpaper(context, Wallpaper.Liquid) },
-                  modifier = Modifier.weight(1f),
-                )
+                item {
+                  DeskChip(
+                    label = "Minimal",
+                    selected = GlassSettings.wallpaper == Wallpaper.Minimal,
+                    onClick = { GlassSettings.updateWallpaper(context, Wallpaper.Minimal) },
+                  )
+                }
+                item {
+                  DeskChip(
+                    label = "Aurora",
+                    selected = GlassSettings.wallpaper == Wallpaper.Aurora,
+                    onClick = { GlassSettings.updateWallpaper(context, Wallpaper.Aurora) },
+                  )
+                }
+                item {
+                  DeskChip(
+                    label = "Liquid",
+                    selected = GlassSettings.wallpaper == Wallpaper.Liquid,
+                    onClick = { GlassSettings.updateWallpaper(context, Wallpaper.Liquid) },
+                  )
+                }
               }
             }
 
@@ -361,7 +371,7 @@ fun SettingsDialog(
               onClick = {
                 GlassSettings.update(context, ArtefactGlassStyle.Default)
                 GlassSettings.updateAdaptive(context, false)
-                GlassSettings.updateWallpaper(context, Wallpaper.Aurora)
+                GlassSettings.updateWallpaper(context, Wallpaper.Minimal)
                 GlassSettings.updateHaptics(context, true)
                 MotionSettings.update(context, MotionStyle.Default)
                 MotionSettings.updateCurve(context, EaseCurve.Drawer)
