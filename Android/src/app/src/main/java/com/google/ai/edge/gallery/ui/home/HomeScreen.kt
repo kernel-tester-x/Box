@@ -16,9 +16,6 @@
 
 package com.google.ai.edge.gallery.ui.home
 
-// import androidx.compose.ui.tooling.preview.Preview
-// import com.google.ai.edge.gallery.ui.theme.GalleryTheme
-// import com.google.ai.edge.gallery.ui.preview.PreviewModelManagerViewModel
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -27,24 +24,26 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import androidx.compose.foundation.Image
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -59,15 +58,12 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ListAlt
-import androidx.compose.material.icons.rounded.Error
-import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.AddComment
-import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -75,12 +71,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -92,69 +87,58 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Brush.Companion.linearGradient
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.box.gallery.ui.glass.GlassStyle
+import com.box.gallery.ui.glass.LiquidGlassPill
+import com.box.gallery.ui.glass.LocalLiquidBackdrop
+import com.box.gallery.ui.glass.isBoxDarkTheme
+import com.box.gallery.ui.glass.liquidGlassSurface
 import com.google.ai.edge.gallery.GalleryTopAppBar
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.AppBarAction
 import com.google.ai.edge.gallery.data.AppBarActionType
-import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.data.Category
 import com.google.ai.edge.gallery.data.CategoryInfo
 import com.google.ai.edge.gallery.data.Task
-import com.google.ai.edge.gallery.ui.common.RevealingText
-import com.google.ai.edge.gallery.ui.common.SwipingText
 import com.google.ai.edge.gallery.ui.common.TaskIcon
-import com.google.ai.edge.gallery.ui.common.buildTrackableUrlAnnotatedString
 import com.google.ai.edge.gallery.ui.common.rememberDelayedAnimationProgress
 import com.google.ai.edge.gallery.ui.common.tos.AppTosDialog
 import com.google.ai.edge.gallery.ui.common.tos.TosViewModel
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 import com.google.ai.edge.gallery.ui.theme.customColors
 import com.google.ai.edge.gallery.ui.theme.homePageTitleStyle
+import com.google.ai.edge.gallery.ui.theme.telemetryPillStyle
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val TAG = "AGHomeScreen"
-private const val TASK_COUNT_ANIMATION_DURATION = 250
+private const val TASK_COUNT_ANIMATION_DURATION = 200
 private const val ANIMATION_INIT_DELAY = 0L
-private const val TOP_APP_BAR_ANIMATION_DURATION = 600
-private const val TITLE_FIRST_LINE_ANIMATION_DURATION = 600
-private const val TITLE_SECOND_LINE_ANIMATION_DURATION = 600
-private const val TITLE_SECOND_LINE_ANIMATION_DURATION2 = 800
-private const val TITLE_SECOND_LINE_ANIMATION_START =
-  ANIMATION_INIT_DELAY + (TITLE_FIRST_LINE_ANIMATION_DURATION * 0.5).toInt()
-private const val TASK_LIST_ANIMATION_START = TITLE_SECOND_LINE_ANIMATION_START + 110
-private const val TASK_CARD_ANIMATION_DELAY_OFFSET = 100
-private const val TASK_CARD_ANIMATION_DURATION = 600
-private const val CONTENT_COMPOSABLES_ANIMATION_DURATION = 1200
-private const val CONTENT_COMPOSABLES_OFFSET_Y = 16
+private const val TOP_APP_BAR_ANIMATION_DURATION = 420
+private const val TASK_LIST_ANIMATION_START = 140L
+private const val TASK_CARD_ANIMATION_DELAY_OFFSET = 60
+private const val TASK_CARD_ANIMATION_DURATION = 380
+private const val CONTENT_COMPOSABLES_ANIMATION_DURATION = 520
+private const val CONTENT_COMPOSABLES_OFFSET_Y = 12
 
-/** Navigation destination data */
 private object HomeScreenDestination {
   @StringRes val titleRes = R.string.app_name
 }
@@ -180,9 +164,9 @@ fun HomeScreen(
   var showTosDialog by remember { mutableStateOf(!tosViewModel.getIsTosAccepted()) }
   val scope = rememberCoroutineScope()
   val context = LocalContext.current
-  val isDevBuild = context.packageName.endsWith(".dev")
+  val dark = isBoxDarkTheme()
 
-  var tasks = uiState.tasks
+  val tasks = uiState.tasks
 
   val categoryMap: Map<String, CategoryInfo> =
     remember(tasks) { tasks.associateBy { it.category.id }.mapValues { it.value.category } }
@@ -193,20 +177,13 @@ fun HomeScreen(
         .sortedWith { a, b ->
           val indexA = PREDEFINED_CATEGORY_ORDER.indexOf(a)
           val indexB = PREDEFINED_CATEGORY_ORDER.indexOf(b)
-          // Check if both categories are in the predefined order
           if (indexA != -1 && indexB != -1) {
             indexA.compareTo(indexB)
-          }
-          // Check if only category 'a' is in the predefined order
-          else if (indexA != -1) {
+          } else if (indexA != -1) {
             -1
-          }
-          // Check if only category 'b' is in the predefined order
-          else if (indexB != -1) {
+          } else if (indexB != -1) {
             1
-          }
-          // If neither is in the predefined order, sort by label
-          else {
+          } else {
             val ca = categoryMap[a]!!
             val cb = categoryMap[b]!!
             val caLabel = getCategoryLabel(context = context, category = ca)
@@ -217,60 +194,43 @@ fun HomeScreen(
         .map { categoryMap[it]!! }
     }
 
-  // Show home screen content when TOS has been accepted.
   if (!showTosDialog) {
-    // The code below manages the display of the model allowlist loading indicator with a debounced
-    // delay. It ensures that a progress indicator is only shown if the loading operation
-    // (represented by `uiState.loadingModelAllowlist`) takes longer than 200 milliseconds.
-    // If the loading completes within 200ms, the indicator is never shown,
-    // preventing a "flicker" and improving the perceived responsiveness of the UI.
-    // The `loadingModelAllowlistDelayed` state is used to control the actual
-    // visibility of the indicator based on this debounced logic.
     var loadingModelAllowlistDelayed by remember { mutableStateOf(false) }
-    // This effect runs whenever uiState.loadingModelAllowlist changes
     LaunchedEffect(uiState.loadingModelAllowlist) {
       if (uiState.loadingModelAllowlist) {
-        // If loading starts, wait for 200ms
         delay(200)
-        // After 200ms, check if loadingModelAllowlist is still true
         if (uiState.loadingModelAllowlist) {
           loadingModelAllowlistDelayed = true
         }
       } else {
-        // If loading finishes, immediately hide the indicator
         loadingModelAllowlistDelayed = false
       }
     }
 
-    // Label and spinner to show when in the process of loading model allowlist.
     if (loadingModelAllowlistDelayed) {
       Row(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
       ) {
         CircularProgressIndicator(
           trackColor = MaterialTheme.colorScheme.surfaceVariant,
           strokeWidth = 3.dp,
-          modifier = Modifier.padding(end = 8.dp).size(20.dp),
+          modifier = Modifier.padding(end = 10.dp).size(20.dp),
         )
         Text(
           stringResource(R.string.loading_model_list),
           style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurface,
         )
       }
     }
-    // Main UI when allowlist is done loading.
+
     if (!loadingModelAllowlistDelayed && !uiState.loadingModelAllowlist) {
       val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
       val requestPermissionLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-          isGranted: Boolean ->
-          if (isGranted) {
-            // FCM SDK (and your app) can post notifications.
-          }
-        }
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
 
       LaunchedEffect(Unit) {
         delay(2000)
@@ -284,14 +244,30 @@ fun HomeScreen(
         }
       }
 
-      // Close the menu when back button is pressed.
       BackHandler(drawerState.isOpen) { scope.launch { drawerState.close() } }
 
       ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-          ModalDrawerSheet {
-            Column(modifier = Modifier.padding(16.dp)) {
+          ModalDrawerSheet(
+            drawerContainerColor = MaterialTheme.colorScheme.surface,
+          ) {
+            Column(
+              modifier = Modifier.padding(20.dp),
+              verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+              Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                  text = stringResource(R.string.app_name),
+                  style = MaterialTheme.typography.headlineMedium,
+                  color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                  text = "Private on-device AI studio",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
               Row(modifier = Modifier.fillMaxWidth()) {
                 SquareDrawerItem(
                   label = stringResource(R.string.drawer_settings_label),
@@ -302,16 +278,8 @@ fun HomeScreen(
                     scope.launch { drawerState.close() }
                   },
                   modifier = Modifier.weight(1f),
-                  iconBrush =
-                    linearGradient(
-                      colors =
-                        listOf(
-                          MaterialTheme.customColors.taskBgGradientColors[2][0],
-                          MaterialTheme.customColors.taskBgGradientColors[2][1],
-                        )
-                    ),
                 )
-                Spacer(modifier = Modifier.width(16.dp))
+                Spacer(modifier = Modifier.width(12.dp))
                 SquareDrawerItem(
                   label = stringResource(R.string.drawer_models_label),
                   description = stringResource(R.string.drawer_models_description),
@@ -324,14 +292,6 @@ fun HomeScreen(
                     }
                   },
                   modifier = Modifier.weight(1f),
-                  iconBrush =
-                    linearGradient(
-                      colors =
-                        listOf(
-                          MaterialTheme.customColors.taskBgGradientColors[1][0],
-                          MaterialTheme.customColors.taskBgGradientColors[1][1],
-                        )
-                    ),
                 )
               }
             }
@@ -339,190 +299,58 @@ fun HomeScreen(
         },
         gesturesEnabled = drawerState.isOpen,
       ) {
-        Scaffold(
-          containerColor = Color.Black, // Black background
-          topBar = {
-            // Top bar animation:
-            //
-            // Fade in and move down at the same time.
-            val progress =
-              if (!enableAnimation) 1f
-              else
-                rememberDelayedAnimationProgress(
-                  initialDelay = ANIMATION_INIT_DELAY - 50,
-                  animationDurationMs = TOP_APP_BAR_ANIMATION_DURATION,
-                  animationLabel = "top bar",
-                )
-            Box(
-              modifier =
-                Modifier.graphicsLayer {
-                  alpha = progress
-                  translationY = ((-16).dp * (1 - progress)).toPx()
-                }
-            ) {
-              GalleryTopAppBar(
-                title = "",
-                leftAction =
-                  AppBarAction(
-                    actionType = AppBarActionType.MENU,
-                    actionFn = {
-                      scope.launch { drawerState.apply { if (isClosed) open() else close() } }
-                    },
-                  ),
+        // Live backdrop layer captures the scrolling studio canvas so floating Liquid Glass
+        // top bar and bottom quick-action dock refract real content underneath them.
+        val backdrop = rememberLayerBackdrop()
+        val canvasBrush = remember(dark, MaterialTheme.colorScheme.primary) {
+          if (dark) {
+            Brush.verticalGradient(
+              colors = listOf(
+                Color(0xFF0E1118),
+                Color(0xFF0A0B0E),
+                Color(0xFF090A0D),
               )
-            }
-          },
-        ) { innerPadding ->
-          // Outer box for coloring the background edge to edge.
-          Box(
-            contentAlignment = Alignment.TopCenter,
-            modifier =
-              Modifier.fillMaxSize()
-                .background(
-                  Brush.radialGradient(
-                    colors = listOf(
-                      Color(0xFF1A1A1A), // Dark grey center
-                      Color(0xFF141414), // Medium dark grey mid
-                      Color.Black // Black edges
-                    ),
-                    radius = 2000f
-                  )
-                ),
-          ) {
-            // Inner box to hold content.
-            Box(
-              contentAlignment = Alignment.TopCenter,
-              modifier =
-                Modifier.fillMaxSize()
-                  .background(
-                    Brush.radialGradient(
-                      colors = listOf(
-                        Color(0xFF1A1A1A), // Dark grey center
-                        Color(0xFF141414), // Medium dark grey mid
-                        Color.Black // Black edges
-                      ),
-                      radius = 2000f
-                    )
-                  )
-                  .padding(top = innerPadding.calculateTopPadding())
-                  .verticalScroll(rememberScrollState()),
-            ) {
-              // Background star at top - disabled
-              if (false) {
-                val progress =
-                  if (!enableAnimation) {
-                    1f
-                  } else {
-                    rememberDelayedAnimationProgress(
-                      initialDelay = ANIMATION_INIT_DELAY,
-                      animationDurationMs = 2000,
-                      animationLabel = "bg star",
-                    )
-                  }
-                val configuration = LocalConfiguration.current
-                val screenWidth = configuration.screenWidthDp.dp
-                val targetWidth = screenWidth * 1.5f
-                Image(
-                  painter = painterResource(id = R.drawable.bg_star),
-                  contentDescription = null,
-                  modifier =
-                    Modifier.requiredWidth(targetWidth)
-                      .blur(radius = 35.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
-                      .offset(x = screenWidth * 0.25f, y = -screenWidth * 0.1f)
-                      .graphicsLayer {
-                        rotationZ = (1f - progress) * 40f
-                        scaleX = 0.4f + 0.6f * progress
-                        scaleY = 0.4f + 0.6f * progress
-                        alpha = progress * 2f
-                      },
-                  contentScale = ContentScale.Crop,
-                  colorFilter = ColorFilter.tint(MaterialTheme.customColors.bgStarColor),
-                )
-              }
+            )
+          } else {
+            Brush.verticalGradient(
+              colors = listOf(
+                Color(0xFFEDF1F8),
+                Color(0xFFF4F6FA),
+                Color(0xFFF6F7FB),
+              )
+            )
+          }
+        }
 
-              Column(modifier = Modifier.fillMaxWidth()) {
+        CompositionLocalProvider(LocalLiquidBackdrop provides backdrop) {
+          Box(modifier = modifier.fillMaxSize()) {
+            // 1. Scrollable content layer (captured by LayerBackdrop).
+            Box(
+              modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(backdrop)
+                .background(canvasBrush)
+                .verticalScroll(rememberScrollState()),
+            ) {
+              Column(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .statusBarsPadding()
+                  .padding(top = 72.dp),
+              ) {
                 var selectedCategoryIndex by remember { mutableIntStateOf(0) }
 
-                // App intro text (Title removed as per request).
-                Column(
-                  modifier =
-                    Modifier.padding(
-                        horizontal = if (gm4) 24.dp else 40.dp,
-                        vertical = if (gm4) 0.dp else 48.dp,
-                      )
-                      .padding(top = 24.dp, bottom = 16.dp)
-                      .semantics(mergeDescendants = true) {},
-                  verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                  IntroText(enableAnimation = enableAnimation, gm4 = gm4)
-                  if (gm4) {
-                    TryGm4IntroText(enableAnimation = enableAnimation)
-                  }
-                }
+                // Clean editorial hero header (Bricolage Grotesque + subtle Rust badge).
+                HomeHeroHeader(
+                  taskCount = tasks.size,
+                  enableAnimation = enableAnimation,
+                )
 
-                // Quick-action buttons row.
-                Row(
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min)
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = 16.dp),
-                  horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                  FilledTonalButton(
-                    onClick = onNewChatClicked,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                  ) {
-                    Icon(
-                      Icons.Rounded.AddComment,
-                      contentDescription = null,
-                      modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("New Chat", maxLines = 1)
-                  }
-                  FilledTonalButton(
-                    onClick = navigateToChatHistory,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                  ) {
-                    Icon(
-                      Icons.Rounded.Forum,
-                      contentDescription = null,
-                      modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("History", maxLines = 1)
-                  }
-                  FilledTonalButton(
-                    onClick = onImportModelClicked,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                  ) {
-                    Icon(
-                      Icons.Rounded.FolderOpen,
-                      contentDescription = null,
-                      modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Column {
-                      Text("Import", maxLines = 1)
-                      Text(
-                        "GGUF · LiteRT",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                      )
-                    }
-                  }
-                }
-
-                // Tab header for categories.
-                //
-                // synchronizes the `pagerState` and the `selectedCategoryIndex` to ensure that
-                //  both the tab header and the task list always show the correct category and page.
                 val pagerState = rememberPagerState(pageCount = { sortedCategories.size })
                 LaunchedEffect(pagerState.settledPage) {
                   selectedCategoryIndex = pagerState.settledPage
                 }
+
                 if (sortedCategories.size > 1) {
                   CategoryTabHeader(
                     sortedCategories = sortedCategories,
@@ -535,8 +363,6 @@ fun HomeScreen(
                   )
                 }
 
-                // Task list in a horizontal pager. Each page shows the list of tasks for the
-                // category.
                 val grid = gm4
                 TaskList(
                   modelManagerViewModel = modelManagerViewModel,
@@ -549,17 +375,62 @@ fun HomeScreen(
                   grid = grid,
                 )
 
-                Spacer(modifier = Modifier.height(innerPadding.calculateBottomPadding() + 10.dp))
+                // Clear space so the last task card scrolls cleanly above the floating dock.
+                Spacer(modifier = Modifier.navigationBarsPadding().height(116.dp))
               }
             }
 
-                      }
+            // 2. Floating Liquid Glass Top Bar (menu + direct settings button).
+            val topBarProgress =
+              if (!enableAnimation) 1f
+              else
+                rememberDelayedAnimationProgress(
+                  initialDelay = ANIMATION_INIT_DELAY,
+                  animationDurationMs = TOP_APP_BAR_ANIMATION_DURATION,
+                  animationLabel = "top bar",
+                )
+            Box(
+              modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .graphicsLayer {
+                  alpha = topBarProgress
+                  translationY = ((-12).dp * (1f - topBarProgress)).toPx()
+                },
+            ) {
+              GalleryTopAppBar(
+                title = "",
+                leftAction =
+                  AppBarAction(
+                    actionType = AppBarActionType.MENU,
+                    actionFn = {
+                      scope.launch { drawerState.apply { if (isClosed) open() else close() } }
+                    },
+                  ),
+                rightAction =
+                  AppBarAction(
+                    actionType = AppBarActionType.APP_SETTING,
+                    actionFn = { showSettingsDialog = true },
+                  ),
+              )
+            }
+
+            // 3. Floating Liquid Glass Quick-Action Dock (one-handed thumb reach).
+            HomeLiquidActionDock(
+              onNewChatClicked = onNewChatClicked,
+              navigateToChatHistory = navigateToChatHistory,
+              onImportModelClicked = onImportModelClicked,
+              modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            )
+          }
         }
       }
     }
   }
 
-  // Show TOS dialog for users to accept.
   if (showTosDialog) {
     AppTosDialog(
       onTosAccepted = {
@@ -569,7 +440,6 @@ fun HomeScreen(
     )
   }
 
-  // Settings dialog.
   if (showSettingsDialog) {
     SettingsDialog(
       curThemeOverride = modelManagerViewModel.readThemeOverride(),
@@ -603,121 +473,170 @@ fun HomeScreen(
 }
 
 @Composable
-private fun AppTitle(enableAnimation: Boolean) {
-  val firstLineText = stringResource(R.string.app_name_first_part)
-  val secondLineText = stringResource(R.string.app_name_second_part)
-  val titleColor = MaterialTheme.customColors.appTitleGradientColors[1]
-  val screenWidthInDp = LocalConfiguration.current.screenWidthDp.dp
-  val fontSize = with(LocalDensity.current) { (screenWidthInDp.toPx() * 0.12f).toSp() }
-  val titleStyle = homePageTitleStyle.copy(fontSize = fontSize, lineHeight = fontSize)
-
-  // First line text "Google AI" and its animation.
-  //
-  // The animation starts with the first line of text swiping in from left to right, progressively
-  // revealing itself in the title color (blue). Then, after a brief delay, the exact same text, but
-  // in the onSurface color (which is black in light mode), begins its own left-to-right swiping
-  // animation. This second animation is positioned directly on top of the first, appearing just as
-  // the initial reveal is finishing or has just completed, creating a layered and dynamic visual
-  // effect.
-  Box(modifier = Modifier.clearAndSetSemantics {}) {
-    var delay = ANIMATION_INIT_DELAY
-    if (enableAnimation) {
-      SwipingText(
-        text = firstLineText,
-        style = titleStyle,
-        color = titleColor,
-        animationDelay = delay,
-        animationDurationMs = TITLE_FIRST_LINE_ANIMATION_DURATION,
+private fun HomeHeroHeader(
+  taskCount: Int,
+  enableAnimation: Boolean,
+) {
+  val progress =
+    if (!enableAnimation) 1f
+    else
+      rememberDelayedAnimationProgress(
+        initialDelay = 40L,
+        animationDurationMs = CONTENT_COMPOSABLES_ANIMATION_DURATION,
+        animationLabel = "hero header",
       )
-      delay += (TITLE_FIRST_LINE_ANIMATION_DURATION * 0.3).toLong()
+
+  Column(
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(horizontal = 24.dp)
+      .padding(top = 8.dp, bottom = 20.dp)
+      .graphicsLayer {
+        alpha = progress
+        translationY = (CONTENT_COMPOSABLES_OFFSET_Y.dp * (1f - progress)).toPx()
+      },
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Text(
+        text = stringResource(R.string.app_name),
+        style = homePageTitleStyle,
+        color = MaterialTheme.colorScheme.onSurface,
+      )
+      Box(
+        modifier = Modifier
+          .clip(CircleShape)
+          .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.75f))
+          .border(
+            width = 0.75.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            shape = CircleShape,
+          )
+          .padding(horizontal = 10.dp, vertical = 4.dp),
+      ) {
+        Text(
+          text = "RUST CORE",
+          style = telemetryPillStyle,
+          color = MaterialTheme.colorScheme.primary,
+        )
+      }
     }
-    SwipingText(
-      text = firstLineText,
-      style = titleStyle,
-      color = MaterialTheme.colorScheme.onSurface,
-      animationDelay = if (enableAnimation) delay else 0,
-      animationDurationMs = if (enableAnimation) TITLE_FIRST_LINE_ANIMATION_DURATION else 0,
+    Text(
+      text = "Private on-device AI · $taskCount workspaces",
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
   }
-  // Second line text "Edge Gallery" and its animation.
-  //
-  // The initial animation is the same as the first line text. Right before it is done, the final
-  // text with a gradient is revealed.
-  Box(modifier = Modifier.clearAndSetSemantics {}) {
-    var delay = TITLE_SECOND_LINE_ANIMATION_START
-    if (enableAnimation) {
-      SwipingText(
-        text = secondLineText,
-        style = titleStyle,
-        color = titleColor,
-        modifier = Modifier.offset(y = (-16).dp),
-        animationDelay = delay,
-        animationDurationMs = TITLE_SECOND_LINE_ANIMATION_DURATION,
+}
+
+@Composable
+private fun HomeLiquidActionDock(
+  onNewChatClicked: () -> Unit,
+  navigateToChatHistory: () -> Unit,
+  onImportModelClicked: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val dockShape = RoundedCornerShape(32.dp)
+  Row(
+    modifier = modifier
+      .fillMaxWidth()
+      .liquidGlassSurface(
+        shape = dockShape,
+        style = GlassStyle.Dock,
       )
-      delay += (TITLE_SECOND_LINE_ANIMATION_DURATION * 0.3).toInt()
-      SwipingText(
-        text = secondLineText,
-        style = titleStyle,
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.offset(y = (-16).dp),
-        animationDelay = delay,
-        animationDurationMs = TITLE_SECOND_LINE_ANIMATION_DURATION,
+      .padding(horizontal = 8.dp, vertical = 8.dp),
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    DockActionButton(
+      label = "New chat",
+      icon = Icons.Rounded.AddComment,
+      primary = true,
+      onClick = onNewChatClicked,
+      modifier = Modifier.weight(1.15f),
+    )
+    DockActionButton(
+      label = "History",
+      icon = Icons.Rounded.Forum,
+      primary = false,
+      onClick = navigateToChatHistory,
+      modifier = Modifier.weight(1f),
+    )
+    DockActionButton(
+      label = "Import",
+      icon = Icons.Rounded.FolderOpen,
+      primary = false,
+      onClick = onImportModelClicked,
+      modifier = Modifier.weight(1f),
+    )
+  }
+}
+
+@Composable
+private fun DockActionButton(
+  label: String,
+  icon: ImageVector,
+  primary: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val interactionSource = remember { MutableInteractionSource() }
+  val pressed by interactionSource.collectIsPressedAsState()
+  val scale by animateFloatAsState(
+    targetValue = if (pressed) 0.94f else 1f,
+    animationSpec = spring(dampingRatio = 0.55f, stiffness = 520f),
+    label = "dock_btn_scale",
+  )
+
+  val containerColor =
+    if (primary) MaterialTheme.colorScheme.primary
+    else Color.Transparent
+  val contentColor =
+    if (primary) MaterialTheme.colorScheme.onPrimary
+    else MaterialTheme.colorScheme.onSurface
+
+  Row(
+    modifier = modifier
+      .height(48.dp)
+      .graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+      }
+      .clip(CircleShape)
+      .background(containerColor, CircleShape)
+      .clickable(
+        interactionSource = interactionSource,
+        indication = null,
+        role = Role.Button,
+        onClick = onClick,
       )
-      delay += (TITLE_SECOND_LINE_ANIMATION_DURATION * 0.6).toInt()
-    }
-    RevealingText(
-      text = secondLineText,
-      style =
-        titleStyle.copy(
-          brush = linearGradient(colors = MaterialTheme.customColors.appTitleGradientColors)
-        ),
-      modifier = Modifier.offset(x = (-16).dp, y = (-16).dp),
-      animationDelay = if (enableAnimation) delay else 0,
-      animationDurationMs = if (enableAnimation) TITLE_SECOND_LINE_ANIMATION_DURATION2 else 0,
+      .padding(horizontal = 12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.Center,
+  ) {
+    Icon(
+      imageVector = icon,
+      contentDescription = null,
+      tint = contentColor,
+      modifier = Modifier.size(18.dp),
+    )
+    Spacer(modifier = Modifier.width(6.dp))
+    Text(
+      text = label,
+      style = MaterialTheme.typography.labelLarge,
+      color = contentColor,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
     )
   }
 }
 
 @Composable
 fun AppTitleGm4(enableAnimation: Boolean) {
-  // Box app - removed title
-}
-
-@Composable
-private fun IntroText(enableAnimation: Boolean, gm4: Boolean) {
-  val litertUrl = "https://huggingface.co/litert-community"
-
-  // Intro text animation:
-  //
-  // fade in + slide up.
-  val progress =
-    if (!enableAnimation) {
-      1f
-    } else {
-      rememberDelayedAnimationProgress(
-        initialDelay = TITLE_SECOND_LINE_ANIMATION_START,
-        animationDurationMs = CONTENT_COMPOSABLES_ANIMATION_DURATION,
-        animationLabel = "intro text animation",
-      )
-    }
-
-  val introText = buildAnnotatedString {
-    // Box app - removed promotional text
-  }
-  Text(
-    introText,
-    style = MaterialTheme.typography.bodyMedium,
-    modifier =
-      Modifier.graphicsLayer {
-        alpha = progress
-        translationY = (CONTENT_COMPOSABLES_OFFSET_Y.dp * (1 - progress)).toPx()
-      },
-  )
-}
-
-@Composable
-private fun TryGm4IntroText(enableAnimation: Boolean) {
-  // Placeholder for Box app
+  // Kept for source compatibility with PromoScreenGm4.
 }
 
 @Composable
@@ -737,39 +656,49 @@ private fun CategoryTabHeader(
       rememberDelayedAnimationProgress(
         initialDelay = TASK_LIST_ANIMATION_START,
         animationDurationMs = CONTENT_COMPOSABLES_ANIMATION_DURATION,
-        animationLabel = "task card animation",
+        animationLabel = "category tabs",
       )
 
   LazyRow(
     state = listState,
     modifier =
-      Modifier.fillMaxWidth().padding(bottom = 32.dp).graphicsLayer {
+      Modifier.fillMaxWidth().padding(bottom = 16.dp).graphicsLayer {
         alpha = progress
-        translationY = (CONTENT_COMPOSABLES_OFFSET_Y.dp * (1 - progress)).toPx()
+        translationY = (CONTENT_COMPOSABLES_OFFSET_Y.dp * (1f - progress)).toPx()
       },
-    horizontalArrangement = Arrangement.spacedBy(16.dp),
+    contentPadding = PaddingValues(horizontal = 24.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    item(key = "spacer_start") { Spacer(modifier = Modifier.width(8.dp)) }
     itemsIndexed(items = sortedCategories) { index, category ->
+      val selected = selectedIndex == index
+      val chipBg =
+        if (selected) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.surfaceContainerLow
+      val chipContent =
+        if (selected) MaterialTheme.colorScheme.onPrimary
+        else MaterialTheme.colorScheme.onSurfaceVariant
+
       Row(
         modifier =
           Modifier.height(40.dp)
             .clip(CircleShape)
-            .background(
-              color =
-                if (selectedIndex == index) MaterialTheme.customColors.tabHeaderBgColor
-                else Color.Transparent
+            .background(chipBg, CircleShape)
+            .then(
+              if (!selected) {
+                Modifier.border(
+                  width = 0.75.dp,
+                  color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                  shape = CircleShape,
+                )
+              } else {
+                Modifier
+              }
             )
             .clickable {
               onCategorySelected(index)
-
-              // Scroll to clicked item when the item is not fully inside view.
               scope.launch {
                 val visibleItems = listState.layoutInfo.visibleItemsInfo
-                val targetItem = visibleItems.find {
-                  // +1 because the first item is the item keyed at spacer_start.
-                  it.index == index + 1
-                }
+                val targetItem = visibleItems.find { it.index == index }
                 if (
                   targetItem == null ||
                     targetItem.offset < 0 ||
@@ -778,20 +707,18 @@ private fun CategoryTabHeader(
                   listState.animateScrollToItem(index = index)
                 }
               }
-            },
+            }
+            .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
       ) {
         Text(
-          getCategoryLabel(context = context, category = category),
-          modifier = Modifier.padding(horizontal = 16.dp),
+          text = getCategoryLabel(context = context, category = category),
           style = MaterialTheme.typography.labelLarge,
-          color =
-            if (selectedIndex == index) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+          color = chipContent,
         )
       }
     }
-    item(key = "spacer_end") { Spacer(modifier = Modifier.width(8.dp)) }
   }
 }
 
@@ -806,25 +733,18 @@ private fun TaskList(
   gm4: Boolean = false,
   grid: Boolean = false,
 ) {
-  // Model list animation:
-  //
-  // 1.  Slide Up: The entire column of task cards translates upwards,
-  // 2.  Fade in one by one: The task card fade in one by one. See TaskCard for details.
   val progress =
     if (!enableAnimation) 1f
     else
       rememberDelayedAnimationProgress(
         initialDelay = TASK_LIST_ANIMATION_START,
         animationDurationMs = CONTENT_COMPOSABLES_ANIMATION_DURATION,
-        animationLabel = "task card animation",
+        animationLabel = "task list",
       )
 
-  // Tracks when the initial animation is done.
-  //
   var initialAnimationDone by remember { mutableStateOf(false) }
   LaunchedEffect(Unit) {
-    // Use 5 iterations to make sure all visible task cards are animated.
-    delay(((TASK_CARD_ANIMATION_DURATION + TASK_CARD_ANIMATION_DELAY_OFFSET) * 5).toLong())
+    delay(((TASK_CARD_ANIMATION_DURATION + TASK_CARD_ANIMATION_DELAY_OFFSET) * 4).toLong())
     initialAnimationDone = true
   }
 
@@ -833,21 +753,20 @@ private fun TaskList(
     verticalAlignment = Alignment.Top,
     contentPadding = PaddingValues(horizontal = 20.dp),
   ) { pageIndex ->
-    val tasks = tasksByCategories[sortedCategories[pageIndex].id]!!
+    val tasks = tasksByCategories[sortedCategories[pageIndex].id] ?: emptyList()
     if (grid) {
       Column(
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier =
           Modifier.fillMaxWidth().padding(4.dp).graphicsLayer {
-            translationY = (CONTENT_COMPOSABLES_OFFSET_Y.dp * (1 - progress)).toPx()
+            translationY = (CONTENT_COMPOSABLES_OFFSET_Y.dp * (1f - progress)).toPx()
           },
       ) {
         for (i in tasks.indices step 2) {
           Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
           ) {
-            // First item in the row
             TaskCard(
               task = tasks[i],
               index = i,
@@ -858,7 +777,6 @@ private fun TaskList(
               square = true,
             )
 
-            // Second item in the row, if it exists
             if (i + 1 < tasks.size) {
               TaskCard(
                 task = tasks[i + 1],
@@ -870,7 +788,6 @@ private fun TaskList(
                 square = true,
               )
             } else {
-              // Add a spacer to fill the remaining space if there's only one item in the last row
               Spacer(modifier = Modifier.weight(1f))
             }
           }
@@ -880,9 +797,9 @@ private fun TaskList(
       Column(
         modifier =
           Modifier.fillMaxWidth().padding(4.dp).graphicsLayer {
-            translationY = (CONTENT_COMPOSABLES_OFFSET_Y.dp * (1 - progress)).toPx()
+            translationY = (CONTENT_COMPOSABLES_OFFSET_Y.dp * (1f - progress)).toPx()
           },
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         for ((index, task) in tasks.withIndex()) {
           TaskCard(
@@ -910,45 +827,31 @@ private fun TaskCard(
   description: String = "",
   square: Boolean = false,
 ) {
-  // Observes the model count and updates the model count label with a fade-in/fade-out animation
-  // whenever the count changes.
   val modelCount by remember {
     derivedStateOf {
       val trigger = task.updateTrigger.value
-      if (trigger >= 0) {
-        task.models.size
-      } else {
-        0
-      }
+      if (trigger >= 0) task.models.size else 0
     }
   }
   val modelCountLabel by remember {
     derivedStateOf {
       when (modelCount) {
-        1 -> "1 Model"
-        else -> "%d Models".format(modelCount)
+        1 -> "1 model"
+        else -> "%d models".format(modelCount)
       }
     }
   }
   var curModelCountLabel by remember { mutableStateOf("") }
-  var modelCountLabelVisible by remember { mutableStateOf(true) }
 
   LaunchedEffect(modelCountLabel) {
     if (curModelCountLabel.isEmpty()) {
       curModelCountLabel = modelCountLabel
     } else {
-      modelCountLabelVisible = false
       delay(TASK_COUNT_ANIMATION_DURATION.toLong())
       curModelCountLabel = modelCountLabel
-      modelCountLabelVisible = true
     }
   }
 
-  // Task card animation:
-  //
-  // This animation makes the task cards appear with a delayed fade-in effect. Each card will become
-  // visible sequentially, starting after an initial delay and then with an additional offset for
-  // subsequent cards.
   val progress =
     if (animate)
       rememberDelayedAnimationProgress(
@@ -958,24 +861,45 @@ private fun TaskCard(
       )
     else 1f
 
+  val interactionSource = remember { MutableInteractionSource() }
+  val pressed by interactionSource.collectIsPressedAsState()
+  val pressScale by animateFloatAsState(
+    targetValue = if (pressed) 0.975f else 1f,
+    animationSpec = spring(dampingRatio = 0.6f, stiffness = 520f),
+    label = "task_card_press_scale",
+  )
+
+  val cardShape = RoundedCornerShape(24.dp)
+  val cardContainer =
+    if (description.isNotEmpty() || square) {
+      MaterialTheme.colorScheme.surfaceContainerLow
+    } else {
+      MaterialTheme.customColors.taskCardBgColor
+    }
   val cbTask = stringResource(R.string.cd_task_card, task.label, task.models.size)
-  Card(
+
+  Box(
     modifier =
       modifier
-        .clip(RoundedCornerShape(24.dp))
-        .clickable(onClick = onClick)
-        .graphicsLayer { alpha = progress }
+        .graphicsLayer {
+          alpha = progress
+          scaleX = pressScale
+          scaleY = pressScale
+        }
+        .clip(cardShape)
+        .background(cardContainer, cardShape)
+        .border(
+          width = 0.75.dp,
+          color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
+          shape = cardShape,
+        )
+        .clickable(
+          interactionSource = interactionSource,
+          indication = null,
+          role = Role.Button,
+          onClick = onClick,
+        )
         .semantics { contentDescription = cbTask },
-    colors =
-      CardDefaults.cardColors(
-        containerColor =
-          if (description.isNotEmpty() || square) {
-            MaterialTheme.colorScheme.surfaceContainer
-          } else {
-
-            MaterialTheme.customColors.taskCardBgColor
-          }
-      ),
   ) {
     if (square) {
       Column(
@@ -983,11 +907,11 @@ private fun TaskCard(
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
         TaskIcon(task = task, width = 40.dp)
-        Column() {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
           Text(
             curModelCountLabel,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+            style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.clearAndSetSemantics {},
           )
           Text(
@@ -998,50 +922,44 @@ private fun TaskCard(
           Text(
             task.shortDescription,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 14.sp),
+            style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.clearAndSetSemantics {},
             minLines = 2,
             maxLines = 2,
             autoSize =
-              TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 12.sp, stepSize = 1.sp),
+              TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 12.sp, stepSize = 1.sp),
           )
         }
       }
     } else {
       Row(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
         if (description.isNotEmpty()) {
-          // Icon.
           TaskIcon(task = task, width = 40.dp)
-
-          // Title and description.
-          Column(modifier = Modifier.weight(1f).padding(start = 16.dp)) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-              Text(
-                task.label,
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.titleMedium,
-              )
-              // Removed "New" badge from agentic skills features
-            }
+          Column(
+            modifier = Modifier.weight(1f).padding(start = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+          ) {
+            Text(
+              task.label,
+              color = MaterialTheme.colorScheme.onSurface,
+              style = MaterialTheme.typography.titleMedium,
+            )
             Text(
               description,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
-              style =
-                MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 15.sp),
+              style = MaterialTheme.typography.bodySmall,
               modifier = Modifier.clearAndSetSemantics {},
             )
           }
         } else {
-          // Title and model count
-          Column {
+          Column(
+            modifier = Modifier.weight(1f).padding(end = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+          ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
               Text(
                 task.label,
@@ -1052,7 +970,7 @@ private fun TaskCard(
                 Icon(
                   painter = painterResource(R.drawable.ic_experiment),
                   contentDescription = "Experimental",
-                  modifier = Modifier.size(20.dp).padding(start = 4.dp),
+                  modifier = Modifier.size(18.dp).padding(start = 4.dp),
                   tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
               }
@@ -1060,12 +978,10 @@ private fun TaskCard(
             Text(
               curModelCountLabel,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
-              style = MaterialTheme.typography.bodyMedium,
+              style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
               modifier = Modifier.clearAndSetSemantics {},
             )
           }
-
-          // Icon.
           TaskIcon(task = task, width = 40.dp)
         }
       }

@@ -89,6 +89,7 @@ import com.google.ai.edge.gallery.ui.common.tos.AppTosDialog
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 import com.google.ai.edge.gallery.ui.theme.ThemeSettings
 import com.google.ai.edge.gallery.ui.theme.labelSmallNarrow
+import com.google.ai.edge.gallery.ui.theme.telemetryPillStyle
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -127,7 +128,14 @@ fun SettingsDialog(
         ) {
           focusManager.clearFocus()
         },
-      shape = RoundedCornerShape(16.dp),
+      shape = RoundedCornerShape(28.dp),
+      colors = androidx.compose.material3.CardDefaults.cardColors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+      ),
+      border = androidx.compose.foundation.BorderStroke(
+        width = 0.75.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+      ),
     ) {
       Column(
         modifier = Modifier.padding(20.dp),
@@ -141,12 +149,22 @@ fun SettingsDialog(
             modifier = Modifier.padding(bottom = 8.dp),
           )
           // Subtitle.
-          Text(
-            "App version: ${BuildConfig.VERSION_NAME}",
-            style = labelSmallNarrow,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.offset(y = (-6).dp),
-          )
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.offset(y = (-4).dp),
+          ) {
+            Text(
+              "Version ${BuildConfig.VERSION_NAME}",
+              style = labelSmallNarrow,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+              "RUST CORE · UNIFFI",
+              style = telemetryPillStyle,
+              color = MaterialTheme.colorScheme.primary,
+            )
+          }
         }
 
         Column(
@@ -194,6 +212,33 @@ fun SettingsDialog(
                   label = { Text(themeLabel(theme)) },
                 )
               }
+            }
+          }
+
+          // Accessibility: Reduced Transparency for Liquid Glass chrome.
+          Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+            Text(
+              "Reduce transparency",
+              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+            )
+            Text(
+              "Use solid high-contrast surfaces instead of refractive Liquid Glass on floating bars.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                if (ThemeSettings.reducedTransparency.value) "Enabled" else "Off (Liquid Glass)",
+                style = MaterialTheme.typography.bodyMedium,
+              )
+              androidx.compose.material3.Switch(
+                checked = ThemeSettings.reducedTransparency.value,
+                onCheckedChange = { ThemeSettings.reducedTransparency.value = it },
+              )
             }
           }
 

@@ -16,11 +16,6 @@
 
 package com.google.ai.edge.gallery.ui.common.chat
 
-// import com.google.ai.edge.gallery.ui.preview.PreviewChatModel
-// import com.google.ai.edge.gallery.ui.preview.PreviewModelManagerViewModel
-// import com.google.ai.edge.gallery.ui.preview.TASK_TEST1
-// import com.google.ai.edge.gallery.ui.theme.GalleryTheme
-
 import android.graphics.Bitmap
 import android.util.Log
 import androidx.activity.compose.BackHandler
@@ -33,9 +28,13 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
@@ -44,8 +43,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -62,6 +61,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.box.gallery.ui.glass.LocalLiquidBackdrop
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.data.ConfigKeys
@@ -71,6 +71,7 @@ import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.ui.common.ModelPageAppBar
 import com.google.ai.edge.gallery.ui.modelmanager.ModelInitializationStatusType
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -78,15 +79,6 @@ private const val TAG = "AGChatView"
 
 data class SendMessageTrigger(val model: Model, val messages: List<ChatMessage>)
 
-/**
- * A composable that displays a chat interface, allowing users to interact with different models
- * associated with a given task.
- *
- * This composable provides a horizontal pager for switching between models, a model selector for
- * configuring the selected model, and a chat panel for sending and receiving messages. It also
- * manages model initialization, cleanup, and download status, and handles navigation and system
- * back gestures.
- */
 @Composable
 fun ChatView(
   task: Task,
@@ -120,13 +112,11 @@ fun ChatView(
 
   val context = LocalContext.current
 
-  // Load conversation history: use explicit conversationId if provided, else auto-resume
-  // the most recent conversation for this model (only when autoResumeConversation is true).
   LaunchedEffect(conversationId, selectedModel.name) {
     val llmViewModel = viewModel as? com.google.ai.edge.gallery.ui.llmchat.LlmChatViewModelBase
       ?: return@LaunchedEffect
     val existingMessages = llmViewModel.uiState.value.messagesByModel[selectedModel.name]
-    if (!existingMessages.isNullOrEmpty()) return@LaunchedEffect  // already loaded for this model
+    if (!existingMessages.isNullOrEmpty()) return@LaunchedEffect
 
     val convId = if (conversationId != null) {
       conversationId
@@ -151,7 +141,6 @@ fun ChatView(
         )
       }
       llmViewModel.setCurrentConversationId(convId)
-      // Load the system prompt for this conversation so the config dialog shows it.
       val conv = llmViewModel.getConversationById(convId)
       if (conv?.systemPrompt?.isNotEmpty() == true) {
         llmViewModel.setCurrentSystemPrompt(conv.systemPrompt)
@@ -161,7 +150,6 @@ fun ChatView(
     }
   }
 
-  // Image viewer related.
   var selectedImageIndex by remember { mutableIntStateOf(-1) }
   var allImageViewerImages by remember { mutableStateOf<List<Bitmap>>(listOf()) }
   var showImageViewer by remember { mutableStateOf(false) }
@@ -173,7 +161,6 @@ fun ChatView(
     navigatingUp = true
     navigateUp()
 
-    // clean up all models.
     scope.launch(Dispatchers.Default) {
       for (model in task.models) {
         modelManagerViewModel.cleanupModel(context = context, task = task, model = model)
@@ -181,7 +168,6 @@ fun ChatView(
     }
   }
 
-  // Initialize model when model/download state changes.
   val curDownloadStatus = modelManagerUiState.modelDownloadStatus[selectedModel.name]
   LaunchedEffect(curDownloadStatus, selectedModel.name) {
     if (!navigatingUp) {
@@ -196,7 +182,6 @@ fun ChatView(
     sendMessageTrigger?.let { trigger -> onSendMessage(trigger.model, trigger.messages) }
   }
 
-  // Handle system's edge swipe.
   BackHandler {
     val modelInitializationStatus =
       modelManagerUiState.modelInitializationStatus[selectedModel.name]
@@ -207,69 +192,32 @@ fun ChatView(
     }
   }
 
-  Scaffold(
-    // Box: Security — filterTouchesWhenObscured prevents tapjacking attacks
-    modifier = modifier.semantics {
-      // Box: Mark chat content as sensitive (Android 16+)
-      // This prevents accessibility services from reading sensitive chat data
-    },
-    topBar = {
-      ModelPageAppBar(
-        task = task,
-        model = selectedModel,
-        modelManagerViewModel = modelManagerViewModel,
-        canShowResetSessionButton = true,
-        isResettingSession = uiState.isResettingSession,
-        inProgress = uiState.inProgress,
-        modelPreparing = uiState.preparing,
-        onResetSessionClicked = onResetSessionClicked,
-        onConfigChanged = { old, new ->
-          // Filter out config values that are not relevant to the task.
-          //
-          // - The "reset conversation turn count" is only valid for tiny garden task.
-          val filteredOld = old.toMutableMap()
-          val filteredNew = new.toMutableMap()
-          if (task.id != BuiltInTaskId.LLM_TINY_GARDEN) {
-            filteredOld.remove(ConfigKeys.RESET_CONVERSATION_TURN_COUNT.label)
-            filteredNew.remove(ConfigKeys.RESET_CONVERSATION_TURN_COUNT.label)
-          }
-          viewModel.addConfigChangedMessage(
-            oldConfigValues = filteredOld,
-            newConfigValues = filteredNew,
-            model = selectedModel,
-          )
-        },
-        onBackClicked = { handleNavigateUp() },
-        onModelSelected = { prevModel, curModel ->
-          if (prevModel.name != curModel.name) {
-            modelManagerViewModel.cleanupModel(context = context, task = task, model = prevModel)
-          }
-          modelManagerViewModel.selectModel(model = curModel)
-        },
-        allowEditingSystemPrompt = allowEditingSystemPrompt,
-        curSystemPrompt = curSystemPrompt,
-        onSystemPromptChanged = onSystemPromptChanged,
-      )
-    },
-  ) { innerPadding ->
-    Box {
+  val chatBackdrop = rememberLayerBackdrop()
+
+  CompositionLocalProvider(LocalLiquidBackdrop provides chatBackdrop) {
+    Box(
+      modifier = modifier
+        .fillMaxSize()
+        .background(MaterialTheme.colorScheme.background)
+        .semantics {}
+    ) {
       val curModelDownloadStatus = modelManagerUiState.modelDownloadStatus[selectedModel.name]
 
       composableBelowMessageList(selectedModel)
 
-      Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+      Column(modifier = Modifier.fillMaxSize()) {
         AnimatedContent(
-          targetState = curModelDownloadStatus?.status == ModelDownloadStatusType.SUCCEEDED
+          targetState = curModelDownloadStatus?.status == ModelDownloadStatusType.SUCCEEDED,
+          label = "chat_download_content",
         ) { targetState ->
           when (targetState) {
-            // Main UI when model is downloaded.
             true ->
               ChatPanel(
                 modelManagerViewModel = modelManagerViewModel,
                 task = task,
                 selectedModel = selectedModel,
                 viewModel = viewModel,
-                innerPadding = innerPadding,
+                innerPadding = PaddingValues(top = 68.dp),
                 navigateUp = navigateUp,
                 onSendMessage = { model, messages -> onSendMessage(model, messages) },
                 onRunAgainClicked = onRunAgainClicked,
@@ -291,25 +239,67 @@ fun ChatView(
                   showImageViewer = true
                 },
                 onSkillClicked = onSkillClicked,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxSize(),
                 showStopButtonInInputWhenInProgress = showStopButtonInInputWhenInProgress,
                 showImagePicker = showImagePicker,
                 showAudioPicker = showAudioPicker,
                 emptyStateComposable = emptyStateComposable,
                 aboveInputComposable = aboveInputComposable,
               )
-            // Model download
             false ->
-              ModelDownloadStatusInfoPanel(
-                model = selectedModel,
-                task = task,
-                modelManagerViewModel = modelManagerViewModel,
-              )
+              Box(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(top = 68.dp).navigationBarsPadding()) {
+                ModelDownloadStatusInfoPanel(
+                  model = selectedModel,
+                  task = task,
+                  modelManagerViewModel = modelManagerViewModel,
+                )
+              }
           }
         }
       }
 
-      // Image viewer.
+      // Floating Liquid Glass Top Bar refracting live chat content underneath.
+      Box(
+        modifier = Modifier
+          .align(Alignment.TopCenter)
+          .fillMaxWidth(),
+      ) {
+        ModelPageAppBar(
+          task = task,
+          model = selectedModel,
+          modelManagerViewModel = modelManagerViewModel,
+          canShowResetSessionButton = true,
+          isResettingSession = uiState.isResettingSession,
+          inProgress = uiState.inProgress,
+          modelPreparing = uiState.preparing,
+          onResetSessionClicked = onResetSessionClicked,
+          onConfigChanged = { old, new ->
+            val filteredOld = old.toMutableMap()
+            val filteredNew = new.toMutableMap()
+            if (task.id != BuiltInTaskId.LLM_TINY_GARDEN) {
+              filteredOld.remove(ConfigKeys.RESET_CONVERSATION_TURN_COUNT.label)
+              filteredNew.remove(ConfigKeys.RESET_CONVERSATION_TURN_COUNT.label)
+            }
+            viewModel.addConfigChangedMessage(
+              oldConfigValues = filteredOld,
+              newConfigValues = filteredNew,
+              model = selectedModel,
+            )
+          },
+          onBackClicked = { handleNavigateUp() },
+          onModelSelected = { prevModel, curModel ->
+            if (prevModel.name != curModel.name) {
+              modelManagerViewModel.cleanupModel(context = context, task = task, model = prevModel)
+            }
+            modelManagerViewModel.selectModel(model = curModel)
+          },
+          allowEditingSystemPrompt = allowEditingSystemPrompt,
+          curSystemPrompt = curSystemPrompt,
+          onSystemPromptChanged = onSystemPromptChanged,
+        )
+      }
+
+      // Full-screen Image Viewer.
       AnimatedVisibility(
         visible = showImageViewer,
         enter = slideInVertically(initialOffsetY = { fullHeight -> fullHeight }) + fadeIn(),
@@ -320,11 +310,10 @@ fun ChatView(
             pageCount = { allImageViewerImages.size },
             initialPage = selectedImageIndex,
           )
-        val scrollEnabled = remember { mutableStateOf(true) }
-        Box(modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding())) {
+        Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
           HorizontalPager(
             state = pagerState,
-            userScrollEnabled = scrollEnabled.value,
+            userScrollEnabled = true,
             modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.95f)),
           ) { page ->
             allImageViewerImages[page].let { image ->
@@ -336,7 +325,6 @@ fun ChatView(
             }
           }
 
-          // Close button.
           IconButton(
             onClick = { showImageViewer = false },
             colors =

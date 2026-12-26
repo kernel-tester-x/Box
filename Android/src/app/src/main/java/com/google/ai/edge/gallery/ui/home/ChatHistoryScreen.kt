@@ -60,6 +60,15 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
+import com.box.gallery.ui.glass.LiquidGlassIconButton
+import com.box.gallery.ui.glass.LiquidGlassPill
+import com.box.gallery.ui.glass.LocalLiquidBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.google.ai.edge.gallery.data.local.entities.Conversation
 import com.google.ai.edge.gallery.data.local.entities.Message
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
@@ -92,41 +101,76 @@ fun ChatHistoryScreen(
     }
     var conversationToRename by remember { mutableStateOf<Conversation?>(null) }
 
+    val historyBackdrop = rememberLayerBackdrop()
+    CompositionLocalProvider(LocalLiquidBackdrop provides historyBackdrop) {
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Chat History") },
+                modifier = Modifier.padding(horizontal = 8.dp),
+                title = {
+                    LiquidGlassPill(horizontalPadding = 16.dp, verticalPadding = 6.dp) {
+                        Text(
+                            "Chat history",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                },
                 navigationIcon = {
-                    IconButton(onClick = navigateUp) {
+                    LiquidGlassIconButton(
+                        onClick = navigateUp,
+                        contentDescription = "Back",
+                    ) {
                         Icon(
                             Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back"
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 },
                 actions = {
                     if (conversations.isNotEmpty()) {
-                        IconButton(onClick = {
-                            searchQuery = if (searchQuery.isEmpty()) " " else ""
-                        }) {
-                            Icon(
-                                if (searchQuery.isEmpty()) Icons.Rounded.Search else Icons.Rounded.Close,
-                                contentDescription = if (searchQuery.isEmpty()) "Search" else "Clear search"
-                            )
-                        }
-                        IconButton(onClick = { viewModel.exportAll(context) }) {
-                            Icon(Icons.Rounded.Download, contentDescription = "Export all chats")
-                        }
-                        IconButton(onClick = { showDeleteAllDialog = true }) {
-                            Icon(
-                                Icons.Rounded.DeleteSweep,
-                                contentDescription = "Delete all conversations"
-                            )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            LiquidGlassIconButton(
+                                onClick = { searchQuery = if (searchQuery.isEmpty()) " " else "" },
+                                contentDescription = if (searchQuery.isEmpty()) "Search" else "Clear search",
+                                size = 40.dp,
+                            ) {
+                                Icon(
+                                    if (searchQuery.isEmpty()) Icons.Rounded.Search else Icons.Rounded.Close,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            LiquidGlassIconButton(
+                                onClick = { viewModel.exportAll(context) },
+                                contentDescription = "Export all chats",
+                                size = 40.dp,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Download,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            LiquidGlassIconButton(
+                                onClick = { showDeleteAllDialog = true },
+                                contentDescription = "Delete all conversations",
+                                size = 40.dp,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.DeleteSweep,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent,
                 ),
             )
         },
@@ -163,9 +207,15 @@ fun ChatHistoryScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .layerBackdrop(historyBackdrop)
+                    .background(MaterialTheme.colorScheme.background),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = innerPadding.calculateTopPadding() + 8.dp,
+                    bottom = innerPadding.calculateBottomPadding() + 24.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (searchQuery.isNotEmpty() || conversations.size > 3) {
                     item(key = "search_bar") {
@@ -271,6 +321,8 @@ fun ChatHistoryScreen(
     }
 
     // Delete all confirmation dialog
+    } // CompositionLocalProvider
+
     if (showDeleteAllDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteAllDialog = false },

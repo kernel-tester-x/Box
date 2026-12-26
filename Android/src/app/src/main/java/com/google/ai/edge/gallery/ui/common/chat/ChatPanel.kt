@@ -39,7 +39,12 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import com.box.gallery.ui.glass.LocalLiquidBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -260,10 +265,18 @@ fun ChatPanel(
       AudioAnimation(bgColor = MaterialTheme.colorScheme.surface, amplitude = curAmplitude)
     }
 
-    Column(
-      modifier = modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding()
+    val chatBackdrop = LocalLiquidBackdrop.current
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    Box(
+      modifier = modifier.fillMaxSize().navigationBarsPadding().imePadding()
     ) {
-      Box(contentAlignment = Alignment.BottomCenter, modifier = Modifier.weight(1f)) {
+      Box(
+        contentAlignment = Alignment.BottomCenter,
+        modifier = Modifier
+          .fillMaxSize()
+          .then(if (chatBackdrop != null) Modifier.layerBackdrop(chatBackdrop) else Modifier)
+          .background(MaterialTheme.colorScheme.background),
+      ) {
         val cdChatPanel = stringResource(R.string.cd_chat_panel)
         LazyColumn(
           modifier =
@@ -271,6 +284,10 @@ fun ChatPanel(
               contentDescription = cdChatPanel
             },
           state = listState,
+          contentPadding = PaddingValues(
+            top = statusBarTop + innerPadding.calculateTopPadding() + 8.dp,
+            bottom = 128.dp,
+          ),
           verticalArrangement = Arrangement.Top,
         ) {
           itemsIndexed(messages) { index, message ->
@@ -553,9 +570,14 @@ fun ChatPanel(
         )
       }
 
-      aboveInputComposable(selectedModel)
+      Column(
+        modifier = Modifier
+          .align(Alignment.BottomCenter)
+          .fillMaxWidth(),
+      ) {
+        aboveInputComposable(selectedModel)
 
-      MessageInputText(
+        MessageInputText(
         task = task,
         modelManagerViewModel = modelManagerViewModel,
         curMessage = curMessage,
@@ -603,7 +625,8 @@ fun ChatPanel(
         showDocumentPicker = task.id == BuiltInTaskId.LLM_CHAT,
         showStopButtonWhenInProgress = showStopButtonInInputWhenInProgress,
         onImageLimitExceeded = { showImageLimitBanner = true },
-      )
+        )
+      }
     }
   }
 

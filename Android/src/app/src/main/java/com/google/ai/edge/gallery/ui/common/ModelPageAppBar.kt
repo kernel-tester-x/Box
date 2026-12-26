@@ -16,14 +16,12 @@
 
 package com.google.ai.edge.gallery.ui.common
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.MapsUgc
@@ -32,9 +30,9 @@ import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -43,13 +41,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
+import com.box.gallery.ui.glass.LiquidGlassIconButton
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.data.ConfigKeys
@@ -96,30 +94,32 @@ fun ModelPageAppBar(
     modelInitializationStatus?.status == ModelInitializationStatusType.ERROR
 
   CenterAlignedTopAppBar(
+    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+      containerColor = Color.Transparent,
+      scrolledContainerColor = Color.Transparent,
+    ),
     title = {
       Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {
-        // Task type.
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-          val tintColor =
-            if (useThemeColor) MaterialTheme.colorScheme.onSurface
-            else getTaskIconColor(task = task)
-          Icon(
-            task.icon ?: ImageVector.vectorResource(task.iconVectorResourceId!!),
-            tint = tintColor,
-            modifier = Modifier.size(24.dp),
-            contentDescription = null,
-          )
-          Text(task.label, style = MaterialTheme.typography.titleMedium, color = tintColor)
-        }
-
-        // Model chips pager.
-        if (!hideModelSelector) {
+        if (hideModelSelector) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            val tintColor =
+              if (useThemeColor) MaterialTheme.colorScheme.onSurface
+              else getTaskIconColor(task = task)
+            Icon(
+              task.icon ?: ImageVector.vectorResource(task.iconVectorResourceId!!),
+              tint = tintColor,
+              modifier = Modifier.size(20.dp),
+              contentDescription = null,
+            )
+            Text(task.label, style = MaterialTheme.typography.titleMedium, color = tintColor)
+          }
+        } else {
           val enableModelPickerChip = !isModelInitializing && !inProgress
           ModelPickerChip(
             enabled = enableModelPickerChip,
@@ -131,72 +131,69 @@ fun ModelPageAppBar(
         }
       }
     },
-    modifier = modifier,
-    // The back button.
+    modifier = modifier.padding(horizontal = 8.dp),
     navigationIcon = {
       val enableBackButton = !isModelInitializing && !inProgress
-      IconButton(onClick = onBackClicked, enabled = enableBackButton) {
+      LiquidGlassIconButton(
+        onClick = onBackClicked,
+        enabled = enableBackButton,
+        contentDescription = stringResource(R.string.cd_navigate_back_icon),
+      ) {
         Icon(
           imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-          contentDescription = stringResource(R.string.cd_navigate_back_icon),
+          contentDescription = null,
+          modifier = Modifier.size(20.dp),
         )
       }
     },
-    // The config button for the model (if existed).
     actions = {
       val downloadSucceeded = curDownloadStatus?.status == ModelDownloadStatusType.SUCCEEDED
       val showConfigButton = model.configs.isNotEmpty() && downloadSucceeded
       val showResetSessionButton = canShowResetSessionButton && downloadSucceeded
-      Box(modifier = Modifier.size(42.dp), contentAlignment = Alignment.Center) {
-        var configButtonOffset = 0.dp
-        if (showConfigButton && canShowResetSessionButton) {
-          configButtonOffset = (-40).dp
-        }
+
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
         if (showConfigButton) {
-          val enableConfigButton = !isModelInitializing && !inProgress && (isModelInitialized || isModelError)
-          IconButton(
+          val enableConfigButton =
+            !isModelInitializing && !inProgress && (isModelInitialized || isModelError)
+          LiquidGlassIconButton(
             onClick = { showConfigDialog = true },
             enabled = enableConfigButton,
-            modifier =
-              Modifier.offset(x = configButtonOffset).alpha(if (!enableConfigButton) 0.5f else 1f),
+            contentDescription = stringResource(R.string.cd_model_settings_icon),
+            size = 40.dp,
           ) {
             Icon(
               imageVector = Icons.Rounded.Tune,
-              contentDescription = stringResource(R.string.cd_model_settings_icon),
-              tint = MaterialTheme.colorScheme.onSurface,
-              modifier = Modifier.size(20.dp),
+              contentDescription = null,
+              modifier = Modifier.size(18.dp),
             )
           }
         }
         if (showResetSessionButton) {
           if (isResettingSession) {
-            CircularProgressIndicator(
-              trackColor = MaterialTheme.colorScheme.surfaceVariant,
-              strokeWidth = 2.dp,
-              modifier = Modifier.size(16.dp),
-            )
+            Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+              CircularProgressIndicator(
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(18.dp),
+              )
+            }
           } else {
             val enableResetButton =
               !isModelInitializing && !modelPreparing && !inProgress && isModelInitialized
-            IconButton(
+            LiquidGlassIconButton(
               onClick = { onResetSessionClicked(model) },
               enabled = enableResetButton,
-              modifier = Modifier.alpha(if (!enableResetButton) 0.5f else 1f),
+              contentDescription = stringResource(R.string.cd_reset_session_icon),
+              size = 40.dp,
             ) {
-              Box(
-                modifier =
-                  Modifier.size(32.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainer),
-                contentAlignment = Alignment.Center,
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.MapsUgc,
-                  contentDescription = stringResource(R.string.cd_reset_session_icon),
-                  tint = MaterialTheme.colorScheme.onSurface,
-                  modifier = Modifier.size(20.dp),
-                )
-              }
+              Icon(
+                imageVector = Icons.Rounded.MapsUgc,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+              )
             }
           }
         }
@@ -204,12 +201,7 @@ fun ModelPageAppBar(
     },
   )
 
-  // Config dialog.
   if (showConfigDialog) {
-    // Remove the reset conversation turn count config for non-tiny-garden tasks.
-    //
-    // This may happen when user imports a model with "enable tiny garden" turned on and use the
-    // model in another non-tiny-garden task.
     val modelConfigs = model.configs.toMutableList()
     if (task.id != BuiltInTaskId.LLM_TINY_GARDEN) {
       modelConfigs.removeIf { it.key == ConfigKeys.RESET_CONVERSATION_TURN_COUNT }
@@ -223,11 +215,8 @@ fun ModelPageAppBar(
       initialValues = model.configValues,
       onDismissed = { showConfigDialog = false },
       onOk = { curConfigValues, oldSystemPrompt, newSystemPrompt ->
-        // Hide config dialog.
         showConfigDialog = false
 
-        // Check if the configs are changed or not. Also check if the model needs to be
-        // re-initialized.
         var same = true
         var needReinitialization = false
         for (config in modelConfigs) {
@@ -257,14 +246,12 @@ fun ModelPageAppBar(
           return@ConfigDialog
         }
 
-        // Save the config values to Model.
         val oldConfigValues = model.configValues
         model.prevConfigValues = oldConfigValues
         model.configValues = curConfigValues
         modelManagerViewModel.updateConfigValuesUpdateTrigger()
 
         if (!task.handleModelConfigChangesInTask) {
-          // Force to re-initialize the model with the new configs.
           if (needReinitialization) {
             modelManagerViewModel.initializeModel(
               context = context,
@@ -278,8 +265,6 @@ fun ModelPageAppBar(
               },
             )
           }
-
-          // Notify.
           onConfigChanged(oldConfigValues, model.configValues)
         }
       },
