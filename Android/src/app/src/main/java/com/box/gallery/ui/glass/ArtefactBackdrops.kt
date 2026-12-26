@@ -138,7 +138,7 @@ fun Aurora(mood: AuroraMood, modifier: Modifier = Modifier) {
             val rad = (r * radFrac).coerceAtLeast(1f)
             drawCircle(
               Brush.radialGradient(
-                listOf(c.copy(alpha = alpha), c.copy(alpha = alpha * 0.45f), Color.Transparent),
+                listOf(c.copy(alpha = alpha), c.copy(alpha = alpha * 0.72f), c.copy(alpha = alpha * 0.34f), c.copy(alpha = alpha * 0.09f), Color.Transparent),
                 center,
                 rad,
               ),
@@ -179,7 +179,7 @@ fun Aurora(mood: AuroraMood, modifier: Modifier = Modifier) {
           val center = Offset(p.x * small.width, p.y * small.height)
           drawCircle(
             Brush.radialGradient(
-              listOf(c.copy(alpha = strength), c.copy(alpha = strength * 0.55f), c.copy(alpha = strength * 0.18f), Color.Transparent),
+              listOf(c.copy(alpha = strength), c.copy(alpha = strength * 0.70f), c.copy(alpha = strength * 0.34f), c.copy(alpha = strength * 0.09f), Color.Transparent),
               center,
               r * rad.x,
             ),

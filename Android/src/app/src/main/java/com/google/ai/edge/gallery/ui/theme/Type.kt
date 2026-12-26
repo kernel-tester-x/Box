@@ -124,7 +124,7 @@ fun buildAppTypography(useSystem: Boolean): Typography {
     labelSmall = baseline.labelSmall.copy(
       fontFamily = ui,
       fontWeight = FontWeight.Medium,
-      fontFeatureSettings = "tnum",
+      fontFeatureSettings = "tnum, zero",
     ),
   )
 }
@@ -149,7 +149,7 @@ val labelSmallNarrow =
   baseline.labelSmall.copy(
     fontFamily = appFontFamily,
     letterSpacing = 0.0.sp,
-    fontFeatureSettings = "tnum",
+    fontFeatureSettings = "tnum, zero",
   )
 
 val labelSmallNarrowMedium =
@@ -157,7 +157,7 @@ val labelSmallNarrowMedium =
     fontFamily = appFontFamily,
     fontWeight = FontWeight.Medium,
     letterSpacing = 0.0.sp,
-    fontFeatureSettings = "tnum",
+    fontFeatureSettings = "tnum, zero",
   )
 
 val bodySmallNarrow =
@@ -224,5 +224,5 @@ val telemetryPillStyle =
     lineHeight = 12.sp,
     fontWeight = FontWeight.Bold,
     letterSpacing = 0.6.sp,
-    fontFeatureSettings = "tnum",
+    fontFeatureSettings = "tnum, zero",
   )
