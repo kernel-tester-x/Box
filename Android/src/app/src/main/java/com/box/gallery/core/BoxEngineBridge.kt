@@ -1,19 +1,30 @@
 package com.box.gallery.core
 
 import android.util.Log
+import com.box.gallery.core.audioSynthesizeWav as nativeAudioSynthesizeWav
 import com.box.gallery.core.cleanModelOutput as nativeCleanModelOutput
 import com.box.gallery.core.engineVersion as nativeEngineVersion
 import com.box.gallery.core.findEarliestStopSequence as nativeFindEarliestStopSequence
 import com.box.gallery.core.formatAuditEntry as nativeFormatAuditEntry
+import com.box.gallery.core.imageEraseRgba as nativeImageEraseRgba
+import com.box.gallery.core.imageFlattenDocRgba as nativeImageFlattenDocRgba
+import com.box.gallery.core.imageRemoveBgRgba as nativeImageRemoveBgRgba
+import com.box.gallery.core.imageRestoreRgba as nativeImageRestoreRgba
+import com.box.gallery.core.imageSketchRgba as nativeImageSketchRgba
+import com.box.gallery.core.imageUpscaleRgba as nativeImageUpscaleRgba
 import com.box.gallery.core.initLogging as nativeInitLogging
 import com.box.gallery.core.isPathSandboxed as nativeIsPathSandboxed
 import com.box.gallery.core.openSourceStack as nativeOpenSourceStack
 import com.box.gallery.core.parseSseLine as nativeParseSseLine
 import com.box.gallery.core.parseToolCall as nativeParseToolCall
+import com.box.gallery.core.ragBuildQaPrompt as nativeRagBuildQaPrompt
+import com.box.gallery.core.ragChunkDocument as nativeRagChunkDocument
+import com.box.gallery.core.ragRetrieveChunks as nativeRagRetrieveChunks
 import com.box.gallery.core.redactForLog as nativeRedactForLog
 import com.box.gallery.core.safeVisibleEnd as nativeSafeVisibleEnd
 import com.box.gallery.core.sanitizePrompt as nativeSanitizePrompt
 import com.box.gallery.core.secureWipeFile as nativeSecureWipeFile
+import com.box.gallery.core.ttsNormalizeChunks as nativeTtsNormalizeChunks
 import com.box.gallery.core.validateSandboxPath as nativeValidateSandboxPath
 import org.json.JSONObject
 import java.io.File
@@ -41,10 +52,10 @@ data class BoxStackItem(
 /**
  * Safe facade over the UniFFI-generated Rust library (`libbox_engine.so`).
  *
- * Delegates security hardening (prompt sanitization, log redaction, component-safe
- * sandbox checks, 3-pass secure wipe, audit formatting) and LLM inference cleanup
- * (stop sequences, token stripping, SSE/tool parsing) to Rust, while retaining
- * pure-Kotlin fallbacks so tests or failed loads never crash Box.
+ * Delegates security hardening, LLM inference cleanup, pure-Rust image processing
+ * (background removal, harmonic inpainting erase, document flatten, bilateral restore,
+ * color-dodge sketch, Lanczos-3 upscale), BM25 document RAG, and procedural PCM WAV
+ * sound synthesis to Rust, with Kotlin fallbacks so tests never crash Box.
  */
 object BoxEngineBridge {
   private const val TAG = "BoxEngineBridge"
@@ -282,5 +293,143 @@ object BoxEngineBridge {
       }
     }
     return emptyList()
+  }
+
+  // ── Native Rust Image Studio Bridges ────────────────────────────────────────
+
+  fun imageSketchRgba(rgba: ByteArray, width: Int, height: Int, intensity: Float): ByteArray {
+    if (isNativeLoaded) {
+      runCatching {
+        return nativeImageSketchRgba(rgba, width.toUInt(), height.toUInt(), intensity)
+      }.onFailure { Log.w(TAG, "Rust imageSketchRgba failed", it) }
+    }
+    return rgba
+  }
+
+  fun imageRestoreRgba(rgba: ByteArray, width: Int, height: Int, strength: Float): ByteArray {
+    if (isNativeLoaded) {
+      runCatching {
+        return nativeImageRestoreRgba(rgba, width.toUInt(), height.toUInt(), strength)
+      }.onFailure { Log.w(TAG, "Rust imageRestoreRgba failed", it) }
+    }
+    return rgba
+  }
+
+  fun imageUpscaleRgba(rgba: ByteArray, width: Int, height: Int, scale: Int): ByteArray {
+    if (isNativeLoaded) {
+      runCatching {
+        return nativeImageUpscaleRgba(rgba, width.toUInt(), height.toUInt(), scale.coerceIn(2, 3).toUInt())
+      }.onFailure { Log.w(TAG, "Rust imageUpscaleRgba failed", it) }
+    }
+    return rgba
+  }
+
+  fun imageFlattenDocRgba(rgba: ByteArray, width: Int, height: Int, contrast: Float): ByteArray {
+    if (isNativeLoaded) {
+      runCatching {
+        return nativeImageFlattenDocRgba(rgba, width.toUInt(), height.toUInt(), contrast)
+      }.onFailure { Log.w(TAG, "Rust imageFlattenDocRgba failed", it) }
+    }
+    return rgba
+  }
+
+  fun imageRemoveBgRgba(rgba: ByteArray, width: Int, height: Int, tolerance: Float): ByteArray {
+    if (isNativeLoaded) {
+      runCatching {
+        return nativeImageRemoveBgRgba(rgba, width.toUInt(), height.toUInt(), tolerance)
+      }.onFailure { Log.w(TAG, "Rust imageRemoveBgRgba failed", it) }
+    }
+    return rgba
+  }
+
+  fun imageEraseRgba(
+    rgba: ByteArray,
+    mask: ByteArray,
+    width: Int,
+    height: Int,
+    iterations: Int = 36,
+  ): ByteArray {
+    if (isNativeLoaded) {
+      runCatching {
+        return nativeImageEraseRgba(
+          rgba,
+          mask,
+          width.toUInt(),
+          height.toUInt(),
+          iterations.coerceIn(8, 120).toUInt(),
+        )
+      }.onFailure { Log.w(TAG, "Rust imageEraseRgba failed", it) }
+    }
+    return rgba
+  }
+
+  // ── Native Rust Document Q&A (BM25 RAG) Bridges ─────────────────────────────
+
+  fun ragChunkDocument(text: String, chunkSize: Int = 600, overlap: Int = 90): List<String> {
+    if (isNativeLoaded) {
+      runCatching {
+        return nativeRagChunkDocument(text, chunkSize.toUInt(), overlap.toUInt())
+      }.onFailure { Log.w(TAG, "Rust ragChunkDocument failed", it) }
+    }
+    if (text.isBlank()) return emptyList()
+    return text.chunked(chunkSize.coerceAtLeast(120))
+  }
+
+  fun ragRetrieveChunks(chunks: List<String>, query: String, topK: Int = 4): List<String> {
+    if (isNativeLoaded) {
+      runCatching {
+        return nativeRagRetrieveChunks(chunks, query, topK.coerceAtLeast(1).toUInt())
+      }.onFailure { Log.w(TAG, "Rust ragRetrieveChunks failed", it) }
+    }
+    val terms = query.lowercase().split(Regex("\\W+")).filter { it.length >= 2 }
+    if (terms.isEmpty()) return chunks.take(topK)
+    return chunks
+      .sortedByDescending { chunk ->
+        val lower = chunk.lowercase()
+        terms.sumOf { t -> if (lower.contains(t)) 1 else 0 }
+      }
+      .take(topK)
+  }
+
+  fun ragBuildQaPrompt(docTitle: String, excerpts: List<String>, question: String): String {
+    if (isNativeLoaded) {
+      runCatching {
+        return nativeRagBuildQaPrompt(docTitle, excerpts, question)
+      }.onFailure { Log.w(TAG, "Rust ragBuildQaPrompt failed", it) }
+    }
+    return buildString {
+      append("Document: ").append(docTitle).append("\n\n")
+      excerpts.forEachIndexed { idx, ex ->
+        append("[Excerpt ").append(idx + 1).append("]\n").append(ex).append("\n\n")
+      }
+      append("Question: ").append(question)
+    }
+  }
+
+  // ── Native Rust Sound & Speech Bridges ──────────────────────────────────────
+
+  fun audioSynthesizeWav(
+    preset: String,
+    durationSecs: Float,
+    sampleRate: Int = 22050,
+  ): ByteArray {
+    if (isNativeLoaded) {
+      runCatching {
+        return nativeAudioSynthesizeWav(preset, durationSecs, sampleRate.toUInt())
+      }.onFailure { Log.w(TAG, "Rust audioSynthesizeWav failed", it) }
+    }
+    return ByteArray(0)
+  }
+
+  fun ttsNormalizeChunks(text: String, maxChars: Int = 260): List<String> {
+    if (isNativeLoaded) {
+      runCatching {
+        return nativeTtsNormalizeChunks(text, maxChars.toUInt())
+      }.onFailure { Log.w(TAG, "Rust ttsNormalizeChunks failed", it) }
+    }
+    return text
+      .split(Regex("(?<=[.!?\\n])\\s+"))
+      .map { it.trim() }
+      .filter { it.isNotEmpty() }
   }
 }

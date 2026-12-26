@@ -48,12 +48,12 @@
   <string name="model_list_experimental_label" translatable="false">EXPERIMENTAL</string>
   <string name="cancel" translatable="false">Cancel</string>
   <string name="category_unlabeled" translatable="false">Unlabeled</string>
-  <string name="category_llm" translatable="false">Local Chat</string>
+  <string name="category_llm" translatable="false">Core</string>
   <string name="category_agents" translatable="false">Agents</string>
   <string name="category_classical_ml" translatable="false">Classical ML</string>
   <string name="category_experimental" translatable="false">Experimental</string>
-  <string name="category_image_gen" translatable="false">Local Diffusion</string>
-  <string name="category_voice" translatable="false">Voice</string>
+  <string name="category_image_gen" translatable="false">Image</string>
+  <string name="category_voice" translatable="false">Sound</string>
   <string name="chat_textinput_placeholder" translatable="false">Type message…</string>
   <string name="chat_you" translatable="false">You</string>
   <string name="chat_llm_agent_name" translatable="false">LLM</string>
