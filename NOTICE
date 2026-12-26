@@ -1,0 +1,64 @@
+Box (kernel-tester-x/Box) — Third-Party Open-Source Notices
+=============================================================
+
+This repository builds on Google AI Edge Gallery and jegly/Box, extended with
+a Rust core engine (UniFFI 0.32.2 + JNA) and the Artefact / PdfCraft-Android
+open-source base stack. Full license texts for bundled fonts and Lucide icons
+are located in `Android/src/app/src/main/assets/licences/`.
+
+1. Core Platform & Upstream Projects
+- Google AI Edge Gallery — Apache License 2.0
+  https://github.com/google-ai-edge/gallery
+- jegly/Box (offline privacy-hardened fork) — Apache License 2.0
+  https://github.com/jegly/Box
+- Rust and Cargo crate ecosystem — MIT OR Apache-2.0
+  https://rust-lang.org/
+- PdfCraft for Android / Artefact (Rust + UniFFI architecture reference) — MIT OR Apache-2.0
+  https://github.com/bearcraft-studios/pdfcraft-android
+  https://github.com/ArtefactApp/Artefact
+
+2. Native Inference Submodules (kept intact)
+- llama.cpp — MIT License (https://github.com/ggerganov/llama.cpp)
+- stable-diffusion.cpp — MIT License (https://github.com/leejet/stable-diffusion.cpp)
+- whisper.cpp — MIT License (https://github.com/ggerganov/whisper.cpp)
+
+3. Kotlin <-> Rust Bridge & Android Libraries
+- Mozilla UniFFI (uniffi = "=0.32.2") — Mozilla Public License 2.0 (MPL-2.0)
+  https://github.com/mozilla/uniffi-rs
+- Java Native Access (net.java.dev.jna:jna:5.19.1@aar) — Apache License 2.0 / LGPL-2.1
+  https://github.com/java-native-access/jna
+- Jetpack Compose, AndroidX, Kotlin Coroutines — Apache License 2.0
+  https://developer.android.com/jetpack
+- AndroidLiquidGlass (vendored `com.kyant.backdrop` + `io.github.kyant0:shapes:1.0.0`) — Apache License 2.0
+  https://github.com/Kyant0/AndroidLiquidGlass
+- AndroidLiquidGlassView (`LiquidStretch.kt` velocity squash-and-stretch port) — MIT License
+  https://github.com/QmDeve/AndroidLiquidGlassView
+- ZXing Android Embedded (`com.journeyapps:zxing-android-embedded:4.3.0`) — Apache License 2.0
+  https://github.com/journeyapps/zxing-android-embedded
+- ZXing Core (`com.google.zxing:core:3.5.3`) — Apache License 2.0
+  https://github.com/zxing/zxing
+
+4. Icons & Typefaces
+- Lucide Icons (`engine/assets/icons/`) — ISC License (`LICENSE-lucide.txt`)
+  https://lucide.dev/
+- Inter (`engine/assets/fonts/`) — SIL Open Font License 1.1 (`OFL-Inter.txt`)
+  https://github.com/rsms/inter
+- JetBrains Mono (`engine/assets/fonts/`) — SIL Open Font License 1.1 (`OFL-JetBrainsMono.txt`)
+- Source Sans 3 & Source Serif 4 (`engine/assets/fonts/`) — SIL Open Font License 1.1 (`OFL-SourceSans3.txt`, `OFL-SourceSerif4.txt`)
+  https://github.com/adobe-fonts
+- Dancing Script (`engine/assets/fonts/`) — SIL Open Font License 1.1 (`OFL-DancingScript.txt`)
+  https://github.com/googlefonts/DancingScript
+- Doto (`res/font/doto.ttf`) — SIL Open Font License 1.1 (`OFL-Doto.txt`)
+  https://github.com/oliverlalan/Doto
+- DM Serif Display (`res/font/dm_serif*.ttf`) — SIL Open Font License 1.1 (`OFL-DMSerifDisplay.txt`)
+  https://github.com/googlefonts/dm-fonts
+- Fraunces (`res/font/fraunces.ttf`) — SIL Open Font License 1.1 (`OFL-Fraunces.txt`)
+  https://github.com/undercasetype/Fraunces
+- Bricolage Grotesque (`res/font/bricolage.ttf`) — SIL Open Font License 1.1 (`OFL-BricolageGrotesque.txt`)
+  https://github.com/ateliertriay/bricolage
+- Plus Jakarta Sans (`res/font/jakarta*.ttf`) — SIL Open Font License 1.1 (`OFL-PlusJakartaSans.txt`)
+  https://github.com/tokotype/PlusJakartaSans
+- Outfit (`res/font/outfit.ttf`) — SIL Open Font License 1.1 (`OFL-Outfit.txt`)
+  https://github.com/Outfitio/Outfit-Fonts
+- Ubuntu Font (external download, not bundled in this repo) — Ubuntu Font Licence 1.0
+  https://design.ubuntu.com/font

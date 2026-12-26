@@ -131,6 +131,12 @@ dependencies {
   implementation(libs.androidx.material3.adaptive.navigation.suite)
   implementation(libs.androidx.material3.window.size)
 
+  // Box: Rust/UniFFI JNA runtime + Artefact base stack (UI unchanged)
+  implementation(libs.jna) { artifact { type = "aar" } }
+  implementation(libs.kyant.shapes)
+  implementation(libs.zxing.embedded)
+  implementation(libs.zxing.core)
+
   kapt(libs.hilt.android.compiler)
   testImplementation(libs.junit)
   androidTestImplementation(libs.androidx.junit)

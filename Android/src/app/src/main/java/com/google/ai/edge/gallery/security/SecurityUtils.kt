@@ -19,14 +19,10 @@ object SecurityUtils {
 
     /**
      * Sanitize user input before sending to inference engine.
-     * Removes null bytes, control characters, and enforces max length.
+     * Removes null bytes, control characters, and enforces max length via Rust core.
      */
     fun sanitizePrompt(input: String, maxLength: Int = 4096): String {
-        return input
-            .take(maxLength)
-            .replace("\u0000", "") // Remove null bytes
-            .replace(Regex("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]"), "") // Remove control chars
-            .trim()
+        return com.box.gallery.core.BoxEngineBridge.sanitizePrompt(input, maxLength)
     }
 
     /**
@@ -34,59 +30,23 @@ object SecurityUtils {
      * Never log full prompts or responses.
      */
     fun redactForLog(content: String): String {
-        if (content.length <= 6) return "[REDACTED]"
-        return "${content.take(3)}***${content.takeLast(3)}"
+        return com.box.gallery.core.BoxEngineBridge.redactForLog(content)
     }
 
     /**
      * Securely delete a file by overwriting with random bytes before deletion.
-     * Three-pass overwrite: random, zeros, random.
+     * Three-pass overwrite: random, zeros, random (Rust core with Kotlin fallback).
      */
     fun secureDelete(file: File): Boolean {
-        return try {
-            if (!file.exists()) return true
-
-            val random = SecureRandom()
-            val buffer = ByteArray(8192)
-            val length = file.length()
-
-            // Pass 1: random data
-            overwriteFile(file, length) { random.nextBytes(buffer); buffer }
-            // Pass 2: zeros
-            val zeros = ByteArray(8192)
-            overwriteFile(file, length) { zeros }
-            // Pass 3: random data again
-            overwriteFile(file, length) { random.nextBytes(buffer); buffer }
-
-            // Then delete
-            file.delete()
-        } catch (e: Exception) {
-            Log.e(TAG, "Secure delete failed", e)
-            file.delete() // Fallback to regular delete
-        }
-    }
-
-    private fun overwriteFile(file: File, length: Long, bufferProvider: () -> ByteArray) {
-        file.outputStream().use { output ->
-            var written = 0L
-            while (written < length) {
-                val buffer = bufferProvider()
-                val toWrite = minOf(buffer.size.toLong(), length - written).toInt()
-                output.write(buffer, 0, toWrite)
-                written += toWrite
-            }
-            output.flush()
-        }
+        return com.box.gallery.core.BoxEngineBridge.secureWipeFile(file)
     }
 
     /**
      * Validate that a file path is within the allowed sandbox directory.
-     * Prevents path traversal attacks.
+     * Prevents path traversal and sibling-prefix spoofing attacks via Rust core.
      */
     fun isPathSandboxed(path: String, sandboxDir: String): Boolean {
-        val canonicalPath = File(path).canonicalPath
-        val canonicalSandbox = File(sandboxDir).canonicalPath
-        return canonicalPath.startsWith(canonicalSandbox)
+        return com.box.gallery.core.BoxEngineBridge.isPathSandboxed(path, sandboxDir)
     }
 
     /**

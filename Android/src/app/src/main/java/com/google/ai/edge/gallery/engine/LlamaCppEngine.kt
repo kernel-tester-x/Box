@@ -166,14 +166,6 @@ class LlamaCppEngine {
                     var fullResponse = ""
                     var lastDisplayed = ""
 
-                    // Stop generation at any of these tokens — covers ChatML (Qwen/Mistral),
-                    // Llama-3 instruct, and generic EOS. Without this the model talks to itself.
-                    val stopSequences = listOf(
-                        "<|im_end|>",    // ChatML — Qwen, Mistral, etc.
-                        "<|eot_id|>",    // Llama-3
-                        "<|endoftext|>", // GPT-style EOS
-                        "<|im_start|>",  // Model starting a new turn (should have stopped already)
-                    )
                     var shouldStop = false
 
                     val duration = measureTime {
@@ -182,11 +174,9 @@ class LlamaCppEngine {
                             .collect { piece ->
                                 fullResponse += piece
 
-                                // Detect the earliest stop sequence and truncate
-                                val stopIdx = stopSequences
-                                    .mapNotNull { seq -> fullResponse.indexOf(seq).takeIf { it >= 0 } }
-                                    .minOrNull()
-                                if (stopIdx != null) {
+                                // Detect the earliest stop sequence and truncate (Rust core)
+                                val stopIdx = com.box.gallery.core.BoxEngineBridge.findEarliestStopSequence(fullResponse)
+                                if (stopIdx >= 0) {
                                     fullResponse = fullResponse.substring(0, stopIdx)
                                     shouldStop = true
                                     return@collect
@@ -232,30 +222,8 @@ class LlamaCppEngine {
         }
     }
 
-    private fun cleanModelOutput(raw: String, isFinal: Boolean): String {
-        var cleaned = raw
-            // ChatML tokens (Qwen, Mistral, etc.)
-            .replace(Regex("<\\|im_start\\|>(system|user|assistant)\\n?", RegexOption.IGNORE_CASE), "")
-            .replace("<|im_end|>", "")
-            .replace("<|endoftext|>", "")
-            .replace("<|eot_id|>", "")
-            // Thinking blocks
-            .replace(Regex("<think>.*?</think>", RegexOption.DOT_MATCHES_ALL), "")
-            .replace(Regex("<think>.*", RegexOption.DOT_MATCHES_ALL), "")
-            // Gemma turn tokens
-            .replace(Regex("<start_of_turn>.*?\\n", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("<end_of_turn>", RegexOption.IGNORE_CASE), "")
-            // Misc
-            .replace(Regex("<turn\\|.*?\\|>", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("<\\|turn_end\\|>", RegexOption.IGNORE_CASE), "")
-            .replace("System instruction:", "")
-
-        if (isFinal) {
-            cleaned = cleaned.replace(Regex("<.*$", RegexOption.IGNORE_CASE), "")
-        }
-
-        return cleaned.trim()
-    }
+    private fun cleanModelOutput(raw: String, isFinal: Boolean): String =
+        com.box.gallery.core.BoxEngineBridge.cleanModelOutput(raw, isFinal)
 
     fun stopGeneration() {
         stateLock.withLock {

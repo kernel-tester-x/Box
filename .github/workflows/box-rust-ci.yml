@@ -1,0 +1,97 @@
+name: Box Rust Core + Android Debug CI
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build_box_debug:
+    name: Build Rust Engine (UniFFI) + Box Debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository with native submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install Android SDK Platform 36, NDK 27.2.12479018, and CMake 3.22.1
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-36" \
+            "ndk;27.2.12479018" \
+            "cmake;3.22.1"
+
+      - name: Install Rust stable, Android arm64 target, and rustfmt
+        run: |
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup component add rustfmt
+          rustup target add aarch64-linux-android
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine -> target
+
+      - name: Cache cargo-ndk binary
+        id: cache-cargo-ndk
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-ndk
+          key: cargo-ndk-bin-linux-x86_64-v1
+
+      - name: Install cargo-ndk
+        if: steps.cache-cargo-ndk.outputs.cache-hit != 'true'
+        run: cargo install cargo-ndk --locked
+
+      - name: Format check, unit test, build 16 KB libbox_engine.so, and generate UniFFI Kotlin bindings
+        working-directory: ./engine
+        env:
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384"
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+          cargo fmt --check
+          cargo test -p box-engine --lib --locked
+          cargo ndk -t arm64-v8a --platform 35 -o ../Android/src/app/src/main/jniLibs \
+            build --release --locked -p box-engine --lib
+          find ../Android/src/app/src/main/jniLibs/arm64-v8a -maxdepth 1 -type f \
+            -name 'lib*.so' ! -name 'libbox_engine.so' ! -name 'lib*litert*' ! -name 'lib*qnn*' \
+            ! -name 'lib*Qnn*' ! -name 'lib*tflite*' ! -name 'lib*tensorflow*' ! -name 'lib*ggml*' \
+            ! -name 'lib*llama*' ! -name 'lib*whisper*' ! -name 'lib*sd*' ! -name 'lib*stable*' \
+            -print
+          READELF="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          "$READELF" -lW ../Android/src/app/src/main/jniLibs/arm64-v8a/libbox_engine.so | grep -E "LOAD|Align"
+          cargo run --locked -p box-engine-bindgen -- generate \
+            --library ../Android/src/app/src/main/jniLibs/arm64-v8a/libbox_engine.so \
+            --language kotlin \
+            --no-format \
+            --out-dir ../Android/src/app/src/main/java
+
+      - name: Build Debug APK
+        working-directory: ./Android/src
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+          unzip -l app/build/outputs/apk/debug/*.apk | grep -E "libbox_engine\.so|libsmollm\.so|libwhisper|libstable|libsqlcipher" || true
+          unzip -l app/build/outputs/apk/debug/*.apk | grep -q "lib/arm64-v8a/libbox_engine.so"
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: box-rust-debug-apk
+          path: Android/src/app/build/outputs/apk/debug/*.apk

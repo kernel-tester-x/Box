@@ -28,7 +28,7 @@ object SecurityAuditLog {
     fun log(context: Context, event: String) {
         try {
             val logFile = File(context.filesDir, LOG_FILE)
-            val entry = "${dateFormat.format(Date())} | $event\n"
+            val entry = com.box.gallery.core.BoxEngineBridge.formatAuditEntry(dateFormat.format(Date()), event)
 
             // Rotate if too large
             if (logFile.exists() && logFile.length() > MAX_LOG_SIZE) {

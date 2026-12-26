@@ -1,0 +1,4 @@
+[bindings.kotlin]
+package_name = "com.box.gallery.core"
+cdylib_name = "box_engine"
+android = true
