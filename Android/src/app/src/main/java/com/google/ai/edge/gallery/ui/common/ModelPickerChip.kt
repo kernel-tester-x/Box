@@ -21,8 +21,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -30,7 +28,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,8 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -59,6 +54,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.box.gallery.ui.glass.LiquidGlassPill
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.Task
@@ -86,28 +82,23 @@ fun ModelPickerChip(
   val modelInitializationStatus = modelManagerUiState.modelInitializationStatus[initialModel.name]
 
   Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-    Row(
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(2.dp),
+    val modelName = initialModel.displayName.ifEmpty { initialModel.name }
+    val cdChangeModel = stringResource(R.string.cd_change_model, modelName)
+    LiquidGlassPill(
+      enabled = enabled,
+      onClick = {
+        modelPickerModel = initialModel
+        showModelPicker = true
+      },
+      horizontalPadding = 10.dp,
+      verticalPadding = 5.dp,
+      modifier = Modifier.semantics { contentDescription = cdChangeModel },
     ) {
-      val modelName = initialModel.displayName.ifEmpty { initialModel.name }
-      val cdChangeModel = stringResource(R.string.cd_change_model, modelName)
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        modifier =
-          Modifier.clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(enabled = enabled) {
-              modelPickerModel = initialModel
-              showModelPicker = true
-            }
-            .padding(start = 8.dp, end = 2.dp)
-            .padding(vertical = 4.dp)
-            .graphicsLayer { alpha = if (enabled) 1f else 0.6f }
-            .semantics { contentDescription = cdChangeModel },
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
       ) Inner@{
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(21.dp)) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(20.dp)) {
           StatusIcon(
             task = task,
             model = initialModel,
@@ -119,34 +110,34 @@ fun ModelPickerChip(
             enter = scaleIn() + fadeIn(),
             exit = scaleOut() + fadeOut(),
           ) {
-            // Circular progress indicator.
             CircularProgressIndicator(
-              modifier = Modifier.size(24.dp).alpha(0.5f),
+              modifier = Modifier.size(22.dp).alpha(0.6f),
               strokeWidth = 2.dp,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              color = MaterialTheme.colorScheme.primary,
             )
           }
         }
         Text(
           modelName,
           style = MaterialTheme.typography.labelLarge,
+          color = MaterialTheme.colorScheme.onSurface,
           modifier =
-            Modifier.padding(start = 4.dp)
-              .widthIn(0.dp, screenWidthDp - 250.dp)
+            Modifier.padding(start = 2.dp)
+              .widthIn(0.dp, (screenWidthDp - 240.dp).coerceAtLeast(100.dp))
               .clearAndSetSemantics {},
           maxLines = 1,
           overflow = TextOverflow.MiddleEllipsis,
         )
         Icon(
           Icons.Rounded.ArrowDropDown,
-          modifier = Modifier.size(20.dp),
+          modifier = Modifier.size(18.dp),
           contentDescription = null,
+          tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
     }
   }
 
-  // Model picker.
   val curModelPickerModel = modelPickerModel
   if (showModelPicker && curModelPickerModel != null) {
     ModalBottomSheet(onDismissRequest = { showModelPicker = false }, sheetState = sheetState) {

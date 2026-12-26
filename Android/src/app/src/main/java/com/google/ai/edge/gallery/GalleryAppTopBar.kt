@@ -21,6 +21,7 @@ package com.google.ai.edge.gallery
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
@@ -31,10 +32,9 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -44,10 +44,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.box.gallery.ui.glass.LiquidGlassIconButton
+import com.box.gallery.ui.glass.LiquidGlassPill
 import com.google.ai.edge.gallery.data.AppBarAction
 import com.google.ai.edge.gallery.data.AppBarActionType
 
-/** The top app bar. */
+/** Floating Liquid Glass top app bar. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GalleryTopAppBar(
@@ -60,85 +62,103 @@ fun GalleryTopAppBar(
 ) {
   val titleColor = MaterialTheme.colorScheme.onSurface
   CenterAlignedTopAppBar(
-    colors = androidx.compose.material3.TopAppBarDefaults.centerAlignedTopAppBarColors(
-      containerColor = Color.Transparent
+    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+      containerColor = Color.Transparent,
+      scrolledContainerColor = Color.Transparent,
     ),
     title = {
-      Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
+      if (title.isNotEmpty() || subtitle.isNotEmpty()) {
+        LiquidGlassPill(
+          horizontalPadding = 16.dp,
+          verticalPadding = 6.dp,
         ) {
-          if (title == stringResource(R.string.app_name)) {
-            Icon(
-              painterResource(R.drawable.logo),
-              modifier = Modifier.size(20.dp),
-              contentDescription = null,
-              tint = Color.Unspecified,
-            )
+          Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              if (title == stringResource(R.string.app_name)) {
+                Icon(
+                  painterResource(R.drawable.logo),
+                  modifier = Modifier.size(18.dp),
+                  contentDescription = null,
+                  tint = Color.Unspecified,
+                )
+              }
+              BasicText(
+                text = title,
+                maxLines = 1,
+                color = { titleColor },
+                style = MaterialTheme.typography.titleMedium,
+                autoSize =
+                  TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 16.sp, stepSize = 1.sp),
+              )
+            }
+            if (subtitle.isNotEmpty()) {
+              Text(
+                subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
           }
-          BasicText(
-            text = title,
-            maxLines = 1,
-            color = { titleColor },
-            style = MaterialTheme.typography.titleMedium,
-            autoSize =
-              TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 16.sp, stepSize = 1.sp),
-          )
-        }
-        if (subtitle.isNotEmpty()) {
-          Text(
-            subtitle,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.secondary,
-          )
         }
       }
     },
-    modifier = modifier,
+    modifier = modifier.padding(horizontal = 8.dp),
     scrollBehavior = scrollBehavior,
-    // The button at the left.
     navigationIcon = {
       when (leftAction?.actionType) {
         AppBarActionType.NAVIGATE_UP -> {
-          IconButton(onClick = leftAction.actionFn) {
+          LiquidGlassIconButton(
+            onClick = leftAction.actionFn,
+            contentDescription = stringResource(R.string.cd_navigate_back_icon),
+          ) {
             Icon(
               imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-              contentDescription = stringResource(R.string.cd_navigate_back_icon),
+              contentDescription = null,
+              modifier = Modifier.size(20.dp),
             )
           }
         }
         AppBarActionType.MENU -> {
-          IconButton(onClick = leftAction.actionFn) {
+          LiquidGlassIconButton(
+            onClick = leftAction.actionFn,
+            contentDescription = stringResource(R.string.cd_menu),
+          ) {
             Icon(
               imageVector = Icons.Rounded.Menu,
-              contentDescription = stringResource(R.string.cd_menu),
+              contentDescription = null,
+              modifier = Modifier.size(20.dp),
             )
           }
         }
-
         else -> {}
       }
     },
-    // The "action" component at the right.
     actions = {
       when (rightAction?.actionType) {
-        // Click an icon to open "app setting".
         AppBarActionType.APP_SETTING -> {
-          IconButton(onClick = rightAction.actionFn) {
+          LiquidGlassIconButton(
+            onClick = rightAction.actionFn,
+            contentDescription = stringResource(R.string.cd_app_settings_icon),
+          ) {
             Icon(
               imageVector = Icons.Rounded.Settings,
-              contentDescription = stringResource(R.string.cd_app_settings_icon),
-              tint = MaterialTheme.colorScheme.onSurface,
+              contentDescription = null,
+              modifier = Modifier.size(20.dp),
             )
           }
         }
-
-        // Click a button to navigate up.
         AppBarActionType.NAVIGATE_UP -> {
-          TextButton(onClick = rightAction.actionFn) { Text("Done") }
+          LiquidGlassPill(
+            onClick = rightAction.actionFn,
+            horizontalPadding = 16.dp,
+            verticalPadding = 8.dp,
+          ) {
+            Text("Done", style = MaterialTheme.typography.labelLarge)
+          }
         }
-
         else -> {}
       }
     },
