@@ -80,18 +80,12 @@ pub fn audio_synthesize_wav(preset: &str, duration_secs: f32, sample_rate: u32) 
         } else if key.contains("fire") || key.contains("camp") {
             let n = rng.next_f32();
             lp1 = lp1 * 0.97 + n * 0.03;
-            let crackle = if rng.next_f32() > 0.996 {
-                rng.next_f32() * 0.65
-            } else {
-                0.0
-            };
+            let crackle = if rng.next_f32() > 0.996 { rng.next_f32() * 0.65 } else { 0.0 };
             lp1 * 0.8 + crackle
         } else {
             // Focus Drone: harmonic A2 + E3 + A3 + soft binaural shimmer
-            let base = (TAU * 110.0 * t).sin() * 0.34
-                + (TAU * 164.81 * t).sin() * 0.22
-                + (TAU * 220.0 * t).sin() * 0.16
-                + (TAU * 221.5 * t).sin() * 0.10;
+            let base =
+                (TAU * 110.0 * t).sin() * 0.34 + (TAU * 164.81 * t).sin() * 0.22 + (TAU * 220.0 * t).sin() * 0.16 + (TAU * 221.5 * t).sin() * 0.10;
             base * 0.82
         };
 
@@ -135,13 +129,7 @@ fn encode_pcm16_wav(samples: &[f32], sample_rate: u32) -> Vec<u8> {
 /// Cleans markdown punctuation and splits long text into natural sentence-bounded chunks for TTS.
 pub fn tts_normalize_chunks(text: &str, max_chars: u32) -> Vec<String> {
     let limit = max_chars.clamp(80, 1000) as usize;
-    let stripped: String = text
-        .replace("**", "")
-        .replace("__", "")
-        .replace('`', "")
-        .replace("# ", "")
-        .replace("## ", "")
-        .replace("### ", "");
+    let stripped: String = text.replace("**", "").replace("__", "").replace('`', "").replace("# ", "").replace("## ", "").replace("### ", "");
 
     let mut chunks = Vec::new();
     let mut current = String::new();

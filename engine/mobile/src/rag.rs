@@ -3,18 +3,14 @@
 use std::collections::{HashMap, HashSet};
 
 const STOPWORDS: &[&str] = &[
-    "the", "and", "for", "that", "this", "with", "from", "your", "have", "are", "was", "were",
-    "what", "when", "where", "which", "who", "how", "why", "into", "about", "there", "their",
-    "they", "them", "been", "being", "will", "would", "could", "should", "can", "not", "but",
-    "you", "our", "out", "all", "any", "has", "had", "does", "did",
+    "the", "and", "for", "that", "this", "with", "from", "your", "have", "are", "was", "were", "what", "when", "where", "which", "who", "how", "why",
+    "into", "about", "there", "their", "they", "them", "been", "being", "will", "would", "could", "should", "can", "not", "but", "you", "our", "out",
+    "all", "any", "has", "had", "does", "did",
 ];
 
 fn tokenize(text: &str) -> Vec<String> {
     let stop: HashSet<&str> = STOPWORDS.iter().copied().collect();
-    text.split(|c: char| !c.is_alphanumeric())
-        .map(|w| w.to_lowercase())
-        .filter(|w| w.len() >= 2 && !stop.contains(w.as_str()))
-        .collect()
+    text.split(|c: char| !c.is_alphanumeric()).map(|w| w.to_lowercase()).filter(|w| w.len() >= 2 && !stop.contains(w.as_str())).collect()
 }
 
 /// Splits raw document text into clean overlapping passages on paragraph/sentence boundaries.
@@ -22,13 +18,7 @@ pub fn rag_chunk_document(text: &str, chunk_size: u32, overlap: u32) -> Vec<Stri
     let max_chars = chunk_size.clamp(120, 4000) as usize;
     let step_overlap = (overlap as usize).min(max_chars / 2);
 
-    let cleaned: String = text
-        .replace('\r', "\n")
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n");
+    let cleaned: String = text.replace('\r', "\n").lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n");
 
     if cleaned.is_empty() {
         return Vec::new();
@@ -87,10 +77,7 @@ pub fn rag_retrieve_chunks(chunks: &[String], query: &str, top_k: u32) -> Vec<St
     let mut df: HashMap<&str, usize> = HashMap::new();
     for qt in &q_tokens {
         if !df.contains_key(qt.as_str()) {
-            let count = doc_tokens
-                .iter()
-                .filter(|d| d.iter().any(|t| t == qt))
-                .count();
+            let count = doc_tokens.iter().filter(|d| d.iter().any(|t| t == qt)).count();
             df.insert(qt.as_str(), count);
         }
     }
@@ -120,11 +107,7 @@ pub fn rag_retrieve_chunks(chunks: &[String], query: &str, top_k: u32) -> Vec<St
         .collect();
 
     scored.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-    scored
-        .into_iter()
-        .take(k)
-        .map(|(idx, _)| chunks[idx].clone())
-        .collect()
+    scored.into_iter().take(k).map(|(idx, _)| chunks[idx].clone()).collect()
 }
 
 /// Builds a concise grounded prompt combining retrieved document excerpts with the user's question.

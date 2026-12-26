@@ -172,8 +172,7 @@ pub fn image_restore_rgba(rgba: &[u8], width: u32, height: u32, strength: f32) -
     // Step 2: Unsharp mask deblurring on luminance channel
     let mut luma = vec![0.0f32; n];
     for i in 0..n {
-        luma[i] =
-            0.2126 * denoised[i * 4] + 0.7152 * denoised[i * 4 + 1] + 0.0722 * denoised[i * 4 + 2];
+        luma[i] = 0.2126 * denoised[i * 4] + 0.7152 * denoised[i * 4 + 1] + 0.0722 * denoised[i * 4 + 2];
     }
     let blurred_luma = box_blur_f32(&luma, w, h, 2);
     let sharp_gain = 0.55 + 1.15 * s;
@@ -350,16 +349,7 @@ pub fn image_remove_bg_rgba(rgba: &[u8], width: u32, height: u32, tolerance: f32
     let thresh_sq = (18.0 + tol * 96.0).powi(2);
 
     // Sample border reference colors (4 corners + mid-edges)
-    let sample_coords = [
-        (0, 0),
-        (w - 1, 0),
-        (0, h - 1),
-        (w - 1, h - 1),
-        (w / 2, 0),
-        (w / 2, h - 1),
-        (0, h / 2),
-        (w - 1, h / 2),
-    ];
+    let sample_coords = [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1), (w / 2, 0), (w / 2, h - 1), (0, h / 2), (w - 1, h / 2)];
     let refs: Vec<[f32; 3]> = sample_coords
         .iter()
         .map(|&(x, y)| {
@@ -409,12 +399,7 @@ pub fn image_remove_bg_rgba(rgba: &[u8], width: u32, height: u32, tolerance: f32
         let cg = rgba[cur + 1] as f32;
         let cb = rgba[cur + 2] as f32;
 
-        let neighbors = [
-            (x.wrapping_sub(1), y),
-            (x + 1, y),
-            (x, y.wrapping_sub(1)),
-            (x, y + 1),
-        ];
+        let neighbors = [(x.wrapping_sub(1), y), (x + 1, y), (x, y.wrapping_sub(1)), (x, y + 1)];
         for (nx, ny) in neighbors {
             if nx < w && ny < h {
                 let nidx = ny * w + nx;
@@ -440,24 +425,14 @@ pub fn image_remove_bg_rgba(rgba: &[u8], width: u32, height: u32, tolerance: f32
     let mut out = rgba.to_vec();
     for i in 0..n {
         let orig_a = rgba[i * 4 + 3] as f32;
-        let mask_a = if is_bg[i] {
-            (alpha_soft[i] * 0.45).clamp(0.0, 1.0)
-        } else {
-            alpha_soft[i].max(0.75).clamp(0.0, 1.0)
-        };
+        let mask_a = if is_bg[i] { (alpha_soft[i] * 0.45).clamp(0.0, 1.0) } else { alpha_soft[i].max(0.75).clamp(0.0, 1.0) };
         out[i * 4 + 3] = clamp_u8(orig_a * mask_a);
     }
     out
 }
 
 /// Erases masked regions (`mask[i] > 0`) via multi-pass harmonic diffusion inpainting.
-pub fn image_erase_rgba(
-    rgba: &[u8],
-    mask: &[u8],
-    width: u32,
-    height: u32,
-    iterations: u32,
-) -> Vec<u8> {
+pub fn image_erase_rgba(rgba: &[u8], mask: &[u8], width: u32, height: u32, iterations: u32) -> Vec<u8> {
     let Some(expected) = expected_len(width, height) else {
         return rgba.to_vec();
     };
@@ -481,12 +456,7 @@ pub fn image_erase_rgba(
     for &idx in &masked_indices {
         let x = idx % w;
         let y = idx / w;
-        for (nx, ny) in [
-            (x.wrapping_sub(1), y),
-            (x + 1, y),
-            (x, y.wrapping_sub(1)),
-            (x, y + 1),
-        ] {
+        for (nx, ny) in [(x.wrapping_sub(1), y), (x + 1, y), (x, y.wrapping_sub(1)), (x, y + 1)] {
             if nx < w && ny < h {
                 let nidx = ny * w + nx;
                 if mask[nidx] == 0 {
@@ -499,11 +469,7 @@ pub fn image_erase_rgba(
         }
     }
     if boundary_count > 0.0 {
-        let avg = [
-            boundary_sum[0] / boundary_count,
-            boundary_sum[1] / boundary_count,
-            boundary_sum[2] / boundary_count,
-        ];
+        let avg = [boundary_sum[0] / boundary_count, boundary_sum[1] / boundary_count, boundary_sum[2] / boundary_count];
         for &idx in &masked_indices {
             buf[idx * 4] = avg[0];
             buf[idx * 4 + 1] = avg[1];
@@ -518,12 +484,7 @@ pub fn image_erase_rgba(
             let y = idx / w;
             let mut sum = [0.0f32; 3];
             let mut cnt = 0.0f32;
-            for (nx, ny) in [
-                (x.wrapping_sub(1), y),
-                (x + 1, y),
-                (x, y.wrapping_sub(1)),
-                (x, y + 1),
-            ] {
+            for (nx, ny) in [(x.wrapping_sub(1), y), (x + 1, y), (x, y.wrapping_sub(1)), (x, y + 1)] {
                 if nx < w && ny < h {
                     let p = (ny * w + nx) * 4;
                     sum[0] += buf[p];

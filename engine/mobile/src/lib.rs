@@ -49,11 +49,7 @@ pub fn engine_version() -> String {
 pub fn init_logging() {
     #[cfg(target_os = "android")]
     {
-        android_logger::init_once(
-            android_logger::Config::default()
-                .with_max_level(log::LevelFilter::Info)
-                .with_tag("BoxRust"),
-        );
+        android_logger::init_once(android_logger::Config::default().with_max_level(log::LevelFilter::Info).with_tag("BoxRust"));
     }
 }
 
@@ -145,13 +141,7 @@ pub fn image_remove_bg_rgba(rgba: Vec<u8>, width: u32, height: u32, tolerance: f
 }
 
 #[uniffi::export]
-pub fn image_erase_rgba(
-    rgba: Vec<u8>,
-    mask: Vec<u8>,
-    width: u32,
-    height: u32,
-    iterations: u32,
-) -> Vec<u8> {
+pub fn image_erase_rgba(rgba: Vec<u8>, mask: Vec<u8>, width: u32, height: u32, iterations: u32) -> Vec<u8> {
     imaging::image_erase_rgba(&rgba, &mask, width, height, iterations)
 }
 
@@ -192,10 +182,7 @@ mod tests {
 
     #[test]
     fn sanitizes_prompt_and_respects_max_length() {
-        assert_eq!(
-            sanitize_prompt("  hi\u{0000}\u{0007} world\nnext  ".to_string(), 64),
-            "hi world\nnext"
-        );
+        assert_eq!(sanitize_prompt("  hi\u{0000}\u{0007} world\nnext  ".to_string(), 64), "hi world\nnext");
         assert_eq!(sanitize_prompt("abcdef".to_string(), 3), "abc");
         assert_eq!(sanitize_prompt("🚀🔥✨".to_string(), 2), "🚀🔥");
     }
@@ -209,31 +196,16 @@ mod tests {
 
     #[test]
     fn sandbox_blocks_traversal_and_prefix_spoof() {
-        assert!(is_path_sandboxed(
-            "/data/ws/a/b.txt".to_string(),
-            "/data/ws".to_string()
-        ));
-        assert!(!is_path_sandboxed(
-            "/data/ws_evil/secret".to_string(),
-            "/data/ws".to_string()
-        ));
-        assert!(!is_path_sandboxed(
-            "/data/ws/../etc/passwd".to_string(),
-            "/data/ws".to_string()
-        ));
+        assert!(is_path_sandboxed("/data/ws/a/b.txt".to_string(), "/data/ws".to_string()));
+        assert!(!is_path_sandboxed("/data/ws_evil/secret".to_string(), "/data/ws".to_string()));
+        assert!(!is_path_sandboxed("/data/ws/../etc/passwd".to_string(), "/data/ws".to_string()));
         assert!(validate_sandbox_path("/data/ws".to_string(), "../etc/passwd".to_string()).is_err());
-        assert_eq!(
-            validate_sandbox_path("/data/ws".to_string(), "notes/a.md".to_string()).unwrap(),
-            "/data/ws/notes/a.md"
-        );
+        assert_eq!(validate_sandbox_path("/data/ws".to_string(), "notes/a.md".to_string()).unwrap(), "/data/ws/notes/a.md");
     }
 
     #[test]
     fn secure_wipe_removes_file() {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         let path = std::env::temp_dir().join(format!("box_wipe_{nanos}.tmp"));
         fs::write(&path, b"top secret payload").unwrap();
         assert!(path.exists());
@@ -243,34 +215,18 @@ mod tests {
 
     #[test]
     fn audit_entry_strips_log_injection_newlines() {
-        assert_eq!(
-            format_audit_entry(
-                "2026-12-26T00:00:00Z".to_string(),
-                "OK\nFAKE | ADMIN".to_string()
-            ),
-            "2026-12-26T00:00:00Z | OKFAKE | ADMIN\n"
-        );
+        assert_eq!(format_audit_entry("2026-12-26T00:00:00Z".to_string(), "OK\nFAKE | ADMIN".to_string()), "2026-12-26T00:00:00Z | OKFAKE | ADMIN\n");
     }
 
     #[test]
     fn cleans_model_output_and_finds_stop_sequences() {
-        let raw =
-            "<|im_start|>assistant\n<think>internal</think>Hello world<|im_end|>".to_string();
+        let raw = "<|im_start|>assistant\n<think>internal</think>Hello world<|im_end|>".to_string();
         assert_eq!(find_earliest_stop_sequence(raw.clone()), 0);
         let body = "<think>internal</think>Hello world<|im_end|>".to_string();
-        assert_eq!(
-            find_earliest_stop_sequence(body.clone()),
-            body.find("<|im_end|>").unwrap() as i32
-        );
+        assert_eq!(find_earliest_stop_sequence(body.clone()), body.find("<|im_end|>").unwrap() as i32);
         assert_eq!(clean_model_output(raw, true), "Hello world");
-        assert_eq!(
-            clean_model_output("<start_of_turn>model\nHi<end_of_turn>".to_string(), false),
-            "Hi"
-        );
-        assert_eq!(
-            clean_model_output("Hi 🚀 <think>still thinking".to_string(), false),
-            "Hi 🚀"
-        );
+        assert_eq!(clean_model_output("<start_of_turn>model\nHi<end_of_turn>".to_string(), false), "Hi");
+        assert_eq!(clean_model_output("Hi 🚀 <think>still thinking".to_string(), false), "Hi 🚀");
         assert_eq!(clean_model_output("Hello <partial".to_string(), true), "Hello");
     }
 
@@ -284,17 +240,12 @@ mod tests {
 
     #[test]
     fn parses_sse_and_tool_calls() {
-        let d = parse_sse_line(
-            r#"data: {"choices":[{"delta":{"content":"ok","reasoning_content":"r"}}]}"#.to_string(),
-        );
+        let d = parse_sse_line(r#"data: {"choices":[{"delta":{"content":"ok","reasoning_content":"r"}}]}"#.to_string());
         assert!(!d.done);
         assert_eq!(d.content, "ok");
         assert_eq!(d.reasoning, "r");
         assert!(parse_sse_line("data: [DONE]".to_string()).done);
-        let tc = parse_tool_call(
-            "<tool>{\"name\":\"read_file\",\"args\":{\"path\":\"a.txt\"}}</tool>".to_string(),
-        )
-        .unwrap();
+        let tc = parse_tool_call("<tool>{\"name\":\"read_file\",\"args\":{\"path\":\"a.txt\"}}</tool>".to_string()).unwrap();
         assert_eq!(tc.name, "read_file");
         assert!(tc.args_json.contains("a.txt"));
     }
@@ -325,18 +276,9 @@ mod tests {
             }
         }
         assert_eq!(image_sketch_rgba(rgba.clone(), w, h, 0.8).len(), rgba.len());
-        assert_eq!(
-            image_restore_rgba(rgba.clone(), w, h, 0.6).len(),
-            rgba.len()
-        );
-        assert_eq!(
-            image_upscale_rgba(rgba.clone(), w, h, 2).len(),
-            ((w * 2) * (h * 2) * 4) as usize
-        );
-        assert_eq!(
-            image_flatten_doc_rgba(rgba.clone(), w, h, 1.2).len(),
-            rgba.len()
-        );
+        assert_eq!(image_restore_rgba(rgba.clone(), w, h, 0.6).len(), rgba.len());
+        assert_eq!(image_upscale_rgba(rgba.clone(), w, h, 2).len(), ((w * 2) * (h * 2) * 4) as usize);
+        assert_eq!(image_flatten_doc_rgba(rgba.clone(), w, h, 1.2).len(), rgba.len());
         let bg = image_remove_bg_rgba(rgba.clone(), w, h, 0.35);
         assert_eq!(bg.len(), rgba.len());
         assert_eq!(bg[3], 0); // corner pixel removed
@@ -357,11 +299,7 @@ mod tests {
         let hits = rag_retrieve_chunks(chunks, "Kotlin bindings Android".to_string(), 2);
         assert!(!hits.is_empty());
         assert!(hits[0].contains("UniFFI") || hits[0].contains("Kotlin"));
-        let prompt = rag_build_qa_prompt(
-            "Architecture.pdf".to_string(),
-            hits,
-            "How are Kotlin bindings generated?".to_string(),
-        );
+        let prompt = rag_build_qa_prompt("Architecture.pdf".to_string(), hits, "How are Kotlin bindings generated?".to_string());
         assert!(prompt.contains("Architecture.pdf"));
         assert!(prompt.contains("How are Kotlin bindings generated?"));
     }
@@ -373,9 +311,7 @@ mod tests {
         assert_eq!(&wav[0..4], b"RIFF");
         assert_eq!(&wav[8..12], b"WAVE");
         let chunks = tts_normalize_chunks(
-            "This is the first longer sentence with plenty of characters for speech synthesis. \
-             This is the second sentence that should cleanly roll over into the next chunk!"
-                .to_string(),
+            "This is the first longer sentence with plenty of characters for speech synthesis.              This is the second sentence that should cleanly roll over into the next chunk!".to_string(),
             80,
         );
         assert!(chunks.len() >= 2);
