@@ -157,9 +157,10 @@ fun ModelList(
       )
   val modelItemExpandedStates = remember { mutableStateMapOf<String, Boolean>() }
 
+  val bgColor = getTaskBgColor(task = task)
   Box(
     contentAlignment = Alignment.BottomEnd,
-    modifier = Modifier.background(color = getTaskBgColor(task = task)),
+    modifier = Modifier.background(color = bgColor),
   ) {
     LazyColumn(
       modifier = modifier.padding(horizontal = 16.dp),
@@ -169,7 +170,7 @@ fun ModelList(
     ) {
       // Task header area.
       item(key = "taskHeader") {
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Column(
           verticalArrangement = Arrangement.spacedBy(8.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
@@ -355,6 +356,24 @@ fun ModelList(
         }
       }
     }
+
+    // Eased top scrim so scrolled task icons and titles fade cleanly below the status bar.
+    Box(
+      modifier =
+        Modifier.fillMaxWidth()
+          .height(contentPadding.calculateTopPadding() + 10.dp)
+          .background(
+            Brush.verticalGradient(
+              colorStops = arrayOf(
+                0.00f to bgColor,
+                0.55f to bgColor.copy(alpha = 0.90f),
+                0.82f to bgColor.copy(alpha = 0.42f),
+                1.00f to Color.Transparent,
+              )
+            )
+          )
+          .align(Alignment.TopCenter)
+    )
 
     // Gradient overlay at the bottom.
     Box(

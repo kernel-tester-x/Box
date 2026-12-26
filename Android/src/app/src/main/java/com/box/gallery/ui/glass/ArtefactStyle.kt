@@ -14,6 +14,9 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 
+/**
+ * Artefact's glass tuning. Each value multiplies a component's designed value.
+ */
 @Immutable
 data class ArtefactGlassStyle(
   val blur: Float = 1f,
@@ -39,6 +42,7 @@ data class ArtefactGlassStyle(
 }
 
 enum class Wallpaper {
+  Minimal,
   Aurora,
   Liquid,
 }
@@ -46,7 +50,7 @@ enum class Wallpaper {
 object GlassSettings {
   private const val PREFS = "artefact_glass"
 
-  var wallpaper: Wallpaper by mutableStateOf(Wallpaper.Aurora)
+  var wallpaper: Wallpaper by mutableStateOf(Wallpaper.Minimal)
   var style: ArtefactGlassStyle by mutableStateOf(ArtefactGlassStyle.Crystal)
   var haptics: Boolean by mutableStateOf(true)
   var adaptive: Boolean by mutableStateOf(false)
@@ -87,7 +91,7 @@ object GlassSettings {
     haptics = p.getBoolean("haptics", true)
     adaptive = p.getBoolean("adaptive", false)
     reduceTransparency = p.getBoolean("reduceTransparency", SystemAccessibility.highContrast(context))
-    wallpaper = runCatching { Wallpaper.valueOf(p.getString("wallpaper", null) ?: "Aurora") }.getOrDefault(Wallpaper.Aurora)
+    wallpaper = runCatching { Wallpaper.valueOf(p.getString("wallpaper", null) ?: "Minimal") }.getOrDefault(Wallpaper.Minimal)
     MotionSettings.load(context)
   }
 

@@ -236,7 +236,7 @@ fun HomeScreen(
         drawerState = drawerState,
         drawerContent = {
           ModalDrawerSheet(
-            drawerContainerColor = if (c.dark) Color(0xFF141826) else Color(0xFFF6F8FC),
+            drawerContainerColor = if (c.dark) Color(0xFF11151D) else Color(0xFFF6F7F9),
           ) {
             Column(
               modifier = Modifier.padding(20.dp),
@@ -244,7 +244,7 @@ fun HomeScreen(
             ) {
               Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                  text = stringResource(R.string.app_name),
+                  text = "Box",
                   style = ClearType.Headline,
                   color = c.ink,
                 )
@@ -322,7 +322,7 @@ fun HomeScreen(
               verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
               Text(
-                text = stringResource(R.string.app_name),
+                text = "Box",
                 style = deskTitleStyle.glowing(c),
                 color = c.hero,
               )

@@ -98,6 +98,34 @@ fun Aurora(mood: AuroraMood, modifier: Modifier = Modifier) {
     Spacer(modifier.fillMaxSize().background(clear.desk))
     return
   }
+  if (GlassSettings.wallpaper == Wallpaper.Minimal) {
+    val colors = clear
+    Box(
+      modifier.fillMaxSize().drawWithCache {
+        val bg = Brush.verticalGradient(colors.wall)
+        val topCenter = Offset(size.width * 0.5f, -size.height * 0.08f)
+        val glowColor = if (colors.dark) Color(0xFF94A3B8) else Color(0xFFFFFFFF)
+        val glowAlpha = if (colors.dark) 0.06f else 0.48f
+        val rad = (size.maxDimension * 0.72f).coerceAtLeast(1f)
+        val ambient = Brush.radialGradient(
+          listOf(
+            glowColor.copy(alpha = glowAlpha),
+            glowColor.copy(alpha = glowAlpha * 0.62f),
+            glowColor.copy(alpha = glowAlpha * 0.24f),
+            glowColor.copy(alpha = glowAlpha * 0.06f),
+            Color.Transparent,
+          ),
+          center = topCenter,
+          radius = rad,
+        )
+        onDrawBehind {
+          drawRect(bg)
+          drawRect(ambient)
+        }
+      },
+    )
+    return
+  }
   if (GlassSettings.wallpaper == Wallpaper.Liquid) {
     val dark = clear.dark
     val bitmap = remember { arrayOfNulls<ImageBitmap>(1) }
