@@ -20,32 +20,29 @@ import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.google.ai.edge.gallery.R
 
-/** Primary geometric UI typeface (Plus Jakarta Sans, SIL OFL). */
+/** Primary UI typeface matching Artefact's ClearType (Outfit, SIL OFL). */
 val appFontFamily =
   FontFamily(
-    Font(R.font.jakarta, FontWeight.Light),
-    Font(R.font.jakarta, FontWeight.Normal),
-    Font(R.font.jakarta, FontWeight.Medium),
-    Font(R.font.jakarta, FontWeight.SemiBold),
-    Font(R.font.jakarta, FontWeight.Bold),
-    Font(R.font.jakarta, FontWeight.ExtraBold),
-    Font(R.font.jakarta_italic, FontWeight.Normal, FontStyle.Italic),
-    Font(R.font.jakarta_italic, FontWeight.Medium, FontStyle.Italic),
+    Font(R.font.outfit, FontWeight.Light),
+    Font(R.font.outfit, FontWeight.Normal),
+    Font(R.font.outfit, FontWeight.Medium),
+    Font(R.font.outfit, FontWeight.SemiBold),
+    Font(R.font.outfit, FontWeight.Bold),
+    Font(R.font.outfit, FontWeight.ExtraBold),
   )
 
-/** Expressive editorial display typeface (Bricolage Grotesque, SIL OFL). */
+/** Editorial display typeface matching Artefact's bento card headlines (DM Serif Display, SIL OFL). */
 val displayFontFamily =
   FontFamily(
-    Font(R.font.bricolage, FontWeight.Normal),
-    Font(R.font.bricolage, FontWeight.Medium),
-    Font(R.font.bricolage, FontWeight.SemiBold),
-    Font(R.font.bricolage, FontWeight.Bold),
-    Font(R.font.bricolage, FontWeight.ExtraBold),
+    Font(R.font.outfit, FontWeight.Normal),
+    Font(R.font.outfit, FontWeight.Medium),
+    Font(R.font.outfit, FontWeight.SemiBold),
+    Font(R.font.outfit, FontWeight.Bold),
+    Font(R.font.outfit, FontWeight.ExtraBold),
   )
 
 /** Subtle dot-matrix telemetry typeface (Doto, SIL OFL) for hardware/engine status pills. */
@@ -57,77 +54,82 @@ val telemetryFontFamily =
 
 val baseline = Typography()
 
-val AppTypography =
-  Typography(
+fun buildAppTypography(useSystem: Boolean): Typography {
+  val ui = if (useSystem) FontFamily.Default else appFontFamily
+  val disp = if (useSystem) FontFamily.Default else displayFontFamily
+  return Typography(
     displayLarge = baseline.displayLarge.copy(
-      fontFamily = displayFontFamily,
+      fontFamily = disp,
       fontWeight = FontWeight.SemiBold,
       letterSpacing = (-1.0).sp,
     ),
     displayMedium = baseline.displayMedium.copy(
-      fontFamily = displayFontFamily,
+      fontFamily = disp,
       fontWeight = FontWeight.SemiBold,
       letterSpacing = (-0.8).sp,
     ),
     displaySmall = baseline.displaySmall.copy(
-      fontFamily = displayFontFamily,
+      fontFamily = disp,
       fontWeight = FontWeight.SemiBold,
       letterSpacing = (-0.5).sp,
     ),
     headlineLarge = baseline.headlineLarge.copy(
-      fontFamily = displayFontFamily,
+      fontFamily = disp,
       fontWeight = FontWeight.SemiBold,
       letterSpacing = (-0.4).sp,
     ),
     headlineMedium = baseline.headlineMedium.copy(
-      fontFamily = displayFontFamily,
+      fontFamily = disp,
       fontWeight = FontWeight.SemiBold,
       letterSpacing = (-0.25).sp,
     ),
     headlineSmall = baseline.headlineSmall.copy(
-      fontFamily = displayFontFamily,
+      fontFamily = disp,
       fontWeight = FontWeight.SemiBold,
     ),
     titleLarge = baseline.titleLarge.copy(
-      fontFamily = displayFontFamily,
+      fontFamily = disp,
       fontWeight = FontWeight.SemiBold,
       letterSpacing = (-0.2).sp,
     ),
     titleMedium = baseline.titleMedium.copy(
-      fontFamily = appFontFamily,
+      fontFamily = ui,
       fontWeight = FontWeight.SemiBold,
       letterSpacing = (-0.1).sp,
     ),
     titleSmall = baseline.titleSmall.copy(
-      fontFamily = appFontFamily,
+      fontFamily = ui,
       fontWeight = FontWeight.SemiBold,
     ),
     bodyLarge = baseline.bodyLarge.copy(
-      fontFamily = appFontFamily,
+      fontFamily = ui,
       lineHeight = 24.sp,
     ),
     bodyMedium = baseline.bodyMedium.copy(
-      fontFamily = appFontFamily,
+      fontFamily = ui,
       lineHeight = 20.sp,
     ),
     bodySmall = baseline.bodySmall.copy(
-      fontFamily = appFontFamily,
+      fontFamily = ui,
       lineHeight = 16.sp,
     ),
     labelLarge = baseline.labelLarge.copy(
-      fontFamily = appFontFamily,
+      fontFamily = ui,
       fontWeight = FontWeight.SemiBold,
     ),
     labelMedium = baseline.labelMedium.copy(
-      fontFamily = appFontFamily,
+      fontFamily = ui,
       fontWeight = FontWeight.Medium,
     ),
     labelSmall = baseline.labelSmall.copy(
-      fontFamily = appFontFamily,
+      fontFamily = ui,
       fontWeight = FontWeight.Medium,
       fontFeatureSettings = "tnum",
     ),
   )
+}
+
+val AppTypography = buildAppTypography(useSystem = false)
 
 val titleMediumNarrow =
   baseline.titleMedium.copy(
@@ -182,9 +184,9 @@ val bodySmallMediumNarrowBold =
 val homePageTitleStyle =
   baseline.displayMedium.copy(
     fontFamily = displayFontFamily,
-    fontSize = 40.sp,
-    lineHeight = 44.sp,
-    letterSpacing = (-1.2).sp,
+    fontSize = 44.sp,
+    lineHeight = 46.sp,
+    letterSpacing = (-1.6).sp,
     fontWeight = FontWeight.Bold,
   )
 

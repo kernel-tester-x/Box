@@ -23,14 +23,7 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.StringRes
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -53,16 +47,15 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ListAlt
-import androidx.compose.material.icons.rounded.AddComment
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
@@ -75,7 +68,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -88,62 +80,57 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import com.box.gallery.ui.glass.GlassStyle
-import com.box.gallery.ui.glass.LiquidGlassPill
-import com.box.gallery.ui.glass.LocalLiquidBackdrop
-import com.box.gallery.ui.glass.isBoxDarkTheme
-import com.box.gallery.ui.glass.liquidGlassSurface
-import com.google.ai.edge.gallery.GalleryTopAppBar
+import com.box.gallery.ui.glass.BarGlyphButton
+import com.box.gallery.ui.glass.ChromeCapsule
+import com.box.gallery.ui.glass.DeskChip
+import com.box.gallery.ui.glass.Feel
+import com.box.gallery.ui.glass.FourDots
+import com.box.gallery.ui.glass.HeaderGlassButton
+import com.box.gallery.ui.glass.cardPaint
+import com.box.gallery.ui.glass.chipRowFade
+import com.box.gallery.ui.glass.glassBar
+import com.box.gallery.ui.glass.pressable
+import com.box.gallery.ui.glass.riseIn
+import com.box.gallery.ui.theme.Tone
+import com.box.gallery.ui.theme.ClearType
+import com.box.gallery.ui.theme.clear
+import com.box.gallery.ui.theme.glowing
 import com.google.ai.edge.gallery.R
-import com.google.ai.edge.gallery.data.AppBarAction
-import com.google.ai.edge.gallery.data.AppBarActionType
 import com.google.ai.edge.gallery.data.Category
 import com.google.ai.edge.gallery.data.CategoryInfo
 import com.google.ai.edge.gallery.data.Task
-import com.google.ai.edge.gallery.ui.common.TaskIcon
-import com.google.ai.edge.gallery.ui.common.rememberDelayedAnimationProgress
 import com.google.ai.edge.gallery.ui.common.tos.AppTosDialog
 import com.google.ai.edge.gallery.ui.common.tos.TosViewModel
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
-import com.google.ai.edge.gallery.ui.theme.customColors
-import com.google.ai.edge.gallery.ui.theme.homePageTitleStyle
 import com.google.ai.edge.gallery.ui.theme.telemetryPillStyle
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val TAG = "AGHomeScreen"
-private const val TASK_COUNT_ANIMATION_DURATION = 200
-private const val ANIMATION_INIT_DELAY = 0L
-private const val TOP_APP_BAR_ANIMATION_DURATION = 420
-private const val TASK_LIST_ANIMATION_START = 140L
-private const val TASK_CARD_ANIMATION_DELAY_OFFSET = 60
-private const val TASK_CARD_ANIMATION_DURATION = 380
-private const val CONTENT_COMPOSABLES_ANIMATION_DURATION = 520
-private const val CONTENT_COMPOSABLES_OFFSET_Y = 12
-
-private object HomeScreenDestination {
-  @StringRes val titleRes = R.string.app_name
-}
-
 private val PREDEFINED_CATEGORY_ORDER = listOf(Category.LLM.id, Category.EXPERIMENTAL.id)
+
+private val ARTEFACT_CARD_TONES = listOf(
+  Tone.Sage,
+  Tone.Sky,
+  Tone.Lavender,
+  Tone.Peach,
+  Tone.Butter,
+  Tone.Orchid,
+  Tone.Blush,
+  Tone.Paper,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -164,7 +151,7 @@ fun HomeScreen(
   var showTosDialog by remember { mutableStateOf(!tosViewModel.getIsTosAccepted()) }
   val scope = rememberCoroutineScope()
   val context = LocalContext.current
-  val dark = isBoxDarkTheme()
+  val c = clear
 
   val tasks = uiState.tasks
 
@@ -186,9 +173,7 @@ fun HomeScreen(
           } else {
             val ca = categoryMap[a]!!
             val cb = categoryMap[b]!!
-            val caLabel = getCategoryLabel(context = context, category = ca)
-            val cbLabel = getCategoryLabel(context = context, category = cb)
-            caLabel.compareTo(cbLabel)
+            getCategoryLabel(context, ca).compareTo(getCategoryLabel(context, cb))
           }
         }
         .map { categoryMap[it]!! }
@@ -209,19 +194,20 @@ fun HomeScreen(
 
     if (loadingModelAllowlistDelayed) {
       Row(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        modifier = Modifier.fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
       ) {
         CircularProgressIndicator(
-          trackColor = MaterialTheme.colorScheme.surfaceVariant,
+          color = c.hero,
+          trackColor = c.hero.copy(alpha = 0.2f),
           strokeWidth = 3.dp,
           modifier = Modifier.padding(end = 10.dp).size(20.dp),
         )
         Text(
           stringResource(R.string.loading_model_list),
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurface,
+          style = ClearType.Body,
+          color = c.hero,
         )
       }
     }
@@ -250,7 +236,7 @@ fun HomeScreen(
         drawerState = drawerState,
         drawerContent = {
           ModalDrawerSheet(
-            drawerContainerColor = MaterialTheme.colorScheme.surface,
+            drawerContainerColor = if (c.dark) Color(0xFF141826) else Color(0xFFF6F8FC),
           ) {
             Column(
               modifier = Modifier.padding(20.dp),
@@ -259,13 +245,13 @@ fun HomeScreen(
               Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                   text = stringResource(R.string.app_name),
-                  style = MaterialTheme.typography.headlineMedium,
-                  color = MaterialTheme.colorScheme.onSurface,
+                  style = ClearType.Headline,
+                  color = c.ink,
                 )
                 Text(
                   text = "Private on-device AI studio",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  style = ClearType.Caption,
+                  color = c.inkSoft,
                 )
               }
               Row(modifier = Modifier.fillMaxWidth()) {
@@ -299,133 +285,91 @@ fun HomeScreen(
         },
         gesturesEnabled = drawerState.isOpen,
       ) {
-        // Live backdrop layer captures the scrolling studio canvas so floating Liquid Glass
-        // top bar and bottom quick-action dock refract real content underneath them.
-        val backdrop = rememberLayerBackdrop()
-        val canvasBrush = remember(dark, MaterialTheme.colorScheme.primary) {
-          if (dark) {
-            Brush.verticalGradient(
-              colors = listOf(
-                Color(0xFF0E1118),
-                Color(0xFF0A0B0E),
-                Color(0xFF090A0D),
-              )
+        // Transparent Desk stage floating directly over Artefact's Aurora / Liquid sky.
+        Box(modifier = modifier.fillMaxSize()) {
+          Column(
+            modifier = Modifier
+              .fillMaxSize()
+              .verticalScroll(rememberScrollState())
+              .statusBarsPadding(),
+          ) {
+            // 1. Artefact Desk Header (FourDots menu circle + Rust pill + Settings circle)
+            ArtefactDeskHeader(
+              onMenuClick = { scope.launch { drawerState.apply { if (isClosed) open() else close() } } },
+              onSettingsClick = { showSettingsDialog = true },
             )
-          } else {
-            Brush.verticalGradient(
-              colors = listOf(
-                Color(0xFFEDF1F8),
-                Color(0xFFF4F6FA),
-                Color(0xFFF6F7FB),
-              )
-            )
-          }
-        }
 
-        CompositionLocalProvider(LocalLiquidBackdrop provides backdrop) {
-          Box(modifier = modifier.fillMaxSize()) {
-            // 1. Scrollable content layer (captured by LayerBackdrop).
-            Box(
-              modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(backdrop)
-                .background(canvasBrush)
-                .verticalScroll(rememberScrollState()),
-            ) {
-              Column(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .statusBarsPadding()
-                  .padding(top = 72.dp),
-              ) {
-                var selectedCategoryIndex by remember { mutableIntStateOf(0) }
-
-                // Clean editorial hero header (Bricolage Grotesque + subtle Rust badge).
-                HomeHeroHeader(
-                  taskCount = tasks.size,
-                  enableAnimation = enableAnimation,
-                )
-
-                val pagerState = rememberPagerState(pageCount = { sortedCategories.size })
-                LaunchedEffect(pagerState.settledPage) {
-                  selectedCategoryIndex = pagerState.settledPage
-                }
-
-                if (sortedCategories.size > 1) {
-                  CategoryTabHeader(
-                    sortedCategories = sortedCategories,
-                    selectedIndex = selectedCategoryIndex,
-                    enableAnimation = enableAnimation,
-                    onCategorySelected = { index ->
-                      selectedCategoryIndex = index
-                      scope.launch { pagerState.animateScrollToPage(page = index) }
-                    },
-                  )
-                }
-
-                val grid = gm4
-                TaskList(
-                  modelManagerViewModel = modelManagerViewModel,
-                  pagerState = pagerState,
-                  sortedCategories = sortedCategories,
-                  tasksByCategories = uiState.tasksByCategory,
-                  enableAnimation = enableAnimation,
-                  navigateToTaskScreen = navigateToTaskScreen,
-                  gm4 = gm4,
-                  grid = grid,
-                )
-
-                // Clear space so the last task card scrolls cleanly above the floating dock.
-                Spacer(modifier = Modifier.navigationBarsPadding().height(116.dp))
-              }
+            var selectedCategoryIndex by remember { mutableIntStateOf(0) }
+            val pagerState = rememberPagerState(pageCount = { sortedCategories.size.coerceAtLeast(1) })
+            LaunchedEffect(pagerState.settledPage) {
+              selectedCategoryIndex = pagerState.settledPage
             }
 
-            // 2. Floating Liquid Glass Top Bar (menu + direct settings button).
-            val topBarProgress =
-              if (!enableAnimation) 1f
-              else
-                rememberDelayedAnimationProgress(
-                  initialDelay = ANIMATION_INIT_DELAY,
-                  animationDurationMs = TOP_APP_BAR_ANIMATION_DURATION,
-                  animationLabel = "top bar",
-                )
-            Box(
+            // 2. Artefact Glowing 44sp Desk Title (switches typeface per category)
+            val deskTitleStyle = when (selectedCategoryIndex % 6) {
+              0 -> ClearType.DeskAll
+              1 -> ClearType.DeskNotes
+              2 -> ClearType.DeskTodo
+              3 -> ClearType.DeskPdfs
+              4 -> ClearType.DeskImages
+              else -> ClearType.DeskAudio
+            }
+            Column(
               modifier = Modifier
-                .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .graphicsLayer {
-                  alpha = topBarProgress
-                  translationY = ((-12).dp * (1f - topBarProgress)).toPx()
-                },
+                .padding(horizontal = 20.dp)
+                .padding(top = 6.dp, bottom = 14.dp),
+              verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-              GalleryTopAppBar(
-                title = "",
-                leftAction =
-                  AppBarAction(
-                    actionType = AppBarActionType.MENU,
-                    actionFn = {
-                      scope.launch { drawerState.apply { if (isClosed) open() else close() } }
-                    },
-                  ),
-                rightAction =
-                  AppBarAction(
-                    actionType = AppBarActionType.APP_SETTING,
-                    actionFn = { showSettingsDialog = true },
-                  ),
+              Text(
+                text = stringResource(R.string.app_name),
+                style = deskTitleStyle.glowing(c),
+                color = c.hero,
+              )
+              Text(
+                text = "Private on-device AI · ${tasks.size} workspaces",
+                style = ClearType.Caption,
+                color = c.hero.copy(alpha = 0.84f),
               )
             }
 
-            // 3. Floating Liquid Glass Quick-Action Dock (one-handed thumb reach).
-            HomeLiquidActionDock(
-              onNewChatClicked = onNewChatClicked,
-              navigateToChatHistory = navigateToChatHistory,
-              onImportModelClicked = onImportModelClicked,
-              modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            )
+            // 3. Artefact Filter Chips (DeskChip with Candy.Chip lemon fill & edge fade)
+            if (sortedCategories.size > 1) {
+              CategoryFilterChips(
+                sortedCategories = sortedCategories,
+                selectedIndex = selectedCategoryIndex,
+                onCategorySelected = { index ->
+                  selectedCategoryIndex = index
+                  scope.launch { pagerState.animateScrollToPage(page = index) }
+                },
+              )
+            }
+
+            // 4. Artefact 2-Column Pastel / Jewel Bento Grid
+            if (sortedCategories.isNotEmpty()) {
+              TaskBentoPager(
+                pagerState = pagerState,
+                sortedCategories = sortedCategories,
+                tasksByCategories = uiState.tasksByCategory,
+                navigateToTaskScreen = navigateToTaskScreen,
+              )
+            }
+
+            // Clear breathing space so the last bento cards scroll cleanly above the CreateDock.
+            Spacer(modifier = Modifier.navigationBarsPadding().height(112.dp))
           }
+
+          // 5. Artefact Floating Bottom CreateDock Capsule
+          ArtefactCreateDock(
+            onNewChatClicked = onNewChatClicked,
+            navigateToChatHistory = navigateToChatHistory,
+            onImportModelClicked = onImportModelClicked,
+            onModelsClicked = onModelsClicked,
+            modifier = Modifier
+              .align(Alignment.BottomCenter)
+              .navigationBarsPadding()
+              .padding(bottom = 14.dp),
+          )
         }
       }
     }
@@ -436,7 +380,7 @@ fun HomeScreen(
       onTosAccepted = {
         showTosDialog = false
         tosViewModel.acceptTos()
-      }
+      },
     )
   }
 
@@ -473,343 +417,139 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeHeroHeader(
-  taskCount: Int,
-  enableAnimation: Boolean,
+private fun ArtefactDeskHeader(
+  onMenuClick: () -> Unit,
+  onSettingsClick: () -> Unit,
 ) {
-  val progress =
-    if (!enableAnimation) 1f
-    else
-      rememberDelayedAnimationProgress(
-        initialDelay = 40L,
-        animationDurationMs = CONTENT_COMPOSABLES_ANIMATION_DURATION,
-        animationLabel = "hero header",
-      )
-
-  Column(
+  val c = clear
+  Row(
     modifier = Modifier
       .fillMaxWidth()
-      .padding(horizontal = 24.dp)
-      .padding(top = 8.dp, bottom = 20.dp)
-      .graphicsLayer {
-        alpha = progress
-        translationY = (CONTENT_COMPOSABLES_OFFSET_Y.dp * (1f - progress)).toPx()
-      },
-    verticalArrangement = Arrangement.spacedBy(8.dp),
+      .padding(horizontal = 20.dp, vertical = 10.dp),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
   ) {
+    HeaderGlassButton(onClick = onMenuClick, label = "Menu") {
+      FourDots()
+    }
     Row(
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      Text(
-        text = stringResource(R.string.app_name),
-        style = homePageTitleStyle,
-        color = MaterialTheme.colorScheme.onSurface,
-      )
       Box(
         modifier = Modifier
-          .clip(CircleShape)
-          .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.75f))
-          .border(
-            width = 0.75.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-            shape = CircleShape,
-          )
-          .padding(horizontal = 10.dp, vertical = 4.dp),
+          .glassBar(shape = ChromeCapsule, surface = c.capsule)
+          .padding(horizontal = 12.dp, vertical = 7.dp),
       ) {
         Text(
-          text = "RUST CORE",
+          text = "RUST · UNIFFI",
           style = telemetryPillStyle,
-          color = MaterialTheme.colorScheme.primary,
+          color = c.ink,
+        )
+      }
+      HeaderGlassButton(onClick = onSettingsClick, label = "Settings") {
+        Icon(
+          imageVector = Icons.Rounded.Settings,
+          contentDescription = null,
+          tint = c.ink,
+          modifier = Modifier.size(18.dp),
         )
       }
     }
-    Text(
-      text = "Private on-device AI · $taskCount workspaces",
-      style = MaterialTheme.typography.bodyMedium,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
   }
 }
 
 @Composable
-private fun HomeLiquidActionDock(
-  onNewChatClicked: () -> Unit,
-  navigateToChatHistory: () -> Unit,
-  onImportModelClicked: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val dockShape = RoundedCornerShape(32.dp)
-  Row(
-    modifier = modifier
-      .fillMaxWidth()
-      .liquidGlassSurface(
-        shape = dockShape,
-        style = GlassStyle.Dock,
-      )
-      .padding(horizontal = 8.dp, vertical = 8.dp),
-    horizontalArrangement = Arrangement.spacedBy(6.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    DockActionButton(
-      label = "New chat",
-      icon = Icons.Rounded.AddComment,
-      primary = true,
-      onClick = onNewChatClicked,
-      modifier = Modifier.weight(1.15f),
-    )
-    DockActionButton(
-      label = "History",
-      icon = Icons.Rounded.Forum,
-      primary = false,
-      onClick = navigateToChatHistory,
-      modifier = Modifier.weight(1f),
-    )
-    DockActionButton(
-      label = "Import",
-      icon = Icons.Rounded.FolderOpen,
-      primary = false,
-      onClick = onImportModelClicked,
-      modifier = Modifier.weight(1f),
-    )
-  }
-}
-
-@Composable
-private fun DockActionButton(
-  label: String,
-  icon: ImageVector,
-  primary: Boolean,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val interactionSource = remember { MutableInteractionSource() }
-  val pressed by interactionSource.collectIsPressedAsState()
-  val scale by animateFloatAsState(
-    targetValue = if (pressed) 0.94f else 1f,
-    animationSpec = spring(dampingRatio = 0.55f, stiffness = 520f),
-    label = "dock_btn_scale",
-  )
-
-  val containerColor =
-    if (primary) MaterialTheme.colorScheme.primary
-    else Color.Transparent
-  val contentColor =
-    if (primary) MaterialTheme.colorScheme.onPrimary
-    else MaterialTheme.colorScheme.onSurface
-
-  Row(
-    modifier = modifier
-      .height(48.dp)
-      .graphicsLayer {
-        scaleX = scale
-        scaleY = scale
-      }
-      .clip(CircleShape)
-      .background(containerColor, CircleShape)
-      .clickable(
-        interactionSource = interactionSource,
-        indication = null,
-        role = Role.Button,
-        onClick = onClick,
-      )
-      .padding(horizontal = 12.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.Center,
-  ) {
-    Icon(
-      imageVector = icon,
-      contentDescription = null,
-      tint = contentColor,
-      modifier = Modifier.size(18.dp),
-    )
-    Spacer(modifier = Modifier.width(6.dp))
-    Text(
-      text = label,
-      style = MaterialTheme.typography.labelLarge,
-      color = contentColor,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-    )
-  }
-}
-
-@Composable
-fun AppTitleGm4(enableAnimation: Boolean) {
-  // Kept for source compatibility with PromoScreenGm4.
-}
-
-@Composable
-private fun CategoryTabHeader(
+private fun CategoryFilterChips(
   sortedCategories: List<CategoryInfo>,
   selectedIndex: Int,
-  enableAnimation: Boolean,
   onCategorySelected: (Int) -> Unit,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val listState = rememberLazyListState()
 
-  val progress =
-    if (!enableAnimation) 1f
-    else
-      rememberDelayedAnimationProgress(
-        initialDelay = TASK_LIST_ANIMATION_START,
-        animationDurationMs = CONTENT_COMPOSABLES_ANIMATION_DURATION,
-        animationLabel = "category tabs",
-      )
-
   LazyRow(
     state = listState,
-    modifier =
-      Modifier.fillMaxWidth().padding(bottom = 16.dp).graphicsLayer {
-        alpha = progress
-        translationY = (CONTENT_COMPOSABLES_OFFSET_Y.dp * (1f - progress)).toPx()
-      },
-    contentPadding = PaddingValues(horizontal = 24.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(bottom = 16.dp)
+      .chipRowFade(),
+    contentPadding = PaddingValues(horizontal = 20.dp),
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
   ) {
     itemsIndexed(items = sortedCategories) { index, category ->
-      val selected = selectedIndex == index
-      val chipBg =
-        if (selected) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.surfaceContainerLow
-      val chipContent =
-        if (selected) MaterialTheme.colorScheme.onPrimary
-        else MaterialTheme.colorScheme.onSurfaceVariant
-
-      Row(
-        modifier =
-          Modifier.height(40.dp)
-            .clip(CircleShape)
-            .background(chipBg, CircleShape)
-            .then(
-              if (!selected) {
-                Modifier.border(
-                  width = 0.75.dp,
-                  color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                  shape = CircleShape,
-                )
-              } else {
-                Modifier
-              }
-            )
-            .clickable {
-              onCategorySelected(index)
-              scope.launch {
-                val visibleItems = listState.layoutInfo.visibleItemsInfo
-                val targetItem = visibleItems.find { it.index == index }
-                if (
-                  targetItem == null ||
-                    targetItem.offset < 0 ||
-                    targetItem.offset + targetItem.size > listState.layoutInfo.viewportSize.width
-                ) {
-                  listState.animateScrollToItem(index = index)
-                }
-              }
+      DeskChip(
+        label = getCategoryLabel(context = context, category = category),
+        selected = selectedIndex == index,
+        onClick = {
+          onCategorySelected(index)
+          scope.launch {
+            val visible = listState.layoutInfo.visibleItemsInfo
+            val target = visible.find { it.index == index }
+            if (
+              target == null ||
+                target.offset < 0 ||
+                target.offset + target.size > listState.layoutInfo.viewportSize.width
+            ) {
+              listState.animateScrollToItem(index = index)
             }
-            .padding(horizontal = 18.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-      ) {
-        Text(
-          text = getCategoryLabel(context = context, category = category),
-          style = MaterialTheme.typography.labelLarge,
-          color = chipContent,
-        )
-      }
+          }
+        },
+      )
     }
   }
 }
 
 @Composable
-private fun TaskList(
-  modelManagerViewModel: ModelManagerViewModel,
+private fun TaskBentoPager(
   pagerState: PagerState,
   sortedCategories: List<CategoryInfo>,
   tasksByCategories: Map<String, List<Task>>,
-  enableAnimation: Boolean,
   navigateToTaskScreen: (Task) -> Unit,
-  gm4: Boolean = false,
-  grid: Boolean = false,
 ) {
-  val progress =
-    if (!enableAnimation) 1f
-    else
-      rememberDelayedAnimationProgress(
-        initialDelay = TASK_LIST_ANIMATION_START,
-        animationDurationMs = CONTENT_COMPOSABLES_ANIMATION_DURATION,
-        animationLabel = "task list",
-      )
-
-  var initialAnimationDone by remember { mutableStateOf(false) }
-  LaunchedEffect(Unit) {
-    delay(((TASK_CARD_ANIMATION_DURATION + TASK_CARD_ANIMATION_DELAY_OFFSET) * 4).toLong())
-    initialAnimationDone = true
-  }
-
   HorizontalPager(
     state = pagerState,
     verticalAlignment = Alignment.Top,
-    contentPadding = PaddingValues(horizontal = 20.dp),
+    contentPadding = PaddingValues(horizontal = 16.dp),
+    pageSpacing = 12.dp,
   ) { pageIndex ->
-    val tasks = tasksByCategories[sortedCategories[pageIndex].id] ?: emptyList()
-    if (grid) {
-      Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier =
-          Modifier.fillMaxWidth().padding(4.dp).graphicsLayer {
-            translationY = (CONTENT_COMPOSABLES_OFFSET_Y.dp * (1f - progress)).toPx()
-          },
-      ) {
-        for (i in tasks.indices step 2) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-          ) {
-            TaskCard(
-              task = tasks[i],
-              index = i,
-              animate =
-                (pageIndex == 0 || pageIndex == 1) && !initialAnimationDone && enableAnimation,
-              onClick = { navigateToTaskScreen(tasks[i]) },
-              modifier = Modifier.weight(1f),
-              square = true,
-            )
+    val category = sortedCategories.getOrNull(pageIndex) ?: return@HorizontalPager
+    val tasks = tasksByCategories[category.id] ?: emptyList()
 
-            if (i + 1 < tasks.size) {
-              TaskCard(
-                task = tasks[i + 1],
-                index = i + 1,
-                animate =
-                  (pageIndex == 0 || pageIndex == 1) && !initialAnimationDone && enableAnimation,
-                onClick = { navigateToTaskScreen(tasks[i + 1]) },
-                modifier = Modifier.weight(1f),
-                square = true,
-              )
-            } else {
-              Spacer(modifier = Modifier.weight(1f))
-            }
-          }
+    // Artefact 2-column staggered bento layout with uneven heights (188dp / 168dp rhythm)
+    val leftTasks = tasks.filterIndexed { i, _ -> i % 2 == 0 }
+    val rightTasks = tasks.filterIndexed { i, _ -> i % 2 == 1 }
+
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Column(
+        modifier = Modifier.weight(1f),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        leftTasks.forEachIndexed { colIdx, task ->
+          val globalIdx = colIdx * 2
+          ArtefactTaskBentoCard(
+            task = task,
+            index = globalIdx,
+            tall = colIdx % 2 == 0,
+            onClick = { navigateToTaskScreen(task) },
+          )
         }
       }
-    } else {
       Column(
-        modifier =
-          Modifier.fillMaxWidth().padding(4.dp).graphicsLayer {
-            translationY = (CONTENT_COMPOSABLES_OFFSET_Y.dp * (1f - progress)).toPx()
-          },
+        modifier = Modifier.weight(1f),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        for ((index, task) in tasks.withIndex()) {
-          TaskCard(
+        rightTasks.forEachIndexed { colIdx, task ->
+          val globalIdx = colIdx * 2 + 1
+          ArtefactTaskBentoCard(
             task = task,
-            index = index,
-            animate =
-              (pageIndex == 0 || pageIndex == 1) && !initialAnimationDone && enableAnimation,
+            index = globalIdx,
+            tall = colIdx % 2 == 1,
             onClick = { navigateToTaskScreen(task) },
-            modifier = Modifier.fillMaxWidth(),
-            square = false,
           )
         }
       }
@@ -818,175 +558,207 @@ private fun TaskList(
 }
 
 @Composable
-private fun TaskCard(
+private fun ArtefactTaskBentoCard(
   task: Task,
   index: Int,
-  animate: Boolean,
+  tall: Boolean,
   onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-  description: String = "",
-  square: Boolean = false,
 ) {
-  val modelCount by remember {
+  val c = clear
+  val tone = c.tone(ARTEFACT_CARD_TONES[index % ARTEFACT_CARD_TONES.size])
+  val modelCount by remember(task) {
     derivedStateOf {
       val trigger = task.updateTrigger.value
       if (trigger >= 0) task.models.size else 0
     }
   }
-  val modelCountLabel by remember {
-    derivedStateOf {
-      when (modelCount) {
-        1 -> "1 model"
-        else -> "%d models".format(modelCount)
-      }
-    }
-  }
-  var curModelCountLabel by remember { mutableStateOf("") }
-
-  LaunchedEffect(modelCountLabel) {
-    if (curModelCountLabel.isEmpty()) {
-      curModelCountLabel = modelCountLabel
-    } else {
-      delay(TASK_COUNT_ANIMATION_DURATION.toLong())
-      curModelCountLabel = modelCountLabel
-    }
-  }
-
-  val progress =
-    if (animate)
-      rememberDelayedAnimationProgress(
-        initialDelay = TASK_LIST_ANIMATION_START + index * TASK_CARD_ANIMATION_DELAY_OFFSET,
-        animationDurationMs = TASK_CARD_ANIMATION_DURATION,
-        animationLabel = "task card animation",
-      )
-    else 1f
-
-  val interactionSource = remember { MutableInteractionSource() }
-  val pressed by interactionSource.collectIsPressedAsState()
-  val pressScale by animateFloatAsState(
-    targetValue = if (pressed) 0.975f else 1f,
-    animationSpec = spring(dampingRatio = 0.6f, stiffness = 520f),
-    label = "task_card_press_scale",
-  )
-
-  val cardShape = RoundedCornerShape(24.dp)
-  val cardContainer =
-    if (description.isNotEmpty() || square) {
-      MaterialTheme.colorScheme.surfaceContainerLow
-    } else {
-      MaterialTheme.customColors.taskCardBgColor
-    }
+  val countLabel = if (modelCount == 1) "1 model" else "$modelCount models"
   val cbTask = stringResource(R.string.cd_task_card, task.label, task.models.size)
 
   Box(
-    modifier =
-      modifier
-        .graphicsLayer {
-          alpha = progress
-          scaleX = pressScale
-          scaleY = pressScale
-        }
-        .clip(cardShape)
-        .background(cardContainer, cardShape)
-        .border(
-          width = 0.75.dp,
-          color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
-          shape = cardShape,
-        )
-        .clickable(
-          interactionSource = interactionSource,
-          indication = null,
-          role = Role.Button,
-          onClick = onClick,
-        )
-        .semantics { contentDescription = cbTask },
+    modifier = Modifier
+      .fillMaxWidth()
+      .height(if (tall) 192.dp else 172.dp)
+      .riseIn(index)
+      .pressable(onClick = onClick, pressedScale = 0.95f)
+      .cardPaint(tone)
+      .clipToBounds()
+      .semantics { contentDescription = cbTask },
   ) {
-    if (square) {
-      Column(
-        modifier = Modifier.fillMaxSize().padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+    // Giant -12 deg rotated watermark icon cropped at top-right (Artefact ToolsScreen signature)
+    val watermarkTint = tone.accent.copy(alpha = if (c.dark) 0.30f else 0.22f)
+    Box(
+      modifier = Modifier
+        .align(Alignment.TopEnd)
+        .offset(x = 18.dp, y = (-14).dp)
+        .rotate(-12f)
+        .size(96.dp),
+      contentAlignment = Alignment.Center,
+    ) {
+      val vec = task.icon
+      val resId = task.iconVectorResourceId
+      when {
+        vec != null -> Icon(
+          imageVector = vec,
+          contentDescription = null,
+          tint = watermarkTint,
+          modifier = Modifier.size(84.dp),
+        )
+        resId != null -> Icon(
+          painter = painterResource(resId),
+          contentDescription = null,
+          tint = watermarkTint,
+          modifier = Modifier.size(84.dp),
+        )
+        else -> Icon(
+          imageVector = Icons.Rounded.AutoAwesome,
+          contentDescription = null,
+          tint = watermarkTint,
+          modifier = Modifier.size(84.dp),
+        )
+      }
+    }
+
+    Column(
+      modifier = Modifier
+        .fillMaxSize()
+        .padding(18.dp),
+      verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+      // Top badge: model count pill in tone accent
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
-        TaskIcon(task = task, width = 40.dp)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(
+          modifier = Modifier
+            .clip(CircleShape)
+            .background(tone.accent.copy(alpha = if (c.dark) 0.24f else 0.14f))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        ) {
           Text(
-            curModelCountLabel,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.labelSmall,
+            text = countLabel,
+            style = ClearType.Label,
+            color = if (c.dark) tone.ink else tone.accent,
             modifier = Modifier.clearAndSetSemantics {},
           )
-          Text(
-            task.label,
-            color = MaterialTheme.colorScheme.onSurface,
-            style = MaterialTheme.typography.titleMedium,
-          )
-          Text(
-            task.shortDescription,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.clearAndSetSemantics {},
-            minLines = 2,
-            maxLines = 2,
-            autoSize =
-              TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 12.sp, stepSize = 1.sp),
+        }
+        if (task.experimental) {
+          Icon(
+            painter = painterResource(R.drawable.ic_experiment),
+            contentDescription = "Experimental",
+            tint = tone.accent,
+            modifier = Modifier.size(16.dp),
           )
         }
       }
-    } else {
-      Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-      ) {
-        if (description.isNotEmpty()) {
-          TaskIcon(task = task, width = 40.dp)
-          Column(
-            modifier = Modifier.weight(1f).padding(start = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-          ) {
-            Text(
-              task.label,
-              color = MaterialTheme.colorScheme.onSurface,
-              style = MaterialTheme.typography.titleMedium,
-            )
-            Text(
-              description,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              style = MaterialTheme.typography.bodySmall,
-              modifier = Modifier.clearAndSetSemantics {},
-            )
-          }
-        } else {
-          Column(
-            modifier = Modifier.weight(1f).padding(end = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-          ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Text(
-                task.label,
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.titleMedium,
-              )
-              if (task.experimental) {
-                Icon(
-                  painter = painterResource(R.drawable.ic_experiment),
-                  contentDescription = "Experimental",
-                  modifier = Modifier.size(18.dp).padding(start = 4.dp),
-                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
-            }
-            Text(
-              curModelCountLabel,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-              modifier = Modifier.clearAndSetSemantics {},
-            )
-          }
-          TaskIcon(task = task, width = 40.dp)
+
+      // Bottom editorial DM Serif title + Outfit caption
+      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+          text = task.label,
+          style = ClearType.ToolWord.copy(fontSize = 24.sp, lineHeight = 27.sp),
+          color = tone.ink,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+        )
+        if (task.shortDescription.isNotBlank()) {
+          Text(
+            text = task.shortDescription,
+            style = ClearType.Caption,
+            color = tone.ink.copy(alpha = 0.72f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.clearAndSetSemantics {},
+          )
         }
       }
     }
   }
+}
+
+/**
+ * Artefact's floating CreateDock capsule: translucent glass pill with a crisp white primary
+ * action circle on the left and clean glyph buttons inside (never glass on glass).
+ */
+@Composable
+private fun ArtefactCreateDock(
+  onNewChatClicked: () -> Unit,
+  navigateToChatHistory: () -> Unit,
+  onImportModelClicked: () -> Unit,
+  onModelsClicked: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val c = clear
+  Row(
+    modifier = modifier
+      .glassBar(shape = ChromeCapsule, surface = c.capsule)
+      .padding(horizontal = 8.dp, vertical = 7.dp),
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    // Signature crisp white circular primary button
+    Box(
+      modifier = Modifier
+        .size(46.dp)
+        .clip(CircleShape)
+        .background(Color.White)
+        .pressable(onClick = onNewChatClicked, pressedScale = 0.90f, feel = Feel.Confirm)
+        .semantics { contentDescription = "New chat" },
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.Add,
+        contentDescription = null,
+        tint = Color(0xFF141820),
+        modifier = Modifier.size(22.dp),
+      )
+    }
+
+    BarGlyphButton(
+      onClick = navigateToChatHistory,
+      label = "Chat history",
+      size = 44.dp,
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.Forum,
+        contentDescription = null,
+        tint = c.ink,
+        modifier = Modifier.size(20.dp),
+      )
+    }
+
+    BarGlyphButton(
+      onClick = onImportModelClicked,
+      label = "Import model",
+      size = 44.dp,
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.FolderOpen,
+        contentDescription = null,
+        tint = c.ink,
+        modifier = Modifier.size(20.dp),
+      )
+    }
+
+    BarGlyphButton(
+      onClick = onModelsClicked,
+      label = "Models",
+      size = 44.dp,
+    ) {
+      Icon(
+        imageVector = Icons.AutoMirrored.Rounded.ListAlt,
+        contentDescription = null,
+        tint = c.ink,
+        modifier = Modifier.size(20.dp),
+      )
+    }
+  }
+}
+
+@Composable
+fun AppTitleGm4(enableAnimation: Boolean) {
+  // Kept for source compatibility with PromoScreenGm4.
 }
 
 private fun getCategoryLabel(context: Context, category: CategoryInfo): String {

@@ -2,7 +2,6 @@ package com.google.ai.edge.gallery.ui.home
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
@@ -28,14 +26,14 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -54,21 +52,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.graphics.Color
-import com.box.gallery.ui.glass.LiquidGlassIconButton
-import com.box.gallery.ui.glass.LiquidGlassPill
-import com.box.gallery.ui.glass.LocalLiquidBackdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.box.gallery.ui.glass.GlassBackButton
+import com.box.gallery.ui.glass.GlassCircle
+import com.box.gallery.ui.glass.GlassIcon
+import com.box.gallery.ui.glass.GlassPill
+import com.box.gallery.ui.glass.RoundedRectangle
+import com.box.gallery.ui.glass.WashPanel
+import com.box.gallery.ui.glass.pressable
+import com.box.gallery.ui.theme.Candy
+import com.box.gallery.ui.theme.ClearType
+import com.box.gallery.ui.theme.clear
+import com.box.gallery.ui.theme.glowing
 import com.google.ai.edge.gallery.data.local.entities.Conversation
 import com.google.ai.edge.gallery.data.local.entities.Message
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
@@ -79,532 +80,501 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatHistoryScreen(
-    navigateUp: () -> Unit,
-    navController: NavController? = null,
-    modelManagerViewModel: ModelManagerViewModel? = null,
-    viewModel: ChatHistoryViewModel = hiltViewModel(),
+  navigateUp: () -> Unit,
+  navController: NavController? = null,
+  modelManagerViewModel: ModelManagerViewModel? = null,
+  viewModel: ChatHistoryViewModel = hiltViewModel(),
 ) {
-    val context = LocalContext.current
-    val conversations by viewModel.conversations.collectAsState()
-    val selectedMessages by viewModel.selectedMessages.collectAsState()
-    var showDeleteAllDialog by remember { mutableStateOf(false) }
-    var selectedConversation by remember { mutableStateOf<Conversation?>(null) }
-    var searchQuery by remember { mutableStateOf("") }
-    val filteredConversations by remember(conversations, searchQuery) {
-        derivedStateOf {
-            if (searchQuery.isEmpty()) conversations
-            else conversations.filter {
-                it.title.contains(searchQuery, ignoreCase = true) ||
-                it.modelName.contains(searchQuery, ignoreCase = true)
-            }
-        }
+  val context = LocalContext.current
+  val c = clear
+  val conversations by viewModel.conversations.collectAsState()
+  val selectedMessages by viewModel.selectedMessages.collectAsState()
+  var showDeleteAllDialog by remember { mutableStateOf(false) }
+  var selectedConversation by remember { mutableStateOf<Conversation?>(null) }
+  var searchQuery by remember { mutableStateOf("") }
+  val filteredConversations by remember(conversations, searchQuery) {
+    derivedStateOf {
+      if (searchQuery.isEmpty()) conversations
+      else conversations.filter {
+        it.title.contains(searchQuery, ignoreCase = true) ||
+          it.modelName.contains(searchQuery, ignoreCase = true)
+      }
     }
-    var conversationToRename by remember { mutableStateOf<Conversation?>(null) }
+  }
+  var conversationToRename by remember { mutableStateOf<Conversation?>(null) }
 
-    val historyBackdrop = rememberLayerBackdrop()
-    CompositionLocalProvider(LocalLiquidBackdrop provides historyBackdrop) {
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                modifier = Modifier.padding(horizontal = 8.dp),
-                title = {
-                    LiquidGlassPill(horizontalPadding = 16.dp, verticalPadding = 6.dp) {
-                        Text(
-                            "Chat history",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                },
-                navigationIcon = {
-                    LiquidGlassIconButton(
-                        onClick = navigateUp,
-                        contentDescription = "Back",
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                },
-                actions = {
-                    if (conversations.isNotEmpty()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            LiquidGlassIconButton(
-                                onClick = { searchQuery = if (searchQuery.isEmpty()) " " else "" },
-                                contentDescription = if (searchQuery.isEmpty()) "Search" else "Clear search",
-                                size = 40.dp,
-                            ) {
-                                Icon(
-                                    if (searchQuery.isEmpty()) Icons.Rounded.Search else Icons.Rounded.Close,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            LiquidGlassIconButton(
-                                onClick = { viewModel.exportAll(context) },
-                                contentDescription = "Export all chats",
-                                size = 40.dp,
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Download,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            LiquidGlassIconButton(
-                                onClick = { showDeleteAllDialog = true },
-                                contentDescription = "Delete all conversations",
-                                size = 40.dp,
-                            ) {
-                                Icon(
-                                    Icons.Rounded.DeleteSweep,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent,
-                ),
-            )
+  Scaffold(
+    containerColor = Color.Transparent,
+    topBar = {
+      TopAppBar(
+        modifier = Modifier.padding(horizontal = 8.dp),
+        title = {
+          Text(
+            "Chat history",
+            style = ClearType.Headline.glowing(c),
+            color = c.hero,
+            modifier = Modifier.padding(start = 8.dp),
+          )
         },
-    ) { innerPadding ->
-        if (conversations.isEmpty()) {
-            // Empty state
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        Icons.Rounded.Chat,
-                        contentDescription = null,
-                        modifier = Modifier.size(64.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        "No conversations yet",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        "Start chatting with a model to see history here",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    )
-                }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .layerBackdrop(historyBackdrop)
-                    .background(MaterialTheme.colorScheme.background),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = innerPadding.calculateTopPadding() + 8.dp,
-                    bottom = innerPadding.calculateBottomPadding() + 24.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (searchQuery.isNotEmpty() || conversations.size > 3) {
-                    item(key = "search_bar") {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("Search conversations…") },
-                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                            trailingIcon = {
-                                if (searchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { searchQuery = "" }) {
-                                        Icon(Icons.Rounded.Close, contentDescription = "Clear")
-                                    }
-                                }
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                        )
-                    }
-                }
-
-                if (filteredConversations.isEmpty()) {
-                    item(key = "no_results") {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().height(120.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                "No conversations match \"$searchQuery\"",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-
-                items(
-                    items = filteredConversations,
-                    key = { it.id },
-                ) { conversation ->
-                    val dismissState = rememberSwipeToDismissBoxState(
-                        confirmValueChange = { dismissValue ->
-                            if (dismissValue == SwipeToDismissBoxValue.EndToStart) {
-                                viewModel.deleteConversation(conversation)
-                                true
-                            } else {
-                                false
-                            }
-                        }
-                    )
-
-                    SwipeToDismissBox(
-                        state = dismissState,
-                        backgroundContent = {
-                            val color by animateColorAsState(
-                                targetValue = if (dismissState.targetValue == SwipeToDismissBoxValue.EndToStart)
-                                    MaterialTheme.colorScheme.errorContainer
-                                else MaterialTheme.colorScheme.surface,
-                                label = "swipe_bg"
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(color)
-                                    .padding(end = 20.dp),
-                                contentAlignment = Alignment.CenterEnd,
-                            ) {
-                                Text(
-                                    "Delete",
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
-                            }
-                        },
-                        enableDismissFromStartToEnd = false,
-                    ) {
-                        ConversationCard(
-                            conversation = conversation,
-                            onClick = {
-                                selectedConversation = conversation
-                                viewModel.loadMessages(conversation.id)
-                            },
-                            onRename = { conversationToRename = it },
-                            onContinueChat = { conversation ->
-                                val (model, messages) = viewModel.continueChat(conversation)
-                                model?.let { chatModel ->
-                                    modelManagerViewModel?.getModelByName(name = chatModel.name)?.let { foundModel ->
-                                        modelManagerViewModel.selectModel(foundModel)
-                                        val llmTask = modelManagerViewModel.getCustomTaskByTaskId("llm_chat")
-                                        llmTask?.let { task ->
-                                            navController?.navigate("route_model/${task.task.id}/${chatModel.name}?conversationId=${conversation.id}")
-                                        }
-                                    }
-                                }
-                            },
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    // Delete all confirmation dialog
-    } // CompositionLocalProvider
-
-    if (showDeleteAllDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteAllDialog = false },
-            title = { Text("Delete all conversations?") },
-            text = {
-                Text("This will permanently delete all saved chat history. This cannot be undone.")
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.deleteAll()
-                    showDeleteAllDialog = false
-                }) {
-                    Text("Delete All", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteAllDialog = false }) {
-                    Text("Cancel")
-                }
-            },
-        )
-    }
-
-    // Rename dialog
-    conversationToRename?.let { conv ->
-        var renameText by remember(conv.id) { mutableStateOf(conv.title) }
-        AlertDialog(
-            onDismissRequest = { conversationToRename = null },
-            title = { Text("Rename conversation") },
-            text = {
-                OutlinedTextField(
-                    value = renameText,
-                    onValueChange = { renameText = it },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+        navigationIcon = {
+          GlassBackButton(onBack = navigateUp, label = "Back")
+        },
+        actions = {
+          if (conversations.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              GlassCircle(
+                onClick = { searchQuery = if (searchQuery.isEmpty()) " " else "" },
+                label = if (searchQuery.isEmpty()) "Search" else "Clear search",
+              ) {
+                GlassIcon(
+                  if (searchQuery.isEmpty()) Icons.Rounded.Search else Icons.Rounded.Close,
+                  null,
+                  Modifier.size(18.dp),
                 )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.renameConversation(conv, renameText)
-                    conversationToRename = null
-                }, enabled = renameText.isNotBlank()) {
-                    Text("Rename")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { conversationToRename = null }) { Text("Cancel") }
-            },
-        )
-    }
+              }
+              GlassCircle(
+                onClick = { viewModel.exportAll(context) },
+                label = "Export all chats",
+              ) {
+                GlassIcon(Icons.Rounded.Download, null, Modifier.size(18.dp))
+              }
+              GlassCircle(
+                onClick = { showDeleteAllDialog = true },
+                label = "Delete all conversations",
+              ) {
+                GlassIcon(Icons.Rounded.DeleteSweep, null, Modifier.size(18.dp))
+              }
+            }
+          }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(
+          containerColor = Color.Transparent,
+          scrolledContainerColor = Color.Transparent,
+        ),
+      )
+    },
+  ) { innerPadding ->
+    if (conversations.isEmpty()) {
+      Box(
+        modifier = Modifier
+          .fillMaxSize()
+          .padding(innerPadding),
+        contentAlignment = Alignment.Center,
+      ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+          Icon(
+            Icons.Rounded.Chat,
+            contentDescription = null,
+            modifier = Modifier.size(64.dp),
+            tint = c.hero.copy(alpha = 0.65f),
+          )
+          Spacer(modifier = Modifier.height(16.dp))
+          Text(
+            "No conversations yet",
+            style = ClearType.Title,
+            color = c.hero,
+          )
+          Text(
+            "Start chatting with a model to see history here",
+            style = ClearType.Caption,
+            color = c.hero.copy(alpha = 0.78f),
+          )
+        }
+      }
+    } else {
+      LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+          start = 16.dp,
+          end = 16.dp,
+          top = innerPadding.calculateTopPadding() + 8.dp,
+          bottom = innerPadding.calculateBottomPadding() + 24.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        if (searchQuery.isNotEmpty() || conversations.size > 3) {
+          item(key = "search_bar") {
+            WashPanel(Modifier.fillMaxWidth(), shape = RoundedRectangle(20.dp)) {
+              OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("Search conversations…", style = ClearType.Body) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                trailingIcon = {
+                  if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { searchQuery = "" }) {
+                      Icon(Icons.Rounded.Close, contentDescription = "Clear")
+                    }
+                  }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(20.dp),
+              )
+            }
+          }
+        }
 
-    // Message viewer bottom sheet
-    if (selectedConversation != null) {
-        MessageViewerSheet(
-            conversation = selectedConversation!!,
-            messages = selectedMessages,
-            onDismiss = { selectedConversation = null },
-            onExport = { conv, msgs -> viewModel.exportConversation(context, conv, msgs) },
-        )
+        if (filteredConversations.isEmpty()) {
+          item(key = "no_results") {
+            Box(
+              modifier = Modifier.fillMaxWidth().height(120.dp),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text(
+                "No conversations match \"$searchQuery\"",
+                style = ClearType.Body,
+                color = c.hero,
+              )
+            }
+          }
+        }
+
+        items(
+          items = filteredConversations,
+          key = { it.id },
+        ) { conversation ->
+          val dismissState = rememberSwipeToDismissBoxState(
+            confirmValueChange = { dismissValue ->
+              if (dismissValue == SwipeToDismissBoxValue.EndToStart) {
+                viewModel.deleteConversation(conversation)
+                true
+              } else {
+                false
+              }
+            },
+          )
+
+          SwipeToDismissBox(
+            state = dismissState,
+            backgroundContent = {
+              val color by animateColorAsState(
+                targetValue = if (dismissState.targetValue == SwipeToDismissBoxValue.EndToStart) {
+                  Candy.Tomato.copy(alpha = 0.85f)
+                } else {
+                  Color.Transparent
+                },
+                label = "swipe_bg",
+              )
+              Box(
+                modifier = Modifier
+                  .fillMaxSize()
+                  .clip(RoundedCornerShape(24.dp))
+                  .background(color)
+                  .padding(end = 20.dp),
+                contentAlignment = Alignment.CenterEnd,
+              ) {
+                Text(
+                  "Delete",
+                  color = Color.White,
+                  style = ClearType.BodyStrong,
+                )
+              }
+            },
+            enableDismissFromStartToEnd = false,
+          ) {
+            ConversationCard(
+              conversation = conversation,
+              onClick = {
+                selectedConversation = conversation
+                viewModel.loadMessages(conversation.id)
+              },
+              onRename = { conversationToRename = it },
+              onContinueChat = { conv ->
+                val (model, _) = viewModel.continueChat(conv)
+                model?.let { chatModel ->
+                  modelManagerViewModel?.getModelByName(name = chatModel.name)?.let { foundModel ->
+                    modelManagerViewModel.selectModel(foundModel)
+                    val llmTask = modelManagerViewModel.getCustomTaskByTaskId("llm_chat")
+                    llmTask?.let { task ->
+                      navController?.navigate("route_model/${task.task.id}/${chatModel.name}?conversationId=${conv.id}")
+                    }
+                  }
+                }
+              },
+            )
+          }
+        }
+      }
     }
+  }
+
+  if (showDeleteAllDialog) {
+    AlertDialog(
+      onDismissRequest = { showDeleteAllDialog = false },
+      title = { Text("Delete all conversations?") },
+      text = {
+        Text("This will permanently delete all saved chat history. This cannot be undone.")
+      },
+      confirmButton = {
+        TextButton(onClick = {
+          viewModel.deleteAll()
+          showDeleteAllDialog = false
+        }) {
+          Text("Delete All", color = MaterialTheme.colorScheme.error)
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showDeleteAllDialog = false }) {
+          Text("Cancel")
+        }
+      },
+    )
+  }
+
+  conversationToRename?.let { conv ->
+    var renameText by remember(conv.id) { mutableStateOf(conv.title) }
+    AlertDialog(
+      onDismissRequest = { conversationToRename = null },
+      title = { Text("Rename conversation") },
+      text = {
+        OutlinedTextField(
+          value = renameText,
+          onValueChange = { renameText = it },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth(),
+        )
+      },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            viewModel.renameConversation(conv, renameText)
+            conversationToRename = null
+          },
+          enabled = renameText.isNotBlank(),
+        ) {
+          Text("Rename")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { conversationToRename = null }) { Text("Cancel") }
+      },
+    )
+  }
+
+  if (selectedConversation != null) {
+    MessageViewerSheet(
+      conversation = selectedConversation!!,
+      messages = selectedMessages,
+      onDismiss = { selectedConversation = null },
+      onExport = { conv, msgs -> viewModel.exportConversation(context, conv, msgs) },
+    )
+  }
 }
 
 @Composable
 private fun ConversationCard(
-    conversation: Conversation,
-    onClick: () -> Unit,
-    onRename: (Conversation) -> Unit,
-    onContinueChat: (Conversation) -> Unit,
+  conversation: Conversation,
+  onClick: () -> Unit,
+  onRename: (Conversation) -> Unit,
+  onContinueChat: (Conversation) -> Unit,
 ) {
-    val dateFormat = remember { SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()) }
+  val dateFormat = remember { SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()) }
+  val c = clear
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
+  WashPanel(
+    modifier = Modifier
+      .fillMaxWidth()
+      .pressable(onClick = onClick, pressedScale = 0.97f),
+    shape = RoundedRectangle(24.dp),
+  ) {
+    Row(
+      modifier = Modifier.padding(16.dp),
+      verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Avatar circle with model initial
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = conversation.modelName.take(1).uppercase().ifEmpty { "B" },
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
+      Box(
+        modifier = Modifier
+          .size(44.dp)
+          .clip(CircleShape)
+          .background(Candy.Sky.copy(alpha = 0.18f)),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = conversation.modelName.take(1).uppercase().ifEmpty { "B" },
+          style = ClearType.BodyStrong,
+          color = Candy.Sky,
+          fontWeight = FontWeight.SemiBold,
+        )
+      }
 
-            Spacer(modifier = Modifier.width(12.dp))
+      Spacer(modifier = Modifier.width(12.dp))
 
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = conversation.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(
-                        onClick = { onRename(conversation) },
-                        modifier = Modifier.size(28.dp),
-                    ) {
-                        Icon(
-                            Icons.Rounded.DriveFileRenameOutline,
-                            contentDescription = "Rename",
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(2.dp))
-                Row {
-                    if (conversation.modelName.isNotEmpty()) {
-                        Text(
-                            text = conversation.modelName,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                        )
-                        Text(
-                            text = " · ",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Text(
-                        text = "${conversation.messageCount} messages",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text(
-                    text = dateFormat.format(Date(conversation.updatedAt)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                )
-                
-                // Continue Chat button
-                if (conversation.modelName.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    androidx.compose.material3.Button(
-                        onClick = { onContinueChat(conversation) },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    ) {
-                        Text("Continue Chat")
-                    }
-                }
-            }
+      Column(modifier = Modifier.weight(1f)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text(
+            text = conversation.title,
+            style = ClearType.BodyStrong,
+            color = c.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+          )
+          IconButton(
+            onClick = { onRename(conversation) },
+            modifier = Modifier.size(28.dp),
+          ) {
+            Icon(
+              Icons.Rounded.DriveFileRenameOutline,
+              contentDescription = "Rename",
+              modifier = Modifier.size(16.dp),
+              tint = c.inkSoft,
+            )
+          }
         }
+        Spacer(modifier = Modifier.height(2.dp))
+        Row {
+          if (conversation.modelName.isNotEmpty()) {
+            Text(
+              text = conversation.modelName,
+              style = ClearType.Label,
+              color = Candy.Sky,
+              maxLines = 1,
+            )
+            Text(
+              text = " · ",
+              style = ClearType.Label,
+              color = c.inkSoft,
+            )
+          }
+          Text(
+            text = "${conversation.messageCount} messages",
+            style = ClearType.Label,
+            color = c.inkSoft,
+          )
+        }
+        Text(
+          text = dateFormat.format(Date(conversation.updatedAt)),
+          style = ClearType.Label,
+          color = c.inkFaint,
+        )
+
+        if (conversation.modelName.isNotEmpty()) {
+          Spacer(modifier = Modifier.height(10.dp))
+          GlassPill(
+            onClick = { onContinueChat(conversation) },
+            tint = Candy.Sky,
+            height = 40.dp,
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Text("Continue Chat", style = ClearType.BodyStrong, color = Color.White)
+          }
+        }
+      }
     }
+  }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MessageViewerSheet(
-    conversation: Conversation,
-    messages: List<Message>,
-    onDismiss: () -> Unit,
-    onExport: (Conversation, List<Message>) -> Unit = { _, _ -> },
+  conversation: Conversation,
+  messages: List<Message>,
+  onDismiss: () -> Unit,
+  onExport: (Conversation, List<Message>) -> Unit = { _, _ -> },
 ) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-            // Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = conversation.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (conversation.modelName.isNotEmpty()) {
-                        Text(
-                            text = conversation.modelName,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-                if (messages.isNotEmpty()) {
-                    IconButton(onClick = { onExport(conversation, messages) }) {
-                        Icon(Icons.Rounded.Download, contentDescription = "Export conversation")
-                    }
-                }
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close")
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Messages
-            if (messages.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(200.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "Loading messages...",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(400.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(bottom = 32.dp),
-                ) {
-                    items(messages) { message ->
-                        MessageBubble(message = message)
-                    }
-                }
-            }
+  ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    containerColor = MaterialTheme.colorScheme.surface,
+  ) {
+    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = conversation.title,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+          )
+          if (conversation.modelName.isNotEmpty()) {
+            Text(
+              text = conversation.modelName,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.primary,
+            )
+          }
         }
+        if (messages.isNotEmpty()) {
+          IconButton(onClick = { onExport(conversation, messages) }) {
+            Icon(Icons.Rounded.Download, contentDescription = "Export conversation")
+          }
+        }
+        IconButton(onClick = onDismiss) {
+          Icon(Icons.Rounded.Close, contentDescription = "Close")
+        }
+      }
+
+      Spacer(modifier = Modifier.height(12.dp))
+
+      if (messages.isEmpty()) {
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(200.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            "Loading messages...",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      } else {
+        LazyColumn(
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(400.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+          contentPadding = PaddingValues(bottom = 32.dp),
+        ) {
+          items(messages) { message ->
+            MessageBubble(message = message)
+          }
+        }
+      }
     }
+  }
 }
 
 @Composable
 private fun MessageBubble(message: Message) {
-    val isUser = message.role == "user"
+  val isUser = message.role == "user"
 
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
-    ) {
-        Text(
-            text = if (isUser) "You" else "Assistant",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+  Column(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
+  ) {
+    Text(
+      text = if (isUser) "You" else "Assistant",
+      style = MaterialTheme.typography.labelSmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+      modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+    )
+    Box(
+      modifier = Modifier
+        .clip(
+          RoundedCornerShape(
+            topStart = 16.dp,
+            topEnd = 16.dp,
+            bottomStart = if (isUser) 16.dp else 4.dp,
+            bottomEnd = if (isUser) 4.dp else 16.dp,
+          ),
         )
-        Box(
-            modifier = Modifier
-                .clip(
-                    RoundedCornerShape(
-                        topStart = 16.dp,
-                        topEnd = 16.dp,
-                        bottomStart = if (isUser) 16.dp else 4.dp,
-                        bottomEnd = if (isUser) 4.dp else 16.dp,
-                    )
-                )
-                .background(
-                    if (isUser) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.surfaceContainerHigh
-                )
-                .padding(horizontal = 14.dp, vertical = 10.dp)
-                .fillMaxWidth(0.85f),
-        ) {
-            Text(
-                text = message.content,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (isUser) MaterialTheme.colorScheme.onPrimaryContainer
-                else MaterialTheme.colorScheme.onSurface,
-            )
-        }
+        .background(
+          if (isUser) MaterialTheme.colorScheme.primaryContainer
+          else MaterialTheme.colorScheme.surfaceContainerHigh,
+        )
+        .padding(horizontal = 14.dp, vertical = 10.dp)
+        .fillMaxWidth(0.85f),
+    ) {
+      Text(
+        text = message.content,
+        style = MaterialTheme.typography.bodyMedium,
+        color = if (isUser) MaterialTheme.colorScheme.onPrimaryContainer
+        else MaterialTheme.colorScheme.onSurface,
+      )
     }
+  }
 }

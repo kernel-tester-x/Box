@@ -34,6 +34,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import com.box.gallery.ui.glass.GlassSettings
+import com.box.gallery.ui.glass.ProvideGlassHaptics
+import com.box.gallery.ui.glass.ProvideScreenInk
+import com.box.gallery.ui.theme.AppFont
+import com.box.gallery.ui.theme.ClearTheme
 import com.google.ai.edge.gallery.proto.Theme
 
 private val lightScheme =
@@ -274,10 +279,6 @@ val darkCustomColors =
 val MaterialTheme.customColors: CustomColors
   @Composable @ReadOnlyComposable get() = LocalCustomColors.current
 
-/**
- * Controls the color of the phone's status bar and navigation bar icons based on whether
- * the app is using a dark theme.
- */
 @Composable
 fun StatusBarColorController(useDarkTheme: Boolean) {
   val view = LocalView.current
@@ -303,8 +304,6 @@ fun GalleryTheme(content: @Composable () -> Unit) {
 
   StatusBarColorController(useDarkTheme = darkTheme)
 
-  // Combine Material You dynamic accents with studio-calibrated neutral surfaces so
-  // Liquid Glass refraction stays crisp and legible in both Light and Dark appearances.
   val context = view.context
   val dynamicScheme = if (darkTheme) {
     androidx.compose.material3.dynamicDarkColorScheme(context)
@@ -361,8 +360,16 @@ fun GalleryTheme(content: @Composable () -> Unit) {
     )
   }
 
-  CompositionLocalProvider(LocalCustomColors provides customColorsPalette) {
-    MaterialTheme(colorScheme = colorScheme, typography = AppTypography, content = content)
+  val typography = buildAppTypography(useSystem = AppFont.system)
+
+  ClearTheme(dark = darkTheme) {
+    ProvideGlassHaptics {
+      ProvideScreenInk(enabled = GlassSettings.adaptive) {
+        CompositionLocalProvider(LocalCustomColors provides customColorsPalette) {
+          MaterialTheme(colorScheme = colorScheme, typography = typography, content = content)
+        }
+      }
+    }
   }
 
   LaunchedEffect(darkTheme) {

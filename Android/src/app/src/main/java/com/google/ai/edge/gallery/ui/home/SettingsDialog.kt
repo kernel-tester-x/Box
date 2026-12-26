@@ -16,22 +16,26 @@
 
 package com.google.ai.edge.gallery.ui.home
 
-import com.google.android.gms.oss.licenses.OssLicensesMenuActivity
 import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,13 +44,16 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +74,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -78,10 +86,32 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.fragment.app.FragmentActivity
+import com.box.gallery.ui.glass.ArtefactGlassStyle
+import com.box.gallery.ui.glass.DeskChip
+import com.box.gallery.ui.glass.EaseCurve
+import com.box.gallery.ui.glass.GlassCard
+import com.box.gallery.ui.glass.GlassChip
+import com.box.gallery.ui.glass.GlassCircle
+import com.box.gallery.ui.glass.GlassIcon
+import com.box.gallery.ui.glass.GlassPill
+import com.box.gallery.ui.glass.GlassSettings
+import com.box.gallery.ui.glass.GlassToggle
+import com.box.gallery.ui.glass.MotionSettings
+import com.box.gallery.ui.glass.MotionStyle
+import com.box.gallery.ui.glass.RoundedRectangle
+import com.box.gallery.ui.glass.Wallpaper
+import com.box.gallery.ui.glass.chipRowFade
+import com.box.gallery.ui.theme.AppFont
+import com.box.gallery.ui.theme.Candy
+import com.box.gallery.ui.theme.ClearAppearance
+import com.box.gallery.ui.theme.ClearType
+import com.box.gallery.ui.theme.clear
 import com.google.ai.edge.gallery.BuildConfig
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.proto.Theme
+import com.google.ai.edge.gallery.security.AppLockManager
 import com.google.ai.edge.gallery.security.BiometricEncryptionManager
+import com.google.ai.edge.gallery.security.OfflineMode
 import com.google.ai.edge.gallery.security.PassphraseHolder
 import com.google.ai.edge.gallery.security.SecurityUtils
 import com.google.ai.edge.gallery.ui.common.ClickableLink
@@ -90,6 +120,7 @@ import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 import com.google.ai.edge.gallery.ui.theme.ThemeSettings
 import com.google.ai.edge.gallery.ui.theme.labelSmallNarrow
 import com.google.ai.edge.gallery.ui.theme.telemetryPillStyle
+import com.google.android.gms.oss.licenses.OssLicensesMenuActivity
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -97,6 +128,8 @@ import java.util.Locale
 import kotlin.math.min
 
 private val THEME_OPTIONS = listOf(Theme.THEME_AUTO, Theme.THEME_LIGHT, Theme.THEME_DARK)
+private val GLASS_PRESET_NAMES = listOf("Clear", "Frosted", "Crystal", "Lite")
+private val MOTION_PRESET_NAMES = listOf("Calm", "Normal", "Bouncy", "Jelly")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -117,6 +150,7 @@ fun SettingsDialog(
   val focusRequester = remember { FocusRequester() }
   val interactionSource = remember { MutableInteractionSource() }
   var showTos by remember { mutableStateOf(false) }
+  val c = clear
 
   Dialog(onDismissRequest = onDismissed) {
     val focusManager = LocalFocusManager.current
@@ -124,45 +158,45 @@ fun SettingsDialog(
       modifier =
         Modifier.fillMaxWidth().clickable(
           interactionSource = interactionSource,
-          indication = null, // Disable the ripple effect
+          indication = null,
         ) {
           focusManager.clearFocus()
         },
-      shape = RoundedCornerShape(28.dp),
-      colors = androidx.compose.material3.CardDefaults.cardColors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+      shape = RoundedCornerShape(30.dp),
+      colors = CardDefaults.cardColors(
+        containerColor = if (c.dark) Color(0xFF141826) else Color(0xFFF6F8FC),
       ),
-      border = androidx.compose.foundation.BorderStroke(
+      border = BorderStroke(
         width = 0.75.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+        color = c.line,
       ),
     ) {
       Column(
         modifier = Modifier.padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
-        // Dialog title and subtitle.
+        // Header
         Column {
           Text(
             "Settings",
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(bottom = 8.dp),
+            style = ClearType.Headline,
+            color = c.ink,
+            modifier = Modifier.padding(bottom = 6.dp),
           )
-          // Subtitle.
           Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.offset(y = (-4).dp),
+            modifier = Modifier.offset(y = (-2).dp),
           ) {
             Text(
               "Version ${BuildConfig.VERSION_NAME}",
               style = labelSmallNarrow,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              color = c.inkSoft,
             )
             Text(
-              "RUST CORE · UNIFFI",
+              "RUST CORE · ARTEFACT GLASS",
               style = telemetryPillStyle,
-              color = MaterialTheme.colorScheme.primary,
+              color = Candy.Sky,
             )
           }
         }
@@ -172,7 +206,178 @@ fun SettingsDialog(
           verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
           val context = LocalContext.current
-          // Theme switcher.
+
+          // ── Artefact Live Preview Stage ──────────────────────────────────────
+          GlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedRectangle(24.dp),
+          ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+              Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                GlassPill(onClick = {}, tint = Candy.Sky, height = 40.dp, onLongClick = {}) {
+                  Text("Press me", style = ClearType.BodyStrong, color = Color.White)
+                }
+                GlassCircle(onClick = {}, size = 40.dp, onLongClick = {}) {
+                  GlassIcon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp))
+                }
+                GlassChip(onClick = {}, height = 38.dp, bloom = true) {
+                  Text("Glass", style = ClearType.Caption, color = c.ink)
+                }
+              }
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  "Try pressing or holding to feel glass & springs",
+                  style = ClearType.Label,
+                  color = c.inkSoft,
+                  modifier = Modifier.weight(1f),
+                )
+                var previewOn by remember { mutableStateOf(true) }
+                GlassToggle(checked = previewOn, onChange = { previewOn = it })
+              }
+            }
+          }
+
+          // ── Artefact Liquid Glass & Motion Controls ──────────────────────────
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Liquid Glass & Motion", style = ClearType.Title, color = c.ink)
+
+            // Appearance: Liquid Glass vs Clean
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              DeskChip(
+                label = "Liquid Glass",
+                selected = !ClearAppearance.clean,
+                onClick = { ClearAppearance.update(context, false) },
+                modifier = Modifier.weight(1f),
+              )
+              DeskChip(
+                label = "Clean",
+                selected = ClearAppearance.clean,
+                onClick = { ClearAppearance.update(context, true) },
+                modifier = Modifier.weight(1f),
+              )
+            }
+
+            // Wallpaper: Aurora vs Liquid
+            if (!ClearAppearance.clean) {
+              Text("Wallpaper", style = ClearType.Label, color = c.inkSoft)
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                DeskChip(
+                  label = "Aurora",
+                  selected = GlassSettings.wallpaper == Wallpaper.Aurora,
+                  onClick = { GlassSettings.updateWallpaper(context, Wallpaper.Aurora) },
+                  modifier = Modifier.weight(1f),
+                )
+                DeskChip(
+                  label = "Liquid",
+                  selected = GlassSettings.wallpaper == Wallpaper.Liquid,
+                  onClick = { GlassSettings.updateWallpaper(context, Wallpaper.Liquid) },
+                  modifier = Modifier.weight(1f),
+                )
+              }
+            }
+
+            // Glass Style Presets (Clear / Frosted / Crystal / Lite)
+            Text("Glass look", style = ClearType.Label, color = c.inkSoft)
+            LazyRow(
+              modifier = Modifier.fillMaxWidth().chipRowFade(),
+              contentPadding = PaddingValues(horizontal = 2.dp),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              itemsIndexed(ArtefactGlassStyle.Presets) { idx, preset ->
+                DeskChip(
+                  label = GLASS_PRESET_NAMES[idx],
+                  selected = GlassSettings.style == preset,
+                  onClick = { GlassSettings.update(context, preset) },
+                )
+              }
+            }
+
+            // Motion Spring Presets (Calm / Normal / Bouncy / Jelly)
+            Text("Motion springs", style = ClearType.Label, color = c.inkSoft)
+            LazyRow(
+              modifier = Modifier.fillMaxWidth().chipRowFade(),
+              contentPadding = PaddingValues(horizontal = 2.dp),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              itemsIndexed(MotionStyle.Presets) { idx, preset ->
+                DeskChip(
+                  label = MOTION_PRESET_NAMES[idx],
+                  selected = MotionSettings.style == preset,
+                  onClick = { MotionSettings.update(context, preset) },
+                )
+              }
+            }
+
+            // Adaptive luminance toggle
+            ArtefactToggleSettingRow(
+              title = "Adaptive luminance",
+              subtitle = "Samples the screen behind glass to adjust frost and contrast live.",
+              checked = GlassSettings.adaptive,
+              accent = Candy.Lemon,
+              onChange = { GlassSettings.updateAdaptive(context, it) },
+            )
+
+            // Reduce transparency toggle
+            ArtefactToggleSettingRow(
+              title = "Reduce transparency",
+              subtitle = "Use crisp solid surfaces instead of refractive Liquid Glass.",
+              checked = ThemeSettings.reducedTransparency.value,
+              accent = Candy.Sky,
+              onChange = { ThemeSettings.reducedTransparency.value = it },
+            )
+
+            // System font toggle
+            ArtefactToggleSettingRow(
+              title = "System font",
+              subtitle = "Switch between Artefact's Outfit font and your device font.",
+              checked = AppFont.system,
+              accent = Candy.Grape,
+              onChange = { AppFont.update(context, it) },
+            )
+
+            // Haptic feedback toggle
+            ArtefactToggleSettingRow(
+              title = "Haptic feedback",
+              subtitle = "Crisp tactile pulses on glass presses, switches, and blooms.",
+              checked = GlassSettings.haptics,
+              accent = Candy.Mint,
+              onChange = { GlassSettings.updateHaptics(context, it) },
+            )
+
+            TextButton(
+              onClick = {
+                GlassSettings.update(context, ArtefactGlassStyle.Default)
+                GlassSettings.updateAdaptive(context, false)
+                GlassSettings.updateWallpaper(context, Wallpaper.Aurora)
+                GlassSettings.updateHaptics(context, true)
+                MotionSettings.update(context, MotionStyle.Default)
+                MotionSettings.updateCurve(context, EaseCurve.Drawer)
+                MotionSettings.updateDuration(context, 1f)
+                ClearAppearance.update(context, false)
+                AppFont.update(context, false)
+                ThemeSettings.reducedTransparency.value = false
+              },
+            ) {
+              Text("Reset glass & motion defaults", color = Candy.Tomato)
+            }
+          }
+
+          HorizontalDivider(color = c.line)
+
+          // ── Theme switcher ───────────────────────────────────────────────────
           Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
             Text(
               "Theme",
@@ -185,18 +390,8 @@ fun SettingsDialog(
                     SegmentedButtonDefaults.itemShape(index = index, count = THEME_OPTIONS.size),
                   onCheckedChange = {
                     selectedTheme = theme
-
-                    // Update theme settings.
-                    // This will update app's theme.
                     ThemeSettings.themeOverride.value = theme
-
-                    // Save to data store.
                     modelManagerViewModel.saveThemeOverride(theme)
-
-                    // Update ui mode.
-                    //
-                    // This is necessary to make other Activities launched from MainActivity to have
-                    // the correct theme.
                     val uiModeManager =
                       context.applicationContext.getSystemService(Context.UI_MODE_SERVICE)
                         as UiModeManager
@@ -215,34 +410,7 @@ fun SettingsDialog(
             }
           }
 
-          // Accessibility: Reduced Transparency for Liquid Glass chrome.
-          Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-            Text(
-              "Reduce transparency",
-              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-            )
-            Text(
-              "Use solid high-contrast surfaces instead of refractive Liquid Glass on floating bars.",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(
-              modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(
-                if (ThemeSettings.reducedTransparency.value) "Enabled" else "Off (Liquid Glass)",
-                style = MaterialTheme.typography.bodyMedium,
-              )
-              androidx.compose.material3.Switch(
-                checked = ThemeSettings.reducedTransparency.value,
-                onCheckedChange = { ThemeSettings.reducedTransparency.value = it },
-              )
-            }
-          }
-
-          // HF Token management.
+          // ── HF Token management ──────────────────────────────────────────────
           Column(
             modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -251,7 +419,6 @@ fun SettingsDialog(
               "HuggingFace access token",
               style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
             )
-            // Show the start of the token.
             val curHfToken = hfToken
             if (curHfToken != null && curHfToken.accessToken.isNotEmpty()) {
               Text(
@@ -346,109 +513,53 @@ fun SettingsDialog(
             }
           }
 
-          // Box: Biometric lock toggle
+          // ── Box Security: Biometric lock toggle ──────────────────────────────
           val dbEncEnabled by BiometricEncryptionManager.isEnabledFlow.collectAsState()
-          Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-            Text(
-              "Biometric lock",
-              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-            )
-            Text(
-              if (dbEncEnabled) "Covered by database encryption — disable that first to use this."
-              else "Require biometric authentication to access the app.",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            val biometricLockEnabled = remember { mutableStateOf(com.google.ai.edge.gallery.security.AppLockManager.isBiometricLockEnabled()) }
-            Row(
-              modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(
-                if (biometricLockEnabled.value) "Enabled" else "Disabled",
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (dbEncEnabled) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                        else MaterialTheme.colorScheme.onSurface,
-              )
-              androidx.compose.material3.Switch(
-                checked = biometricLockEnabled.value,
-                enabled = !dbEncEnabled,
-                onCheckedChange = {
-                  com.google.ai.edge.gallery.security.AppLockManager.setBiometricLockEnabled(context, it)
-                  biometricLockEnabled.value = it
-                },
-              )
-            }
-          }
+          val biometricLockEnabled = remember { mutableStateOf(AppLockManager.isBiometricLockEnabled()) }
+          ArtefactToggleSettingRow(
+            title = "Biometric lock",
+            subtitle = if (dbEncEnabled) {
+              "Covered by database encryption — disable that first to use this."
+            } else {
+              "Require biometric authentication to access the app."
+            },
+            checked = biometricLockEnabled.value,
+            accent = Candy.Mint,
+            onChange = {
+              if (!dbEncEnabled) {
+                AppLockManager.setBiometricLockEnabled(context, it)
+                biometricLockEnabled.value = it
+              }
+            },
+          )
 
-          // Box: Allow screenshots toggle
-          Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-            Text(
-              "Allow screenshots",
-              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-            )
-            Text(
-              "Allow the app to appear in screenshots and screen recordings. Off by default for privacy.",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            val screenshotsEnabled = remember {
-              mutableStateOf(com.google.ai.edge.gallery.security.AppLockManager.isScreenshotsEnabled())
-            }
-            Row(
-              modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(
-                if (screenshotsEnabled.value) "Enabled" else "Disabled",
-                style = MaterialTheme.typography.bodyMedium,
-              )
-              androidx.compose.material3.Switch(
-                checked = screenshotsEnabled.value,
-                onCheckedChange = {
-                  com.google.ai.edge.gallery.security.AppLockManager.setScreenshotsEnabled(context, it)
-                  screenshotsEnabled.value = it
-                },
-              )
-            }
-          }
+          // ── Box Security: Allow screenshots toggle ───────────────────────────
+          val screenshotsEnabled = remember { mutableStateOf(AppLockManager.isScreenshotsEnabled()) }
+          ArtefactToggleSettingRow(
+            title = "Allow screenshots",
+            subtitle = "Allow the app to appear in screenshots and screen recordings. Off by default for privacy.",
+            checked = screenshotsEnabled.value,
+            accent = Candy.Sky,
+            onChange = {
+              AppLockManager.setScreenshotsEnabled(context, it)
+              screenshotsEnabled.value = it
+            },
+          )
 
-          // Box: Biometric database encryption toggle
+          // ── Box Security: Biometric database encryption toggle ───────────────
           BiometricEncryptionSection(context)
 
-          // Box: Offline mode toggle
-          Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-            Text(
-              "Offline mode",
-              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-            )
-            Text(
-              "Block all network requests. Models must be pre-downloaded.",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            val offlineEnabled = com.google.ai.edge.gallery.security.OfflineMode.isEnabled.collectAsState()
-            Row(
-              modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(
-                if (offlineEnabled.value) "Enabled" else "Disabled",
-                style = MaterialTheme.typography.bodyMedium,
-              )
-              androidx.compose.material3.Switch(
-                checked = offlineEnabled.value,
-                onCheckedChange = {
-                  com.google.ai.edge.gallery.security.OfflineMode.setEnabled(context, it)
-                },
-              )
-            }
-          }
+          // ── Box Security: Offline mode toggle ────────────────────────────────
+          val offlineEnabled = OfflineMode.isEnabled.collectAsState()
+          ArtefactToggleSettingRow(
+            title = "Offline mode",
+            subtitle = "Block all network requests. Models must be pre-downloaded.",
+            checked = offlineEnabled.value,
+            accent = Candy.Tangerine,
+            onChange = { OfflineMode.setEnabled(context, it) },
+          )
 
-          // Box: Privacy notice
+          // Privacy notice
           Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
             Text(
               "Privacy",
@@ -464,7 +575,7 @@ fun SettingsDialog(
             )
           }
 
-          // Third party licenses.
+          // Third party licenses
           Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
             Text(
               "Third-party libraries",
@@ -472,11 +583,9 @@ fun SettingsDialog(
             )
             OutlinedButton(
               onClick = {
-                // Create an Intent to launch a license viewer that displays a list of
-                // third-party library names. Clicking a name will show its license content.
                 val intent = Intent(context, OssLicensesMenuActivity::class.java)
                 context.startActivity(intent)
-              }
+              },
             ) {
               Text("View licenses")
             }
@@ -519,7 +628,6 @@ fun SettingsDialog(
               "Privacy & Legal",
               style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
             )
-            // Removed "View App Terms of Service" button
             ClickableLink(
               url = "https://ai.google.dev/gemma/terms",
               linkText = stringResource(R.string.tos_dialog_title_gemma),
@@ -533,12 +641,10 @@ fun SettingsDialog(
           }
         }
 
-        // Button row.
         Row(
-          modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+          modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
           horizontalArrangement = Arrangement.End,
         ) {
-          // Close button
           Button(onClick = { onDismissed() }) { Text("Close") }
         }
       }
@@ -551,149 +657,155 @@ fun SettingsDialog(
 }
 
 @Composable
+private fun ArtefactToggleSettingRow(
+  title: String,
+  subtitle: String,
+  checked: Boolean,
+  accent: Color,
+  onChange: (Boolean) -> Unit,
+) {
+  val c = clear
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Column(
+      modifier = Modifier.weight(1f).padding(end = 12.dp),
+      verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+      Text(title, style = ClearType.BodyStrong, color = c.ink)
+      Text(subtitle, style = ClearType.Label, color = c.inkSoft)
+    }
+    GlassToggle(checked = checked, onChange = onChange, accent = accent)
+  }
+}
+
+@Composable
 private fun BiometricEncryptionSection(context: Context) {
-    // LocalContext inside a Compose Dialog is a ContextThemeWrapper, not FragmentActivity directly.
-    // Unwrap the chain to find the real activity.
-    val activity = remember(context) {
-        var ctx: android.content.Context = context
-        while (ctx is android.content.ContextWrapper && ctx !is FragmentActivity) {
-            ctx = ctx.baseContext
-        }
-        ctx as? FragmentActivity
+  val activity = remember(context) {
+    var ctx: Context = context
+    while (ctx is android.content.ContextWrapper && ctx !is FragmentActivity) {
+      ctx = ctx.baseContext
     }
-    var isEnabled by remember { mutableStateOf(BiometricEncryptionManager.isEnabled(context)) }
-    var hardwareLevel by remember {
-        mutableStateOf(if (isEnabled) BiometricEncryptionManager.getHardwareLevel() else "")
-    }
-    var showEnableDialog by remember { mutableStateOf(false) }
-    var showDisableDialog by remember { mutableStateOf(false) }
-    var statusText by remember { mutableStateOf("") }
+    ctx as? FragmentActivity
+  }
+  var isEnabled by remember { mutableStateOf(BiometricEncryptionManager.isEnabled(context)) }
+  var hardwareLevel by remember {
+    mutableStateOf(if (isEnabled) BiometricEncryptionManager.getHardwareLevel() else "")
+  }
+  var showEnableDialog by remember { mutableStateOf(false) }
+  var showDisableDialog by remember { mutableStateOf(false) }
+  var statusText by remember { mutableStateOf("") }
 
-    Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+  Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+    ArtefactToggleSettingRow(
+      title = "Biometric database encryption",
+      subtitle = "Protect the database key with biometrics. If your biometrics change, you may lose access to chat history.",
+      checked = isEnabled,
+      accent = Candy.Mint,
+      onChange = {
+        statusText = ""
+        if (it) showEnableDialog = true else showDisableDialog = true
+      },
+    )
+    if (isEnabled && hardwareLevel.isNotEmpty()) {
+      Spacer(modifier = Modifier.height(4.dp))
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+          if (hardwareLevel == "StrongBox") Icons.Rounded.Security else Icons.Rounded.Shield,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.primary,
+          modifier = Modifier.padding(end = 4.dp).size(16.dp),
+        )
         Text(
-            "Biometric database encryption",
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+          "Protected by $hardwareLevel",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.primary,
         )
+      }
+    }
+    if (statusText.isNotEmpty()) {
+      Text(
+        statusText,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+      )
+    }
+  }
+
+  if (showEnableDialog) {
+    AlertDialog(
+      onDismissRequest = { showEnableDialog = false },
+      title = { Text("Enable biometric encryption?") },
+      text = {
         Text(
-            "Protect the database key with biometrics. If your biometrics change, you may lose access to chat history.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          "Your database key will be encrypted with your biometrics. " +
+            "If you change or remove your biometrics, you will lose access to your chat history.\n\n" +
+            "Biometric lock will be disabled automatically (database encryption already protects app access).\n\n" +
+            "Export important chats before enabling.",
         )
-        if (isEnabled && hardwareLevel.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    if (hardwareLevel == "StrongBox") Icons.Rounded.Security else Icons.Rounded.Shield,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(end = 4.dp),
-                )
-                Text(
-                    "Protected by $hardwareLevel",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
+      },
+      confirmButton = {
+        TextButton(onClick = {
+          showEnableDialog = false
+          if (activity == null) return@TextButton
+          BiometricEncryptionManager.promptEncrypt(
+            activity = activity,
+            onSuccess = { cipher ->
+              val plain = SecurityUtils.getOrCreatePlainPassphrase(context)
+              BiometricEncryptionManager.storeEncryptedPassphrase(context, cipher, plain)
+              SecurityUtils.clearPlainPassphrase(context)
+              PassphraseHolder.set(plain)
+              isEnabled = true
+              hardwareLevel = BiometricEncryptionManager.getHardwareLevel()
+              AppLockManager.setBiometricLockEnabled(context, false)
+            },
+            onFailure = { _, _ -> statusText = "Authentication failed" },
+            onError = { _, msg -> statusText = msg.toString() },
+          )
+        }) {
+          Text("Enable")
         }
-        if (statusText.isNotEmpty()) {
-            Text(
-                statusText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                if (isEnabled) "Enabled" else "Disabled",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            androidx.compose.material3.Switch(
-                checked = isEnabled,
-                onCheckedChange = {
-                    statusText = ""
-                    if (it) showEnableDialog = true else showDisableDialog = true
-                },
-            )
-        }
-    }
+      },
+      dismissButton = {
+        TextButton(onClick = { showEnableDialog = false }) { Text("Cancel") }
+      },
+    )
+  }
 
-    if (showEnableDialog) {
-        AlertDialog(
-            onDismissRequest = { showEnableDialog = false },
-            title = { Text("Enable biometric encryption?") },
-            text = {
-                Text(
-                    "Your database key will be encrypted with your biometrics. " +
-                    "If you change or remove your biometrics, you will lose access to your chat history.\n\n" +
-                    "Biometric lock will be disabled automatically (database encryption already protects app access).\n\n" +
-                    "Export important chats before enabling."
-                )
+  if (showDisableDialog) {
+    AlertDialog(
+      onDismissRequest = { showDisableDialog = false },
+      title = { Text("Disable biometric encryption?") },
+      text = { Text("Authenticate to confirm. The database key will be stored without biometric protection.") },
+      confirmButton = {
+        TextButton(onClick = {
+          showDisableDialog = false
+          if (activity == null) return@TextButton
+          BiometricEncryptionManager.promptDecrypt(
+            activity = activity,
+            context = context,
+            onSuccess = { cipher ->
+              val plain = BiometricEncryptionManager.decryptPassphrase(context, cipher)
+              SecurityUtils.storePlainPassphrase(context, plain)
+              BiometricEncryptionManager.disable(context)
+              PassphraseHolder.clear()
+              isEnabled = false
+              hardwareLevel = ""
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    showEnableDialog = false
-                    if (activity == null) return@TextButton
-                    BiometricEncryptionManager.promptEncrypt(
-                        activity = activity,
-                        onSuccess = { cipher ->
-                            val plain = SecurityUtils.getOrCreatePlainPassphrase(context)
-                            BiometricEncryptionManager.storeEncryptedPassphrase(context, cipher, plain)
-                            SecurityUtils.clearPlainPassphrase(context)
-                            PassphraseHolder.set(plain)
-                            isEnabled = true
-                            hardwareLevel = BiometricEncryptionManager.getHardwareLevel()
-                            // Biometric lock is redundant when DB encryption is active — disable it.
-                            com.google.ai.edge.gallery.security.AppLockManager.setBiometricLockEnabled(context, false)
-                        },
-                        onFailure = { _, _ -> statusText = "Authentication failed" },
-                        onError = { _, msg -> statusText = msg.toString() },
-                    )
-                }) {
-                    Text("Enable")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEnableDialog = false }) { Text("Cancel") }
-            },
-        )
-    }
-
-    if (showDisableDialog) {
-        AlertDialog(
-            onDismissRequest = { showDisableDialog = false },
-            title = { Text("Disable biometric encryption?") },
-            text = { Text("Authenticate to confirm. The database key will be stored without biometric protection.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    showDisableDialog = false
-                    if (activity == null) return@TextButton
-                    BiometricEncryptionManager.promptDecrypt(
-                        activity = activity,
-                        context = context,
-                        onSuccess = { cipher ->
-                            val plain = BiometricEncryptionManager.decryptPassphrase(context, cipher)
-                            SecurityUtils.storePlainPassphrase(context, plain)
-                            BiometricEncryptionManager.disable(context)
-                            PassphraseHolder.clear()
-                            isEnabled = false
-                            hardwareLevel = ""
-                        },
-                        onFailure = { _, _ -> statusText = "Authentication failed" },
-                        onError = { _, msg -> statusText = msg.toString() },
-                    )
-                }) {
-                    Text("Disable")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDisableDialog = false }) { Text("Cancel") }
-            },
-        )
-    }
+            onFailure = { _, _ -> statusText = "Authentication failed" },
+            onError = { _, msg -> statusText = msg.toString() },
+          )
+        }) {
+          Text("Disable")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showDisableDialog = false }) { Text("Cancel") }
+      },
+    )
+  }
 }
 
 private fun themeLabel(theme: Theme): String {
