@@ -55,15 +55,11 @@ private const val TAG = "AGUtils"
 const val LOCAL_URL_BASE = "https://appassets.androidplatform.net"
 
 fun cleanUpMediapipeTaskErrorMessage(message: String): String {
-  val index = message.indexOf("=== Source Location Trace")
-  if (index >= 0) {
-    return message.substring(0, index)
-  }
-  return message
+  return com.box.gallery.core.BoxEngineBridge.cleanMediapipeError(message)
 }
 
 fun processLlmResponse(response: String): String {
-  return response.replace("\\n", "\n")
+  return com.box.gallery.core.BoxEngineBridge.processLlmResponse(response)
 }
 
 inline fun <reified T> getJsonResponse(url: String): JsonObjAndTextContent<T>? {
@@ -121,7 +117,14 @@ fun convertWavToMonoWithMaxSeconds(
     val originalBytes = inputStream.readBytes()
     inputStream.close()
 
-    // Read WAV header
+    // Prefer Rust core (handles arbitrary RIFF chunks and stereo resampling properly).
+    com.box.gallery.core.BoxEngineBridge.convertWavToMonoPcm(
+      wavBytes = originalBytes,
+      targetSampleRate = SAMPLE_RATE,
+      maxSeconds = maxSeconds,
+    )?.let { return it }
+
+    // Read WAV header (Kotlin fallback)
     if (originalBytes.size < 44) {
       // Not a valid WAV file
       Log.e(TAG, "Not a valid wav file")
@@ -242,19 +245,7 @@ private fun resample(
 }
 
 fun calculatePeakAmplitude(buffer: ByteArray, bytesRead: Int): Int {
-  // Wrap the byte array in a ByteBuffer and set the order to little-endian
-  val shortBuffer =
-    ByteBuffer.wrap(buffer, 0, bytesRead).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
-
-  var maxAmplitude = 0
-  // Iterate through the short buffer to find the maximum absolute value
-  while (shortBuffer.hasRemaining()) {
-    val currentSample = abs(shortBuffer.get().toInt())
-    if (currentSample > maxAmplitude) {
-      maxAmplitude = currentSample
-    }
-  }
-  return maxAmplitude
+  return com.box.gallery.core.BoxEngineBridge.calculatePeakAmplitude(buffer, bytesRead)
 }
 
 fun decodeSampledBitmapFromUri(context: Context, uri: Uri, reqWidth: Int, reqHeight: Int): Bitmap? {

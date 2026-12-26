@@ -141,7 +141,7 @@ class AgentTools() : ToolSet {
               key = getSkillSecretKey(skillName = skillName),
               value = secret,
             )
-            Log.d(TAG, "Got Secret from ask info dialog: ${secret.substring(0, 3)}")
+            Log.d(TAG, "Got Secret from ask info dialog: ${com.google.ai.edge.gallery.security.SecurityUtils.redactForLog(secret)}")
           } else {
             Log.d(TAG, "The ask info dialog got cancelled. No secret.")
           }

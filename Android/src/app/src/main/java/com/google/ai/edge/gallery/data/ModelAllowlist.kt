@@ -71,7 +71,9 @@ data class AllowedModel(
     var version = commitHash
     var downloadedFileName = modelFile
     var downloadUrl =
-      url ?: "https://huggingface.co/$modelId/resolve/$commitHash/$modelFile?download=true"
+      url
+        ?: com.box.gallery.core.BoxEngineBridge.buildHfDownloadUrl(modelId, commitHash, modelFile)
+        ?: "https://huggingface.co/$modelId/resolve/$commitHash/$modelFile?download=true"
     var sizeInBytes = sizeInBytes
 
     // Handle per-soc model files.
@@ -83,6 +85,11 @@ data class AllowedModel(
           downloadedFileName = info.modelFile ?: "-"
           downloadUrl =
             info.url
+              ?: com.box.gallery.core.BoxEngineBridge.buildHfDownloadUrl(
+                modelId,
+                info.commitHash ?: "",
+                info.modelFile ?: "",
+              )
               ?: "https://huggingface.co/$modelId/resolve/${info.commitHash}/${info.modelFile}?download=true"
           sizeInBytes = info.sizeInBytes ?: -1
         }
@@ -110,32 +117,27 @@ data class AllowedModel(
       llmMaxToken = defaultConfig.maxTokens ?: 1024
       llmMaxContextLength = defaultConfig.maxContextLength
 
-      // On Pixel 10, remap NPU → TPU (Google Tensor branding).
-      var acceleratorsStr = defaultConfig.accelerators
-      if (isPixel10()) {
-        finalDescription = description.replace(Regex("\\bNPU\\b"), "TPU")
-        acceleratorsStr = acceleratorsStr?.replace(Regex("\\bnpu\\b"), "tpu")
-      }
+      // On Pixel 10, remap NPU -> TPU (Google Tensor branding) via Rust core.
+      val pixel10 = isPixel10()
+      finalDescription =
+        com.box.gallery.core.BoxEngineBridge.remapDescriptionForDevice(description, pixel10)
 
-
-      if (acceleratorsStr != null) {
-        val items = acceleratorsStr.split(",")
-        accelerators = mutableListOf()
-        for (item in items) {
-          if (item == "cpu") {
-            accelerators.add(Accelerator.CPU)
-          } else if (item == "gpu") {
-            accelerators.add(Accelerator.GPU)
-          } else if (item == "npu") {
-            accelerators.add(Accelerator.NPU)
-          } else if (item == "tpu") {
-            accelerators.add(Accelerator.TPU)
-          }
-        }
-        // Remove GPU from Pixel 10 devices (TPU handles acceleration).
-        if (isPixel10()) {
-          accelerators.remove(Accelerator.GPU)
-        }
+      if (defaultConfig.accelerators != null) {
+        val mapped =
+          com.box.gallery.core.BoxEngineBridge.remapAcceleratorsForDevice(
+            defaultConfig.accelerators,
+            pixel10,
+          )
+        accelerators =
+          mapped.mapNotNull { item ->
+            when (item) {
+              "cpu" -> Accelerator.CPU
+              "gpu" -> Accelerator.GPU
+              "npu" -> Accelerator.NPU
+              "tpu" -> Accelerator.TPU
+              else -> null
+            }
+          }.toMutableList()
       }
       if (defaultConfig.visionAccelerator != null) {
         val accelerator = defaultConfig.visionAccelerator

@@ -274,7 +274,7 @@ data class Model(
   var accessToken: String? = null,
 ) {
   init {
-    normalizedName = NORMALIZE_NAME_REGEX.replace(name, "_")
+    normalizedName = com.box.gallery.core.BoxEngineBridge.normalizeModelName(name)
   }
 
   fun preProcess() {

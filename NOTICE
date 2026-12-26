@@ -60,5 +60,19 @@ are located in `Android/src/app/src/main/assets/licences/`.
   https://github.com/tokotype/PlusJakartaSans
 - Outfit (`res/font/outfit.ttf`) — SIL Open Font License 1.1 (`OFL-Outfit.txt`)
   https://github.com/Outfitio/Outfit-Fonts
-- Ubuntu Font (external download, not bundled in this repo) — Ubuntu Font Licence 1.0
+- Ubuntu Font (`engine/assets/fonts/Ubuntu-*.ttf`) — Ubuntu Font Licence 1.0 (`UFL-Ubuntu.txt`)
   https://design.ubuntu.com/font
+- Material Design Icons (`material-icons-extended` Compose dependency) — Apache License 2.0
+  https://github.com/google/material-design-icons
+
+5. Additional Reference Repositories
+- ArtefactApp/Artefact (design system & liquid glass backdrop architecture reference) — MIT OR Apache-2.0
+  https://github.com/ArtefactApp/Artefact
+- bilalgursen/liquid-glass (optical liquid glass reference) — MIT License
+  https://github.com/bilalgursen/liquid-glass
+- dickwu/apple-design-skill (design guidelines reference) — MIT License
+  https://github.com/dickwu/apple-design-skill
+- kernel-tester-x/gallery (token estimator, prompt expander, context compactor, SoC helpers ported to Rust) — Apache License 2.0
+  https://github.com/kernel-tester-x/gallery
+- kernel-tester-x/Mobile-Harness (bounded tail read & integrity verification patterns) — MIT License
+  https://github.com/kernel-tester-x/Mobile-Harness

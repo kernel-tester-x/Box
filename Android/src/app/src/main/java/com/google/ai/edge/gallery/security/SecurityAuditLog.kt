@@ -49,7 +49,11 @@ object SecurityAuditLog {
     fun readLog(context: Context): String {
         return try {
             val logFile = File(context.filesDir, LOG_FILE)
-            if (logFile.exists()) logFile.readText() else "(empty)"
+            if (logFile.exists()) {
+                com.box.gallery.core.BoxEngineBridge.readFileTailUtf8(logFile, MAX_LOG_SIZE)
+            } else {
+                "(empty)"
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to read audit log", e)
             "(error reading log)"

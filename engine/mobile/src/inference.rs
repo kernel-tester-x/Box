@@ -207,3 +207,17 @@ pub fn parse_tool_call(text: &str) -> Option<ToolCall> {
     let args_json = serde_json::to_string(&args_value).unwrap_or_else(|_| "{}".to_string());
     Some(ToolCall { name: raw.name, args_json })
 }
+
+/// Mirrors Box `common/Utils.kt` `cleanUpMediapipeTaskErrorMessage`.
+pub fn clean_mediapipe_error(message: &str) -> String {
+    if let Some(idx) = message.find("=== Source Location Trace") {
+        message[..idx].to_string()
+    } else {
+        message.to_string()
+    }
+}
+
+/// Mirrors Box `common/Utils.kt` `processLlmResponse`.
+pub fn process_llm_response(response: &str) -> String {
+    response.replace("\\n", "\n")
+}

@@ -67,62 +67,19 @@ val SMALL_BUTTON_CONTENT_PADDING =
 
 /** Format the bytes into a human-readable format. */
 fun Long.humanReadableSize(si: Boolean = true, extraDecimalForGbAndAbove: Boolean = false): String {
-  val bytes = this
-
-  val unit = if (si) 1000 else 1024
-  if (bytes < unit) return "$bytes B"
-  val exp = (ln(bytes.toDouble()) / ln(unit.toDouble())).toInt()
-  val pre = (if (si) "kMGTPE" else "KMGTPE")[exp - 1] + if (si) "" else "i"
-  var formatString = "%.1f %sB"
-  if (extraDecimalForGbAndAbove && pre.lowercase() != "k" && pre != "M") {
-    formatString = "%.2f %sB"
-  }
-  return formatString.format(bytes / unit.toDouble().pow(exp.toDouble()), pre)
+  return com.box.gallery.core.BoxEngineBridge.formatBytesHuman(
+    bytes = this,
+    si = si,
+    extraDecimalForGbAndAbove = extraDecimalForGbAndAbove,
+  )
 }
 
 fun Float.humanReadableDuration(): String {
-  val milliseconds = this
-  if (milliseconds < 1000) {
-    return "$milliseconds ms"
-  }
-  val seconds = milliseconds / 1000f
-  if (seconds < 60) {
-    return "%.1f s".format(seconds)
-  }
-
-  val minutes = seconds / 60f
-  if (minutes < 60) {
-    return "%.1f min".format(minutes)
-  }
-
-  val hours = minutes / 60f
-  return "%.1f h".format(hours)
+  return com.box.gallery.core.BoxEngineBridge.formatDurationHuman(this)
 }
 
 fun Long.formatToHourMinSecond(): String {
-  val ms = this
-  if (ms < 0) {
-    return "-"
-  }
-
-  val seconds = ms / 1000
-  val hours = seconds / 3600
-  val minutes = (seconds % 3600) / 60
-  val remainingSeconds = seconds % 60
-
-  val parts = mutableListOf<String>()
-
-  if (hours > 0) {
-    parts.add("$hours h")
-  }
-  if (minutes > 0) {
-    parts.add("$minutes min")
-  }
-  if (remainingSeconds > 0 || (hours == 0L && minutes == 0L)) {
-    parts.add("$remainingSeconds sec")
-  }
-
-  return parts.joinToString(" ")
+  return com.box.gallery.core.BoxEngineBridge.formatHms(this)
 }
 
 fun getDistinctiveColor(index: Int): Color {

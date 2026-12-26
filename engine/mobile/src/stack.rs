@@ -47,7 +47,55 @@ pub fn open_source_stack() -> Vec<StackEntry> {
         entry("Typefaces", "Dancing Script", "Script typeface", "OFL-1.1", "https://github.com/googlefonts/DancingScript"),
         entry("Typefaces", "Source Sans 3 & Source Serif 4", "Adobe open-source text typefaces", "OFL-1.1", "https://github.com/adobe-fonts"),
         entry("Typefaces", "Inter", "UI sans typeface", "OFL-1.1", "https://github.com/rsms/inter"),
-        entry("Typefaces", "Ubuntu Font", "Fallback/display font (download optional)", "Ubuntu Font Licence 1.0", "https://design.ubuntu.com/font"),
+        entry(
+            "Typefaces",
+            "Ubuntu Font",
+            "Bundled display/fallback font (engine/assets/fonts)",
+            "Ubuntu Font Licence 1.0",
+            "https://design.ubuntu.com/font",
+        ),
+        entry(
+            "Architecture",
+            "Artefact",
+            "Rust + UniFFI + AndroidLiquidGlass reference app",
+            "MIT OR Apache-2.0",
+            "https://github.com/ArtefactApp/Artefact",
+        ),
+        entry(
+            "Interface",
+            "liquid-glass (reference)",
+            "Liquid glass optical rendering reference",
+            "MIT",
+            "https://github.com/bilalgursen/liquid-glass",
+        ),
+        entry(
+            "Icons & Art",
+            "Material Design Icons",
+            "Extended Compose Material icon vectors",
+            "Apache-2.0",
+            "https://github.com/google/material-design-icons",
+        ),
+        entry(
+            "Design",
+            "apple-design-skill",
+            "Design review guidelines for upcoming glass UI pass",
+            "MIT",
+            "https://github.com/dickwu/apple-design-skill",
+        ),
+        entry(
+            "Reference",
+            "kernel-tester-x/gallery",
+            "Source of token estimator, prompt expander, compactor, SoC helpers",
+            "Apache-2.0",
+            "https://github.com/kernel-tester-x/gallery",
+        ),
+        entry(
+            "Reference",
+            "kernel-tester-x/Mobile-Harness",
+            "Source of bounded tail read & integrity verification patterns",
+            "MIT",
+            "https://github.com/kernel-tester-x/Mobile-Harness",
+        ),
     ]
 }
 
