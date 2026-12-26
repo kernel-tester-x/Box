@@ -132,6 +132,8 @@ import com.google.ai.edge.gallery.data.SAMPLE_RATE
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.ui.common.getTaskIconColor
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
+import com.box.gallery.ui.glass.GlassStyle
+import com.box.gallery.ui.glass.liquidGlassSurface
 import com.google.ai.edge.gallery.ui.theme.bodyLargeNarrow
 import java.io.FileInputStream
 import java.util.concurrent.Executors
@@ -415,7 +417,10 @@ fun MessageInputText(
               modifier =
                 Modifier.padding(horizontal = 12.dp)
                   .padding(vertical = 8.dp)
-                  .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+                  .liquidGlassSurface(
+                    shape = RoundedCornerShape(26.dp),
+                    style = GlassStyle.Dock,
+                  )
             ) {
               // First row: text field for input.
               Row(
