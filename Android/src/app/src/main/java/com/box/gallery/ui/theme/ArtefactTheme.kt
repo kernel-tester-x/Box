@@ -162,6 +162,7 @@ val LightClear =
 val DarkClear =
   ClearColors(
     dark = true,
+    // Midnight Aurora: deep indigo with cobalt, violet and a breath of magenta pooled in it
     wall = listOf(Color(0xFF0A0B1E), Color(0xFF14123A), Color(0xFF0B1030)),
     blooms =
       listOf(
@@ -187,9 +188,14 @@ val DarkClear =
 
 val LocalClearColors = staticCompositionLocalOf { LightClear }
 
+/** The Artefact colours currently in effect. */
 val clear: ClearColors
   @Composable get() = LocalClearColors.current
 
+/**
+ * The interface's face: Outfit (Artefact default), or the phone's own system font.
+ * Read live by [ClearType], so switching it in Settings restyles everything at once.
+ */
 object AppFont {
   var system by mutableStateOf(false)
 
@@ -203,6 +209,9 @@ object AppFont {
   }
 }
 
+/**
+ * Appearance mode: Liquid Glass (default) vs Clean (solid calm surfaces).
+ */
 object ClearAppearance {
   var clean by mutableStateOf(false)
 
@@ -326,6 +335,9 @@ private val Trim = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightS
 private fun display(family: FontFamily, size: TextUnit, line: TextUnit, tracking: TextUnit) =
   TextStyle(fontFamily = family, fontSize = size, lineHeight = line, letterSpacing = tracking, lineHeightStyle = Trim)
 
+/**
+ * Artefact's type scale, all Outfit (with Serif, Fraunces, Doto, Bricolage, and Jakarta accents on cards/desk titles).
+ */
 object ClearType {
   private val heroF = faced(display(outfit(700), 54.sp, 56.sp, (-1.4).sp), 700)
   val Hero: TextStyle
@@ -342,7 +354,7 @@ object ClearType {
   private val tileF = faced(display(outfit(700), 17.sp, 20.sp, (-0.2).sp), 700)
   val Tile: TextStyle
     get() = tileF.now
-  private val numberF = faced(display(outfit(700), 22.sp, 24.sp, 0.sp).copy(fontFeatureSettings = "tnum"), 700)
+  private val numberF = faced(display(outfit(700), 22.sp, 24.sp, 0.sp).copy(fontFeatureSettings = "tnum, zero"), 700)
   val Number: TextStyle
     get() = numberF.now
 
@@ -375,18 +387,19 @@ object ClearType {
   private val bodyStrongF = faced(bodyF.outfit.copy(fontWeight = FontWeight.SemiBold), 600)
   val BodyStrong: TextStyle
     get() = bodyStrongF.now
-  private val labelF = faced(TextStyle(fontFamily = Outfit, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp), 500)
+  private val labelF = faced(TextStyle(fontFamily = Outfit, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp, fontFeatureSettings = "tnum, zero"), 500)
   val Label: TextStyle
     get() = labelF.now
-  private val captionF = faced(TextStyle(fontFamily = Outfit, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp), 400)
+  private val captionF = faced(TextStyle(fontFamily = Outfit, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp), 500)
   val Caption: TextStyle
     get() = captionF.now
 
   val RecentTitle = display(jakarta(700), 17.sp, 22.sp, (-0.2).sp)
-  val RecentWhen = TextStyle(fontFamily = Jakarta, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp)
+  val RecentWhen = TextStyle(fontFamily = Jakarta, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp)
   val RecentChip = TextStyle(fontFamily = Jakarta, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 18.sp)
 }
 
+/** A hero title's soft glow, so white type reads on the pale sky. */
 fun TextStyle.glowing(c: ClearColors): TextStyle = copy(shadow = Shadow(c.heroGlow, Offset(0f, 2f), 22f))
 
 @Composable
@@ -399,8 +412,8 @@ fun ClearTheme(
   val colors =
     remember(base, cleanAppearance) {
       if (cleanAppearance) {
-        val paper = if (dark) Color(0xFF20242A) else Color.White
-        val canvas = if (dark) Color(0xFF111418) else Color(0xFFF2F4F7)
+        val paper = if (dark) Color(0xFF1B2133) else Color.White
+        val canvas = if (dark) Color(0xFF0E1220) else Color(0xFFEEF2F8)
         val neutral = CardTone(paper, paper, base.ink, base.tone(Tone.Paper).accent)
         base.copy(
           clean = true,
@@ -417,4 +430,13 @@ fun ClearTheme(
       }
     }
   CompositionLocalProvider(LocalClearColors provides colors, content = content)
+}
+
+/** Truncates long filenames and model identifiers in the middle so prefixes and suffixes stay distinguishable. */
+fun middleTruncate(text: String, maxChars: Int = 26): String {
+  if (text.length <= maxChars || maxChars < 7) return text
+  val keep = maxChars - 1
+  val head = (keep * 3) / 5
+  val tail = keep - head
+  return text.take(head) + "…" + text.takeLast(tail)
 }

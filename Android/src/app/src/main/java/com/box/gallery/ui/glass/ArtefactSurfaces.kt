@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
@@ -236,8 +238,13 @@ fun GlassIcon(
   Icon(icon, contentDescription, modifier, tint = ink)
 }
 
+/** Artefact's 30dp continuous desk card corner shape. */
 val CardShape = RoundedRectangle(30.dp)
 
+/**
+ * Artefact's signature pastel/jewel desk card paint: vertical gradient, soft corner radial glow,
+ * and 1dp specular white-to-transparent rim border.
+ */
 @Composable
 fun Modifier.cardPaint(
   tone: CardTone,
@@ -246,17 +253,39 @@ fun Modifier.cardPaint(
 ): Modifier {
   if (clear.clean) return clip(CardShape).background(clear.solidPanel)
   val dark = clear.dark
-  return clip(CardShape)
+  val easedCardStops = arrayOf(
+    0.00f to tone.top,
+    0.25f to lerp(tone.top, tone.bottom, 0.16f),
+    0.50f to lerp(tone.top, tone.bottom, 0.50f),
+    0.75f to lerp(tone.top, tone.bottom, 0.84f),
+    1.00f to tone.bottom,
+  )
+  val glowPeak = if (dark) 0.11f else 0.32f
+  return shadow(
+    elevation = if (dark) 12.dp else 10.dp,
+    shape = CardShape,
+    ambientColor = tone.accent.copy(alpha = if (dark) 0.42f else 0.26f),
+    spotColor = tone.accent.copy(alpha = if (dark) 0.50f else 0.32f),
+  )
+    .clip(CardShape)
     .drawBehind {
-      drawRect(Brush.verticalGradient(listOf(tone.top, tone.bottom)))
+      drawRect(Brush.verticalGradient(colorStops = easedCardStops))
+      val center = Offset(glow.x * size.width, glow.y * size.height)
+      val rad = size.maxDimension * 0.75f
       drawCircle(
         Brush.radialGradient(
-          listOf(Color.White.copy(alpha = if (dark) 0.10f else 0.32f), Color.Transparent),
-          Offset(glow.x * size.width, glow.y * size.height),
-          size.maxDimension * 0.75f,
+          colorStops = arrayOf(
+            0.00f to Color.White.copy(alpha = glowPeak),
+            0.28f to Color.White.copy(alpha = glowPeak * 0.70f),
+            0.58f to Color.White.copy(alpha = glowPeak * 0.30f),
+            0.84f to Color.White.copy(alpha = glowPeak * 0.08f),
+            1.00f to Color.Transparent,
+          ),
+          center = center,
+          radius = rad,
         ),
-        radius = size.maxDimension * 0.75f,
-        center = Offset(glow.x * size.width, glow.y * size.height),
+        radius = rad,
+        center = center,
       )
       if (tint.alpha > 0f) drawRect(tint)
     }
@@ -267,6 +296,7 @@ fun Modifier.cardPaint(
     )
 }
 
+/** Staggered Artefact card entrance animation on the eased drawer curve. */
 @Composable
 fun Modifier.riseIn(index: Int, active: Boolean = true): Modifier {
   val p = remember { Animatable(if (active) 0f else 1f) }
@@ -276,12 +306,14 @@ fun Modifier.riseIn(index: Int, active: Boolean = true): Modifier {
     p.animateTo(1f, tween(520, easing = Fluid.Ease))
   }
   return graphicsLayer {
-    translationY = (1f - p.value) * 28.dp.toPx()
-    alpha = p.value.coerceIn(0f, 1f)
-    compositingStrategy = CompositingStrategy.ModulateAlpha
+    val v = p.value.coerceIn(0f, 1f)
+    translationY = (1f - v) * 28.dp.toPx()
+    alpha = v
+    compositingStrategy = if (v < 0.999f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
   }
 }
 
+/** Artefact's eased horizontal edge fade for chip rows. */
 fun Modifier.chipRowFade(): Modifier =
   this
     .layout { m, c ->
@@ -296,10 +328,14 @@ fun Modifier.chipRowFade(): Modifier =
       drawRect(
         Brush.horizontalGradient(
           0f to Color.Transparent,
-          f * 0.35f to Color.Black.copy(alpha = 0.35f),
+          f * 0.25f to Color.Black.copy(alpha = 0.16f),
+          f * 0.50f to Color.Black.copy(alpha = 0.50f),
+          f * 0.75f to Color.Black.copy(alpha = 0.84f),
           f to Color.Black,
           1f - f to Color.Black,
-          1f - f * 0.35f to Color.Black.copy(alpha = 0.35f),
+          1f - f * 0.75f to Color.Black.copy(alpha = 0.84f),
+          1f - f * 0.50f to Color.Black.copy(alpha = 0.50f),
+          1f - f * 0.25f to Color.Black.copy(alpha = 0.16f),
           1f to Color.Transparent,
         ),
         blendMode = BlendMode.DstIn,

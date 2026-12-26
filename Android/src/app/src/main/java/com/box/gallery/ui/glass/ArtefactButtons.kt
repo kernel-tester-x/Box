@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.box.gallery.ui.theme.Candy
@@ -56,6 +57,7 @@ import com.kyant.backdrop.effects.blur
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** The ink drawn on a glass control: white on a candy tint, else the theme's ink. */
 val LocalGlassInk = compositionLocalOf { Color.Unspecified }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -394,6 +396,10 @@ fun GlassCircle(
   }
 }
 
+/**
+ * Artefact's signature Desk filter chip: 46dp natural glass capsule that fills with pastel lemon
+ * ([Candy.Chip]) when selected.
+ */
 @Composable
 fun DeskChip(
   label: String,
@@ -426,10 +432,13 @@ fun DeskChip(
       style = if (selected) ClearType.BodyStrong else ClearType.Body,
       color = ink,
       maxLines = 1,
+      softWrap = false,
+      overflow = TextOverflow.Ellipsis,
     )
   }
 }
 
+/** Artefact's 2x2 rounded-dot grid glyph used on the Desk header menu circle. */
 @Composable
 fun FourDots(color: Color = LocalGlassInk.current, modifier: Modifier = Modifier) {
   val ink = if (color.isSpecified) color else clear.ink

@@ -70,6 +70,7 @@ import com.box.gallery.ui.theme.Candy
 import com.box.gallery.ui.theme.ClearType
 import com.box.gallery.ui.theme.clear
 import com.box.gallery.ui.theme.glowing
+import com.box.gallery.ui.theme.middleTruncate
 import com.google.ai.edge.gallery.data.local.entities.Conversation
 import com.google.ai.edge.gallery.data.local.entities.Message
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
@@ -185,8 +186,8 @@ fun ChatHistoryScreen(
       LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-          start = 16.dp,
-          end = 16.dp,
+          start = 20.dp,
+          end = 20.dp,
           top = innerPadding.calculateTopPadding() + 8.dp,
           bottom = innerPadding.calculateBottomPadding() + 24.dp,
         ),
@@ -311,7 +312,7 @@ fun ChatHistoryScreen(
           viewModel.deleteAll()
           showDeleteAllDialog = false
         }) {
-          Text("Delete All", color = MaterialTheme.colorScheme.error)
+          Text("Delete All", color = Candy.Tomato, maxLines = 1, softWrap = false)
         }
       },
       dismissButton = {
@@ -425,8 +426,9 @@ private fun ConversationCard(
         Row {
           if (conversation.modelName.isNotEmpty()) {
             Text(
-              text = conversation.modelName,
+              text = middleTruncate(conversation.modelName, 26),
               style = ClearType.Label,
+              softWrap = false,
               color = Candy.Sky,
               maxLines = 1,
             )
@@ -456,7 +458,7 @@ private fun ConversationCard(
             height = 40.dp,
             modifier = Modifier.fillMaxWidth(),
           ) {
-            Text("Continue Chat", style = ClearType.BodyStrong, color = Color.White)
+            Text("Continue Chat", style = ClearType.BodyStrong, color = Color.White, maxLines = 1, softWrap = false)
           }
         }
       }
@@ -491,8 +493,10 @@ private fun MessageViewerSheet(
           )
           if (conversation.modelName.isNotEmpty()) {
             Text(
-              text = conversation.modelName,
+              text = middleTruncate(conversation.modelName, 30),
               style = MaterialTheme.typography.bodySmall,
+              maxLines = 1,
+              softWrap = false,
               color = MaterialTheme.colorScheme.primary,
             )
           }
