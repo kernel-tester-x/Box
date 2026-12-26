@@ -511,7 +511,7 @@ private fun TaskBentoPager(
   HorizontalPager(
     state = pagerState,
     verticalAlignment = Alignment.Top,
-    contentPadding = PaddingValues(horizontal = 16.dp),
+    contentPadding = PaddingValues(horizontal = 20.dp),
     pageSpacing = 12.dp,
   ) { pageIndex ->
     val category = sortedCategories.getOrNull(pageIndex) ?: return@HorizontalPager
@@ -640,6 +640,8 @@ private fun ArtefactTaskBentoCard(
             text = countLabel,
             style = ClearType.Label,
             color = if (c.dark) tone.ink else tone.accent,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.clearAndSetSemantics {},
           )
         }
