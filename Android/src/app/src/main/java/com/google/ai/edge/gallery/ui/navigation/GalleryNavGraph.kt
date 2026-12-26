@@ -198,7 +198,13 @@ fun GalleryNavHost(
           navigateToTaskScreen = { task ->
             pickedTask = task
             enableModelListAnimation = true
-            navController.navigate(ROUTE_MODEL_LIST)
+            val isBuiltIn = task.models.size == 1 && task.models.first().url.isEmpty()
+            if (isBuiltIn) {
+              lastNavigatedModelName = ""
+              navController.navigate("$ROUTE_MODEL/${task.id}/${task.models.first().name}")
+            } else {
+              navController.navigate(ROUTE_MODEL_LIST)
+            }
             firebaseAnalytics?.logEvent(
               GalleryEvent.CAPABILITY_SELECT.id,
               Bundle().apply { putString("capability_name", task.id) },
@@ -496,7 +502,7 @@ private fun CustomTaskScreen(
   val curDownloadStatus = modelManagerUiState.modelDownloadStatus[selectedModel.name]
   LaunchedEffect(curDownloadStatus, selectedModel.name) {
     if (!navigatingUp) {
-      if (curDownloadStatus?.status == ModelDownloadStatusType.SUCCEEDED) {
+      if (selectedModel.url.isEmpty() || curDownloadStatus?.status == ModelDownloadStatusType.SUCCEEDED) {
         Log.d(
           TAG,
           "Initializing model '${selectedModel.name}' from CustomTaskScreen launched effect",
@@ -580,7 +586,7 @@ private fun CustomTaskScreen(
     ) {
       val curModelDownloadStatus = modelManagerUiState.modelDownloadStatus[selectedModel.name]
       AnimatedContent(
-        targetState = curModelDownloadStatus?.status == ModelDownloadStatusType.SUCCEEDED
+        targetState = selectedModel.url.isEmpty() || curModelDownloadStatus?.status == ModelDownloadStatusType.SUCCEEDED
       ) { targetState ->
         when (targetState) {
           // Main UI when model is downloaded.

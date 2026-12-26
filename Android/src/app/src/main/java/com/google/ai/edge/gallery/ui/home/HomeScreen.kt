@@ -119,7 +119,7 @@ import com.google.ai.edge.gallery.ui.theme.telemetryPillStyle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val PREDEFINED_CATEGORY_ORDER = listOf(Category.LLM.id, Category.EXPERIMENTAL.id)
+private val PREDEFINED_CATEGORY_ORDER = listOf(Category.LLM.id, Category.IMAGE_GEN.id, Category.VOICE.id, Category.EXPERIMENTAL.id)
 
 private val ARTEFACT_CARD_TONES = listOf(
   Tone.Sage,
@@ -572,7 +572,12 @@ private fun ArtefactTaskBentoCard(
       if (trigger >= 0) task.models.size else 0
     }
   }
-  val countLabel = if (modelCount == 1) "1 model" else "$modelCount models"
+  val isBuiltInRust = task.models.size == 1 && task.models.first().url.isEmpty()
+  val countLabel = when {
+    isBuiltInRust -> "Rust · Built-in"
+    modelCount == 1 -> "1 model"
+    else -> "$modelCount models"
+  }
   val cbTask = stringResource(R.string.cd_task_card, task.label, task.models.size)
 
   Box(
