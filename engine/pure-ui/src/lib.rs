@@ -2,9 +2,9 @@
 //!
 //! Renders Box's identical 3-tab studio (`Core`, `Image`, `Sound`), all 18
 //! workspaces, interactive Workspace Chat view, concentric glass geometry,
-//! 120 Hz spring + inertial scroll physics, and an RGBA8888 Liquid Glass SDF
-//! renderer directly from Rust — ready for Android `SurfaceView` /
-//! `ANativeWindow` binding with zero Jetpack Compose.
+//! 120 Hz spring + inertial scroll physics, 120 Hz frame-pacer telemetry, and
+//! an RGBA8888 Liquid Glass SDF renderer directly from Rust — ready for Android
+//! `SurfaceView` / `ANativeWindow` binding with zero Jetpack Compose.
 
 pub mod android_bridge;
 pub mod app;
@@ -12,6 +12,7 @@ pub mod font;
 pub mod layout;
 pub mod renderer;
 pub mod scroll;
+pub mod telemetry;
 pub mod theme;
 
 pub use android_bridge::PureUiSession;
@@ -19,6 +20,7 @@ pub use app::{BoxPureApp, PureRoute};
 pub use layout::{ChatBubble, DrawCommand, FrameScene, HitBox, HitTarget, RectDp};
 pub use renderer::{LiquidGlassRenderer, PixelSurface};
 pub use scroll::ScrollPhysics;
+pub use telemetry::{FramePacer, FRAME_BUDGET_120HZ_MS};
 pub use theme::{RgbaColor, Spring1D, StudioTheme};
 
 #[cfg(test)]
@@ -55,7 +57,7 @@ mod tests {
     }
 
     #[test]
-    fn tapping_workspace_card_opens_chat_and_back_returns_home() {
+    fn tapping_workspace_card_opens_chat_dispatches_engine_and_returns_home() {
         let mut app = BoxPureApp::new(412.0, 915.0);
         let home = app.tick_frame(1.0 / 120.0);
         let ws_hb = home.hit_boxes.iter().find(|h| matches!(h.target, HitTarget::Workspace(_))).unwrap();
@@ -66,7 +68,9 @@ mod tests {
         let chat = app.tick_frame(1.0 / 120.0);
         let send_hb = chat.hit_boxes.iter().find(|h| h.target == HitTarget::SendPrompt).unwrap();
         assert!(app.on_tap(send_hb.rect.x + 8.0, send_hb.rect.y + 8.0));
-        assert_eq!(app.messages.len(), 2);
+        // Welcome + user prompt + live Rust engine reply
+        assert_eq!(app.messages.len(), 3);
+        assert!(app.messages[2].text.contains("Rust engine"));
 
         let back_hb = chat.hit_boxes.iter().find(|h| h.target == HitTarget::BackButton).unwrap();
         assert!(app.on_tap(back_hb.rect.x + 8.0, back_hb.rect.y + 8.0));
@@ -84,12 +88,25 @@ mod tests {
         assert!(sp.offset_dp > 0.0 && sp.offset_dp <= 240.0);
         assert!(sp.velocity_dp_sec.abs() < 5.0);
 
-        // Overscroll past top snaps smoothly back to 0.0
         sp.apply_drag(-500.0);
         for _ in 0..120 {
             sp.step(1.0 / 120.0);
         }
         assert_eq!(sp.offset_dp, 0.0);
+    }
+
+    #[test]
+    fn frame_pacer_tracks_120hz_budget_and_jank() {
+        let mut pacer = FramePacer::new();
+        for _ in 0..9 {
+            pacer.record_frame_ms(4.0);
+        }
+        pacer.record_frame_ms(12.0);
+        assert_eq!(pacer.total_frames, 10);
+        assert_eq!(pacer.jank_frames, 1);
+        assert!((pacer.smooth_pct() - 90.0).abs() < 0.01);
+        assert!((pacer.worst_frame_ms() - 12.0).abs() < 0.01);
+        assert!(pacer.badge_label().contains("120Hz"));
     }
 
     #[test]
@@ -137,7 +154,6 @@ mod tests {
             android_bridge::box_pure_ui_on_scroll(session, 40.0);
             android_bridge::box_pure_ui_on_fling(session, 300.0);
             let _ = android_bridge::box_pure_ui_tick_frame(session, 1.0 / 120.0);
-            // Back on Home returns 0
             assert_eq!(android_bridge::box_pure_ui_on_back(session), 0);
             let len = android_bridge::box_pure_ui_frame_len(session);
             assert_eq!(len, 180 * 320 * 4);

@@ -4,6 +4,7 @@
 
 use crate::layout::{layout_studio_home, layout_workspace_chat, ChatBubble, FrameScene, HitTarget};
 use crate::scroll::ScrollPhysics;
+use crate::telemetry::FramePacer;
 use crate::theme::{Spring1D, StudioTheme};
 use box_engine::{
     catalog_workspaces_for_tab, hardware_build_tuning_plan, hardware_moto_g45_profile, markdown_parse_blocks, settings_default, AppSettings,
@@ -28,6 +29,7 @@ pub struct BoxPureApp {
     pub dock_spring: Spring1D,
     pub home_scroll: ScrollPhysics,
     pub chat_scroll: ScrollPhysics,
+    pub pacer: FramePacer,
     pub tuning_plan: InferenceTuningPlan,
     pub last_scene: Option<FrameScene>,
     pub active_markdown_blocks: Vec<MarkdownBlock>,
@@ -50,6 +52,7 @@ impl BoxPureApp {
             dock_spring: Spring1D::tactile(0.0),
             home_scroll: ScrollPhysics::new(),
             chat_scroll: ScrollPhysics::new(),
+            pacer: FramePacer::new(),
             tuning_plan,
             last_scene: None,
             active_markdown_blocks: Vec::new(),
@@ -79,12 +82,22 @@ impl BoxPureApp {
         self.route = PureRoute::Workspace { id, title };
     }
 
+    /// Appends a user message and dispatches an offline Rust engine response
+    /// reflecting the live hardware tuning plan and parsed Markdown blocks.
     pub fn send_user_message(&mut self, prompt: impl Into<String>) {
         let text = prompt.into();
         if text.trim().is_empty() {
             return;
         }
-        self.messages.push(ChatBubble { is_user: true, text });
+        self.messages.push(ChatBubble { is_user: true, text: text.clone() });
+        self.update_streaming_reply(&text);
+        let reply = format!(
+            "Rust engine ({} threads · ctx {}) ready — {}",
+            self.tuning_plan.cpu_threads,
+            self.tuning_plan.context_length,
+            self.pacer.badge_label()
+        );
+        self.messages.push(ChatBubble { is_user: false, text: reply });
     }
 
     pub fn on_back(&mut self) -> bool {
