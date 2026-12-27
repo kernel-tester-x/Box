@@ -24,6 +24,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -100,6 +101,7 @@ import com.box.gallery.ui.glass.DeskChip
 import com.box.gallery.ui.glass.Feel
 import com.box.gallery.ui.glass.FourDots
 import com.box.gallery.ui.glass.HeaderGlassButton
+import com.box.gallery.ui.glass.RoundedRectangle
 import com.box.gallery.ui.glass.cardPaint
 import com.box.gallery.ui.glass.chipRowFade
 import com.box.gallery.ui.glass.glassBar
@@ -237,7 +239,7 @@ fun HomeScreen(
         drawerState = drawerState,
         drawerContent = {
           ModalDrawerSheet(
-            drawerContainerColor = if (c.dark) Color(0xFF11151D) else Color(0xFFF6F7F9),
+            drawerContainerColor = if (c.dark) Color(0xFF1A1917) else Color(0xFFF6F4EE),
           ) {
             Column(
               modifier = Modifier.padding(20.dp),
@@ -257,12 +259,15 @@ fun HomeScreen(
               }
               Row(modifier = Modifier.fillMaxWidth()) {
                 SquareDrawerItem(
-                  label = stringResource(R.string.drawer_settings_label),
-                  description = stringResource(R.string.drawer_settings_description),
-                  icon = Icons.Rounded.Settings,
+                  label = "History",
+                  description = "Saved local chats",
+                  icon = Icons.Rounded.Forum,
                   onClick = {
-                    showSettingsDialog = true
                     scope.launch { drawerState.close() }
+                    scope.launch {
+                      delay(50)
+                      navigateToChatHistory()
+                    }
                   },
                   modifier = Modifier.weight(1f),
                 )
@@ -589,80 +594,85 @@ private fun ArtefactTaskBentoCard(
   Box(
     modifier = Modifier
       .fillMaxWidth()
-      .height(if (tall) 192.dp else 172.dp)
+      .height(if (tall) 186.dp else 168.dp)
       .riseIn(index)
-      .pressable(onClick = onClick, pressedScale = 0.95f)
+      .pressable(onClick = onClick, pressedScale = 0.96f)
       .cardPaint(tone)
       .clipToBounds()
       .semantics { contentDescription = cbTask },
   ) {
-    // Giant -12 deg rotated watermark icon cropped at top-right (Artefact ToolsScreen signature)
-    val watermarkTint = tone.accent.copy(alpha = if (c.dark) 0.30f else 0.22f)
-    Box(
-      modifier = Modifier
-        .align(Alignment.TopEnd)
-        .offset(x = 18.dp, y = (-14).dp)
-        .rotate(-12f)
-        .size(96.dp),
-      contentAlignment = Alignment.Center,
-    ) {
-      val vec = task.icon
-      val resId = task.iconVectorResourceId
-      when {
-        vec != null -> Icon(
-          imageVector = vec,
-          contentDescription = null,
-          tint = watermarkTint,
-          modifier = Modifier.size(84.dp),
-        )
-        resId != null -> Icon(
-          painter = painterResource(resId),
-          contentDescription = null,
-          tint = watermarkTint,
-          modifier = Modifier.size(84.dp),
-        )
-        else -> Icon(
-          imageVector = Icons.Rounded.AutoAwesome,
-          contentDescription = null,
-          tint = watermarkTint,
-          modifier = Modifier.size(84.dp),
-        )
-      }
-    }
-
     Column(
       modifier = Modifier
         .fillMaxSize()
-        .padding(18.dp),
+        .padding(16.dp),
       verticalArrangement = Arrangement.SpaceBetween,
     ) {
-      // Top badge: model count pill in tone accent
+      // Top row: concentric squircle icon badge + model count pill
       Row(
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
       ) {
+        val iconShape = RoundedRectangle(14.dp)
         Box(
           modifier = Modifier
-            .clip(CircleShape)
-            .background(tone.accent.copy(alpha = if (c.dark) 0.24f else 0.14f))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .size(40.dp)
+            .clip(iconShape)
+            .background(tone.accent.copy(alpha = if (c.dark) 0.16f else 0.12f))
+            .border(1.dp, tone.accent.copy(alpha = if (c.dark) 0.28f else 0.20f), iconShape),
+          contentAlignment = Alignment.Center,
         ) {
-          Text(
-            text = countLabel,
-            style = ClearType.Label,
-            color = if (c.dark) tone.ink else tone.accent,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.clearAndSetSemantics {},
-          )
+          val vec = task.icon
+          val resId = task.iconVectorResourceId
+          when {
+            vec != null -> Icon(
+              imageVector = vec,
+              contentDescription = null,
+              tint = tone.accent,
+              modifier = Modifier.size(20.dp),
+            )
+            resId != null -> Icon(
+              painter = painterResource(resId),
+              contentDescription = null,
+              tint = tone.accent,
+              modifier = Modifier.size(20.dp),
+            )
+            else -> Icon(
+              imageVector = Icons.Rounded.AutoAwesome,
+              contentDescription = null,
+              tint = tone.accent,
+              modifier = Modifier.size(20.dp),
+            )
+          }
         }
-        if (task.experimental) {
-          Icon(
-            painter = painterResource(R.drawable.ic_experiment),
-            contentDescription = "Experimental",
-            tint = tone.accent,
-            modifier = Modifier.size(16.dp),
-          )
+
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          if (task.experimental) {
+            Icon(
+              painter = painterResource(R.drawable.ic_experiment),
+              contentDescription = "Experimental",
+              tint = tone.accent,
+              modifier = Modifier.size(14.dp),
+            )
+          }
+          Box(
+            modifier = Modifier
+              .clip(CircleShape)
+              .background(if (c.dark) Color(0xFFF4F3EE).copy(alpha = 0.08f) else Color(0xFF191816).copy(alpha = 0.06f))
+              .padding(horizontal = 9.dp, vertical = 4.dp),
+          ) {
+            Text(
+              text = countLabel,
+              style = ClearType.Caption,
+              color = c.inkSoft,
+              maxLines = 1,
+              softWrap = false,
+              modifier = Modifier.clearAndSetSemantics {},
+            )
+          }
         }
       }
 
@@ -670,7 +680,7 @@ private fun ArtefactTaskBentoCard(
       Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
           text = task.label,
-          style = ClearType.ToolWord.copy(fontSize = 24.sp, lineHeight = 27.sp),
+          style = ClearType.ToolWord.copy(fontSize = 23.sp, lineHeight = 26.sp),
           color = tone.ink,
           maxLines = 2,
           overflow = TextOverflow.Ellipsis,
@@ -679,7 +689,7 @@ private fun ArtefactTaskBentoCard(
           Text(
             text = task.shortDescription,
             style = ClearType.Caption,
-            color = tone.ink.copy(alpha = 0.72f),
+            color = c.inkSoft,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.clearAndSetSemantics {},
@@ -715,7 +725,7 @@ private fun ArtefactCreateDock(
       modifier = Modifier
         .size(46.dp)
         .clip(CircleShape)
-        .background(Color.White)
+        .background(if (c.dark) Color(0xFFF4F3EE) else Color(0xFF191816))
         .pressable(onClick = onNewChatClicked, pressedScale = 0.90f, feel = Feel.Confirm)
         .semantics { contentDescription = "New chat" },
       contentAlignment = Alignment.Center,
@@ -723,7 +733,7 @@ private fun ArtefactCreateDock(
       Icon(
         imageVector = Icons.Rounded.Add,
         contentDescription = null,
-        tint = Color(0xFF141820),
+        tint = if (c.dark) Color(0xFF141413) else Color(0xFFF8F6F2),
         modifier = Modifier.size(22.dp),
       )
     }

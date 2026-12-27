@@ -31,6 +31,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import com.google.ai.edge.gallery.GalleryTopAppBar
 import com.google.ai.edge.gallery.data.AppBarAction
 import com.google.ai.edge.gallery.data.AppBarActionType
@@ -72,6 +73,7 @@ fun ModelManager(
 
   Scaffold(
     modifier = modifier,
+    containerColor = Color.Transparent,
     topBar = {
       GalleryTopAppBar(
         title = "",

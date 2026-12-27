@@ -37,6 +37,8 @@ object Candy {
   val Sky = Color(0xFF0A84FF)
   val Grape = Color(0xFF5E5CE6)
   val Bubblegum = Color(0xFFFF4F8B)
+  val Terracotta = Color(0xFFD97757)
+  val Bone = Color(0xFFF4F3EE)
 
   /** The chosen filter chip's pastel lemon. */
   val Chip = Color(0xFFEEF27E)
@@ -103,89 +105,89 @@ data class ClearColors(
   fun tone(t: Tone): CardTone = tones.getValue(t)
 }
 
-private val InkLight = Color(0xFF0F172A)
-private val InkDark = Color(0xFFF1F5F9)
+private val InkLight = Color(0xFF191816)
+private val InkDark = Color(0xFFF4F3EE)
 
 /**
- * Cohesive minimal frosted-porcelain studio cards (single cool-neutral temperature).
+ * Cohesive warm-parchment studio cards (Claude Light editorial aesthetic, single warm temperature).
  */
 private val LightTones =
   mapOf(
-    Tone.Sage to CardTone(Color(0xFFFFFFFF).copy(alpha = 0.92f), Color(0xFFF3F5F9).copy(alpha = 0.88f), InkLight, Color(0xFF475569)),
-    Tone.Paper to CardTone(Color(0xFFFFFFFF).copy(alpha = 0.94f), Color(0xFFF4F6FA).copy(alpha = 0.90f), InkLight, Color(0xFF334155)),
-    Tone.Lavender to CardTone(Color(0xFFFAFBFD).copy(alpha = 0.92f), Color(0xFFF0F3F8).copy(alpha = 0.88f), InkLight, Color(0xFF475569)),
-    Tone.Butter to CardTone(Color(0xFFFDFDFE).copy(alpha = 0.92f), Color(0xFFF2F4F8).copy(alpha = 0.88f), InkLight, Color(0xFF475569)),
-    Tone.Orchid to CardTone(Color(0xFFFBFCFE).copy(alpha = 0.92f), Color(0xFFF1F4F9).copy(alpha = 0.88f), InkLight, Color(0xFF475569)),
-    Tone.Blush to CardTone(Color(0xFFFCFDFF).copy(alpha = 0.92f), Color(0xFFF2F5F9).copy(alpha = 0.88f), InkLight, Color(0xFF475569)),
-    Tone.Sky to CardTone(Color(0xFFFAFCFF).copy(alpha = 0.92f), Color(0xFFEFF3F8).copy(alpha = 0.88f), InkLight, Color(0xFF334155)),
-    Tone.Peach to CardTone(Color(0xFFFDFDFE).copy(alpha = 0.92f), Color(0xFFF3F5F8).copy(alpha = 0.88f), InkLight, Color(0xFF475569)),
+    Tone.Sage to CardTone(Color(0xFFFFFFFF).copy(alpha = 0.94f), Color(0xFFF6F3ED).copy(alpha = 0.90f), InkLight, Color(0xFFC96442)),
+    Tone.Paper to CardTone(Color(0xFFFFFFFF).copy(alpha = 0.95f), Color(0xFFF5F2EC).copy(alpha = 0.91f), InkLight, Color(0xFF8C5339)),
+    Tone.Lavender to CardTone(Color(0xFFFCFBF9).copy(alpha = 0.94f), Color(0xFFF4F0E9).copy(alpha = 0.90f), InkLight, Color(0xFFC96442)),
+    Tone.Butter to CardTone(Color(0xFFFDFCF9).copy(alpha = 0.94f), Color(0xFFF6F2EA).copy(alpha = 0.90f), InkLight, Color(0xFFB56E3B)),
+    Tone.Orchid to CardTone(Color(0xFFFCFBF9).copy(alpha = 0.94f), Color(0xFFF4F1EB).copy(alpha = 0.90f), InkLight, Color(0xFFA65E46)),
+    Tone.Blush to CardTone(Color(0xFFFDFBF9).copy(alpha = 0.94f), Color(0xFFF5F1EB).copy(alpha = 0.90f), InkLight, Color(0xFFC96442)),
+    Tone.Sky to CardTone(Color(0xFFFCFBF8).copy(alpha = 0.94f), Color(0xFFF3EFE8).copy(alpha = 0.90f), InkLight, Color(0xFF7D5A44)),
+    Tone.Peach to CardTone(Color(0xFFFDFBF8).copy(alpha = 0.94f), Color(0xFFF6F1E9).copy(alpha = 0.90f), InkLight, Color(0xFFC96442)),
   )
 
 /**
- * Cohesive minimal obsidian-glass studio cards: unified cool-charcoal family with crisp off-white ink.
+ * Cohesive Claude warm-obsidian studio cards: unified warm charcoal with crisp bone-white ink & terracotta accent.
  */
 private val DarkTones =
   mapOf(
-    Tone.Sage to CardTone(Color(0xFF171B23), Color(0xFF11141B), InkDark, Color(0xFF94A3B8)),
-    Tone.Paper to CardTone(Color(0xFF191D26), Color(0xFF12161D), InkDark, Color(0xFFCBD5E1)),
-    Tone.Lavender to CardTone(Color(0xFF181C25), Color(0xFF12151C), InkDark, Color(0xFF94A3B8)),
-    Tone.Butter to CardTone(Color(0xFF171B22), Color(0xFF11141A), InkDark, Color(0xFF94A3B8)),
-    Tone.Orchid to CardTone(Color(0xFF181C24), Color(0xFF12151B), InkDark, Color(0xFF94A3B8)),
-    Tone.Blush to CardTone(Color(0xFF191D25), Color(0xFF12151C), InkDark, Color(0xFF94A3B8)),
-    Tone.Sky to CardTone(Color(0xFF171C25), Color(0xFF11151D), InkDark, Color(0xFFCBD5E1)),
-    Tone.Peach to CardTone(Color(0xFF181B23), Color(0xFF12141B), InkDark, Color(0xFF94A3B8)),
+    Tone.Sage to CardTone(Color(0xFF232220), Color(0xFF1B1A18), InkDark, Color(0xFFD97757)),
+    Tone.Paper to CardTone(Color(0xFF242321), Color(0xFF1C1B19), InkDark, Color(0xFFE09172)),
+    Tone.Lavender to CardTone(Color(0xFF22211F), Color(0xFF1A1917), InkDark, Color(0xFFD97757)),
+    Tone.Butter to CardTone(Color(0xFF23221F), Color(0xFF1B1A18), InkDark, Color(0xFFD4976C)),
+    Tone.Orchid to CardTone(Color(0xFF232120), Color(0xFF1B1A18), InkDark, Color(0xFFD97757)),
+    Tone.Blush to CardTone(Color(0xFF242220), Color(0xFF1C1A18), InkDark, Color(0xFFE08A68)),
+    Tone.Sky to CardTone(Color(0xFF222120), Color(0xFF1A1918), InkDark, Color(0xFFD97757)),
+    Tone.Peach to CardTone(Color(0xFF24221F), Color(0xFF1C1B18), InkDark, Color(0xFFE09172)),
   )
 
 val LightClear =
   ClearColors(
     dark = false,
-    wall = listOf(Color(0xFFF6F7F9), Color(0xFFEDEFF4), Color(0xFFF3F5F8)),
+    wall = listOf(Color(0xFFF8F6F2), Color(0xFFF2EFE9), Color(0xFFF6F4EE)),
     blooms =
       listOf(
-        Color(0xFFFFFFFF) to 0.42f,
-        Color(0xFFDCE4F2) to 0.24f,
-        Color(0xFFE2E8F0) to 0.20f,
-        Color(0xFFCBD5E1) to 0.14f,
+        Color(0xFFFFFFFF) to 0.44f,
+        Color(0xFFF2DFD3) to 0.24f,
+        Color(0xFFEAE3D8) to 0.20f,
+        Color(0xFFE2D8C8) to 0.14f,
         Color(0xFFFFFFFF) to 0.18f,
       ),
     hero = InkLight,
     heroGlow = Color.Transparent,
     ink = InkLight,
-    inkSoft = InkLight.copy(alpha = 0.62f),
-    inkFaint = InkLight.copy(alpha = 0.38f),
+    inkSoft = Color(0xFF6B6860),
+    inkFaint = Color(0xFF9C988E),
     line = InkLight.copy(alpha = 0.08f),
-    glass = Color.White.copy(alpha = 0.56f),
+    glass = Color(0xFFFFFDF9).copy(alpha = 0.60f),
     rim = InkLight.copy(alpha = 0.10f),
-    frost = Color(0xFFF8FAFC).copy(alpha = 0.90f),
-    desk = Color(0xFFF1F4F8),
-    capsule = Color(0xFF0F172A).copy(alpha = 0.10f),
+    frost = Color(0xFFF9F7F3).copy(alpha = 0.92f),
+    desk = Color(0xFFF5F2EC),
+    capsule = Color(0xFF191816).copy(alpha = 0.08f),
     tones = LightTones,
   )
 
 val DarkClear =
   ClearColors(
     dark = true,
-    // Minimal Studio Obsidian: calm deep charcoal-slate with whisper-soft cool ambient light
-    wall = listOf(Color(0xFF0A0C10), Color(0xFF0F1218), Color(0xFF0A0C10)),
+    // Claude Warm Obsidian: deep editorial charcoal with whisper-soft warm terracotta ambient light
+    wall = listOf(Color(0xFF141413), Color(0xFF181715), Color(0xFF141413)),
     blooms =
       listOf(
-        Color(0xFF283548) to 0.16f,
-        Color(0xFF1E293B) to 0.14f,
-        Color(0xFF334155) to 0.10f,
-        Color(0xFF1E293B) to 0.12f,
-        Color(0xFFE2E8F0) to 0.03f,
+        Color(0xFF3A2820) to 0.16f,
+        Color(0xFF2C241E) to 0.14f,
+        Color(0xFF332924) to 0.10f,
+        Color(0xFF241F1C) to 0.12f,
+        Color(0xFFF4F3EE) to 0.03f,
       ),
     hero = InkDark,
-    heroGlow = Color(0xFF000000).copy(alpha = 0.25f),
+    heroGlow = Color(0xFF000000).copy(alpha = 0.28f),
     ink = InkDark,
-    inkSoft = InkDark.copy(alpha = 0.64f),
-    inkFaint = InkDark.copy(alpha = 0.40f),
-    line = InkDark.copy(alpha = 0.09f),
-    glass = Color(0xFFE2E8F0).copy(alpha = 0.08f),
-    rim = Color.White.copy(alpha = 0.14f),
-    frost = Color(0xFF141820).copy(alpha = 0.92f),
-    desk = Color(0xFF0A0C10),
-    capsule = Color(0xFF12161F).copy(alpha = 0.72f),
+    inkSoft = Color(0xFF9E9D96),
+    inkFaint = Color(0xFF6E6D67),
+    line = Color(0xFFF4F3EE).copy(alpha = 0.09f),
+    glass = Color(0xFFF4F3EE).copy(alpha = 0.07f),
+    rim = Color(0xFFF4F3EE).copy(alpha = 0.13f),
+    frost = Color(0xFF1E1D1B).copy(alpha = 0.94f),
+    desk = Color(0xFF141413),
+    capsule = Color(0xFF22211F).copy(alpha = 0.80f),
     tones = DarkTones,
   )
 
@@ -415,8 +417,8 @@ fun ClearTheme(
   val colors =
     remember(base, cleanAppearance) {
       if (cleanAppearance) {
-        val paper = if (dark) Color(0xFF1B2133) else Color.White
-        val canvas = if (dark) Color(0xFF0E1220) else Color(0xFFEEF2F8)
+        val paper = if (dark) Color(0xFF22211F) else Color.White
+        val canvas = if (dark) Color(0xFF141413) else Color(0xFFF5F2EC)
         val neutral = CardTone(paper, paper, base.ink, base.tone(Tone.Paper).accent)
         base.copy(
           clean = true,

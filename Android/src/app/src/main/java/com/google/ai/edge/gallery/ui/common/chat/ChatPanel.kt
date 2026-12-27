@@ -96,6 +96,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.border
+import com.box.gallery.ui.glass.RoundedRectangle
+import com.box.gallery.ui.glass.glass
+import com.box.gallery.ui.theme.clear
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.data.Model
@@ -540,25 +544,36 @@ fun ChatPanel(
             enter = fadeIn() + scaleIn(initialScale = 0.9f),
             exit = fadeOut() + scaleOut(targetScale = 0.9f),
           ) {
-            Box(modifier = Modifier.background(MaterialTheme.colorScheme.surface).fillMaxSize()) {
+            Box(
+              modifier = Modifier.background(clear.canvas.copy(alpha = 0.88f)).fillMaxSize(),
+              contentAlignment = Alignment.Center,
+            ) {
+              val cardShape = RoundedRectangle(28.dp)
               Column(
-                modifier = Modifier.align(Alignment.Center),
+                modifier =
+                  Modifier.padding(horizontal = 32.dp)
+                    .glass(shape = cardShape, wash = clear.glass, blur = 18.dp)
+                    .clip(cardShape)
+                    .border(1.dp, clear.rim, cardShape)
+                    .padding(horizontal = 28.dp, vertical = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
               ) {
-                RotationalLoader(size = 32.dp)
+                RotationalLoader(size = 36.dp)
                 Text(
                   stringResource(R.string.aichat_initializing_title),
+                  color = clear.ink,
                   style =
-                    MaterialTheme.typography.headlineLarge.copy(
-                      fontSize = 24.sp,
-                      fontWeight = FontWeight.Bold,
+                    MaterialTheme.typography.headlineSmall.copy(
+                      fontSize = 22.sp,
+                      fontWeight = FontWeight.SemiBold,
                     ),
+                  textAlign = TextAlign.Center,
                 )
                 Text(
                   stringResource(R.string.aichat_initializing_content),
                   style = MaterialTheme.typography.bodyMedium,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  color = clear.inkSoft,
                   textAlign = TextAlign.Center,
                 )
               }

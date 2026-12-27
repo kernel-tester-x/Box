@@ -61,6 +61,32 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.automirrored.outlined.NoteAdd
+import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.clip
+import com.box.gallery.ui.glass.RoundedRectangle
+import com.box.gallery.ui.glass.glass
+import com.box.gallery.ui.glass.pressable
+import com.box.gallery.ui.theme.Candy
+import com.box.gallery.ui.theme.clear
+import com.google.ai.edge.gallery.proto.ImportedModel
+import kotlinx.coroutines.launch
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.Task
@@ -157,20 +183,58 @@ fun ModelList(
       )
   val modelItemExpandedStates = remember { mutableStateMapOf<String, Boolean>() }
 
-  val bgColor = getTaskBgColor(task = task)
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val snackbarHostState = remember { SnackbarHostState() }
+  var showUnsupportedFileTypeDialog by remember { mutableStateOf(false) }
+  var showUnsupportedWebModelDialog by remember { mutableStateOf(false) }
+  val selectedLocalModelFileUri = remember { mutableStateOf<Uri?>(null) }
+  val selectedImportedModelInfo = remember { mutableStateOf<ImportedModel?>(null) }
+  var showImportDialog by remember { mutableStateOf(false) }
+  var showImportingDialog by remember { mutableStateOf(false) }
+
+  val filePickerLauncher =
+    rememberLauncherForActivityResult(
+      contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+      if (result.resultCode == android.app.Activity.RESULT_OK) {
+        result.data?.data?.let { uri ->
+          val fileName = getModelListFileName(context = context, uri = uri)
+          if (
+            fileName != null &&
+              !fileName.endsWith(".task", ignoreCase = true) &&
+              !fileName.endsWith(".litertlm", ignoreCase = true) &&
+              !fileName.endsWith(".gguf", ignoreCase = true)
+          ) {
+            showUnsupportedFileTypeDialog = true
+          } else if (fileName != null && fileName.lowercase().contains("-web")) {
+            showUnsupportedWebModelDialog = true
+          } else {
+            selectedLocalModelFileUri.value = uri
+            showImportDialog = true
+          }
+        }
+      }
+    }
+
+  val bgColor = clear.canvas
   Box(
     contentAlignment = Alignment.BottomEnd,
     modifier = Modifier.background(color = bgColor),
   ) {
     LazyColumn(
       modifier = modifier.padding(horizontal = 16.dp),
-      contentPadding = contentPadding,
-      verticalArrangement = Arrangement.spacedBy(8.dp),
+      contentPadding =
+        PaddingValues(
+          top = contentPadding.calculateTopPadding() + 18.dp,
+          bottom = contentPadding.calculateBottomPadding() + 24.dp,
+        ),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
       state = listState,
     ) {
       // Task header area.
       item(key = "taskHeader") {
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         Column(
           verticalArrangement = Arrangement.spacedBy(8.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
@@ -286,6 +350,62 @@ fun ModelList(
         }
       }
 
+      // Import Local Model card right inside AI Chat / task model manager
+      item(key = "importLocalModelCard") {
+        val importShape = RoundedRectangle(24.dp)
+        val importWash =
+          if (clear.dark) Color(0xFF21201E).copy(alpha = 0.86f)
+          else Color(0xFFFFFFFF).copy(alpha = 0.90f)
+        Row(
+          modifier =
+            Modifier.fillMaxWidth()
+              .padding(bottom = 6.dp)
+              .pressable(onClick = {
+                  val intent =
+                    Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                      addCategory(Intent.CATEGORY_OPENABLE)
+                      type = "*/*"
+                      putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
+                    }
+                  filePickerLauncher.launch(intent)
+                },
+              )
+              .glass(shape = importShape, wash = importWash, blur = 14.dp)
+              .clip(importShape)
+              .border(1.dp, clear.rim, importShape)
+              .padding(horizontal = 16.dp, vertical = 14.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+          Box(
+            modifier =
+              Modifier.size(40.dp)
+                .clip(RoundedRectangle(14.dp))
+                .background(Candy.Terracotta.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(
+              Icons.AutoMirrored.Outlined.NoteAdd,
+              contentDescription = null,
+              tint = Candy.Terracotta,
+              modifier = Modifier.size(20.dp),
+            )
+          }
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+              text = "Import local model",
+              color = clear.ink,
+              style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+              text = "Load .gguf, .task, or .litertlm from your phone",
+              color = clear.inkSoft,
+              style = MaterialTheme.typography.bodySmall,
+            )
+          }
+        }
+      }
+
       // Title for recommended models.
       if (!models.isEmpty())
         item(key = "recommendedModelsTitle") {
@@ -382,12 +502,104 @@ fun ModelList(
           .height(contentPadding.calculateBottomPadding())
           .background(
             Brush.verticalGradient(
-              colors = listOf(Color.Transparent, MaterialTheme.colorScheme.surfaceContainer)
+              colors = listOf(Color.Transparent, bgColor)
             )
           )
           .align(Alignment.BottomCenter)
     )
+
+    SnackbarHost(
+      hostState = snackbarHostState,
+      modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
+    )
   }
+
+  if (showImportDialog) {
+    selectedLocalModelFileUri.value?.let { uri ->
+      ModelImportDialog(
+        uri = uri,
+        onDismiss = { showImportDialog = false },
+        onDone = { info ->
+          selectedImportedModelInfo.value = info
+          showImportDialog = false
+          showImportingDialog = true
+        },
+      )
+    }
+  }
+
+  if (showImportingDialog) {
+    selectedLocalModelFileUri.value?.let { uri ->
+      selectedImportedModelInfo.value?.let { info ->
+        ModelImportingDialog(
+          uri = uri,
+          info = info,
+          onDismiss = { showImportingDialog = false },
+          onDone = {
+            modelManagerViewModel.addImportedLlmModel(info = it)
+            showImportingDialog = false
+            scope.launch { snackbarHostState.showSnackbar("Model imported successfully") }
+          },
+        )
+      }
+    }
+  }
+
+  if (showUnsupportedFileTypeDialog) {
+    AlertDialog(
+      icon = {
+        Icon(
+          Icons.Rounded.Error,
+          contentDescription = stringResource(R.string.cd_error),
+          tint = MaterialTheme.colorScheme.error,
+        )
+      },
+      onDismissRequest = { showUnsupportedFileTypeDialog = false },
+      title = { Text("Unsupported file type") },
+      text = { Text("Only \".task\", \".litertlm\", or \".gguf\" file types are supported.") },
+      confirmButton = {
+        Button(onClick = { showUnsupportedFileTypeDialog = false }) {
+          Text(stringResource(R.string.ok))
+        }
+      },
+    )
+  }
+
+  if (showUnsupportedWebModelDialog) {
+    AlertDialog(
+      icon = {
+        Icon(
+          Icons.Rounded.Error,
+          contentDescription = stringResource(R.string.cd_error),
+          tint = MaterialTheme.colorScheme.error,
+        )
+      },
+      onDismissRequest = { showUnsupportedWebModelDialog = false },
+      title = { Text("Unsupported model type") },
+      text = { Text("Looks like the model is a web-only model and is not supported by the app.") },
+      confirmButton = {
+        Button(onClick = { showUnsupportedWebModelDialog = false }) {
+          Text(stringResource(R.string.ok))
+        }
+      },
+    )
+  }
+}
+
+private fun getModelListFileName(context: Context, uri: Uri): String? {
+  if (uri.scheme == "content") {
+    context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+      if (cursor.moveToFirst()) {
+        val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+        if (nameIndex != -1) {
+          return cursor.getString(nameIndex)
+        }
+      }
+    }
+  } else if (uri.scheme == "file") {
+    return uri.lastPathSegment
+  }
+  return null
 }
 
 // @Preview(showBackground = true)

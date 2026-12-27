@@ -19,6 +19,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -96,7 +97,7 @@ fun Modifier.glass(
 @Composable
 fun glassDim(heavy: Boolean = false): Color {
   val k = 0.4f * GlassSettings.style.tint.coerceIn(0.5f, 1.8f)
-  return if (clear.dark) Color(0xFF0B0F1A).copy(alpha = (if (heavy) 0.50f else 0.36f) * k)
+  return if (clear.dark) Color(0xFF141413).copy(alpha = (if (heavy) 0.50f else 0.36f) * k)
   else Color.White.copy(alpha = (if (heavy) 0.56f else 0.40f) * k)
 }
 
@@ -179,11 +180,35 @@ fun Modifier.pressable(
   feel: Feel? = Feel.Tap,
 ): Modifier {
   val source = remember { MutableInteractionSource() }
-  val jelly = rememberJellyPress(source, pressedScale)
   val haptics = LocalHaptics.current
+  if (solidGlass || !enabled) {
+    val jelly = rememberJellyPress(source, pressedScale)
+    return graphicsLayer {
+      scaleX = jelly.scale
+      scaleY = jelly.scale
+    }.focusRing(source).combinedClickable(
+      interactionSource = source,
+      indication = null,
+      enabled = enabled,
+      role = role,
+      onClick = {
+        if (feel != null) haptics?.play(feel)
+        onClick()
+      },
+      onLongClick =
+        onLongClick?.let { l ->
+          {
+            haptics?.play(Feel.Bloom)
+            jelly.rest()
+            l()
+          }
+        },
+    )
+  }
+  val scope = rememberCoroutineScope()
+  val highlight = remember(scope) { InteractiveHighlight(scope, longPressExpand = false) }
   return graphicsLayer {
-    scaleX = jelly.scale
-    scaleY = jelly.scale
+    liquidPressTransform(highlight)
   }.focusRing(source).combinedClickable(
     interactionSource = source,
     indication = null,
@@ -197,11 +222,11 @@ fun Modifier.pressable(
       onLongClick?.let { l ->
         {
           haptics?.play(Feel.Bloom)
-          jelly.rest()
+          highlight.settle()
           l()
         }
       },
-  )
+  ).then(highlight.modifier).then(highlight.gestureModifier)
 }
 
 @Composable
