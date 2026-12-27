@@ -360,12 +360,12 @@ private fun ContextWindowIndicator(model: Model, viewModel: LlmChatViewModelBase
       Text(
         "Context",
         style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
       )
       Text(
-        "~$estimatedTokens / $maxTokens tokens",
+        "$estimatedTokens / $maxTokens tokens",
         style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
       )
     }
   }

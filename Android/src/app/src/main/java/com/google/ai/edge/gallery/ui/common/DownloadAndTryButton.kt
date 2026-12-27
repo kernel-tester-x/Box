@@ -74,6 +74,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import com.box.gallery.ui.glass.glass
+import com.box.gallery.ui.glass.pressable
+import com.box.gallery.ui.theme.Candy
+import com.box.gallery.ui.theme.clear
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.ModelDownloadStatus
@@ -339,56 +345,56 @@ fun DownloadAndTryButton(
   val checkMemoryAndClickDownloadButton = { handleClickButton() }
 
   if (!showDownloadProgress) {
-    var buttonModifier: Modifier = modifier.height(42.dp)
+    var buttonModifier: Modifier = modifier.height(44.dp)
     if (!compact) {
       buttonModifier = buttonModifier.then(modifierWhenExpanded)
     }
-    Button(
-      modifier = buttonModifier,
-      colors =
-        ButtonDefaults.buttonColors(
-          containerColor =
-            if (
-              (!downloadSucceeded || !canShowTryIt) &&
-                model.localFileRelativeDirPathOverride.isEmpty()
-            ) {
+    val isPrimaryReady =
+      (downloadSucceeded && canShowTryIt) || model.localFileRelativeDirPathOverride.isNotEmpty()
+    val containerColor =
+      if (isPrimaryReady) {
+        if (clear.dark) Color(0xFFF4F3EE) else Color(0xFF141413)
+      } else {
+        if (clear.dark) Color(0xFF2D2C29).copy(alpha = 0.88f) else Color(0xFFEBE8E0).copy(alpha = 0.92f)
+      }
+    val textColor =
+      if (!enabled) {
+        clear.ink.copy(alpha = 0.38f)
+      } else if (isPrimaryReady) {
+        if (clear.dark) Color(0xFF141413) else Color(0xFFF4F3EE)
+      } else {
+        clear.ink
+      }
 
-              MaterialTheme.colorScheme.surfaceContainer
-            } else if (task != null) {
-              getTaskBgGradientColors(task = task)[1]
+    Box(
+      modifier =
+        buttonModifier
+          .pressable(enabled = enabled && !checkingToken,
+            onClick = {
+              if (!enabled || checkingToken) return@pressable
+              if (
+                model.url.startsWith("https://dl.google.com/google-ai-edge-gallery/") &&
+                  MODEL_NAMES_TO_SHOW_GEMMA_LICENSES.contains(model.name) &&
+                  !tosViewModel.getIsGemmaTermsOfUseAccepted()
+              ) {
+                showGemmaTermsOfUseDialog = true
+              } else {
+                checkMemoryAndClickDownloadButton()
+              }
+            },
+          )
+          .let { m ->
+            if (isPrimaryReady) {
+              m.clip(CircleShape).background(containerColor)
             } else {
-              MaterialTheme.colorScheme.primary
+              m.glass(shape = CircleShape, wash = containerColor, blur = 12.dp)
+                .clip(CircleShape)
+                .border(1.dp, clear.rim, CircleShape)
             }
-        ),
-      contentPadding = PaddingValues(horizontal = 12.dp),
-      onClick = {
-        if (!enabled || checkingToken) {
-          return@Button
-        }
-
-        // Check TOS before downloading.
-        if (
-          model.url.startsWith("https://dl.google.com/google-ai-edge-gallery/") &&
-            MODEL_NAMES_TO_SHOW_GEMMA_LICENSES.contains(model.name) &&
-            !tosViewModel.getIsGemmaTermsOfUseAccepted()
-        ) {
-          showGemmaTermsOfUseDialog = true
-        } else {
-          checkMemoryAndClickDownloadButton()
-        }
-      },
+          }
+          .padding(horizontal = 16.dp),
+      contentAlignment = Alignment.Center,
     ) {
-      val textColor =
-        if (!enabled) {
-          // Define the color for disabled button.
-          MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-        } else if (!downloadSucceeded && model.localFileRelativeDirPathOverride.isEmpty()) {
-          MaterialTheme.colorScheme.onSurface
-        } else if (task != null) {
-          Color.White
-        } else {
-          MaterialTheme.colorScheme.onPrimary
-        }
       Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -440,7 +446,8 @@ fun DownloadAndTryButton(
     downloadProgressModifier =
       downloadProgressModifier
         .clip(CircleShape)
-        .background(MaterialTheme.colorScheme.surfaceContainer)
+        .glass(shape = CircleShape, wash = if (clear.dark) Color(0xFF262523).copy(alpha = 0.88f) else Color(0xFFEBE8E0), blur = 12.dp)
+        .border(1.dp, clear.rim, CircleShape)
         .padding(horizontal = 8.dp)
         .height(42.dp)
     Row(modifier = downloadProgressModifier, verticalAlignment = Alignment.CenterVertically) {
@@ -464,9 +471,7 @@ fun DownloadAndTryButton(
           modifier = Modifier.padding(start = 12.dp).width(if (compact) 32.dp else 44.dp),
         )
         if (!compact) {
-          val color =
-            if (task != null) getTaskBgGradientColors(task = task)[1]
-            else MaterialTheme.colorScheme.primary
+          val color = Candy.Terracotta
           LinearProgressIndicator(
             modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
             progress = { animatedProgress.value },
