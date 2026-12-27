@@ -72,7 +72,7 @@ fun MessageSender(message: ChatMessage, agentName: String = "", imageHistoryCurI
   ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       // Sender label.
-      Text(userLabel, style = MaterialTheme.typography.titleSmall)
+      Text(userLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
       when (message) {
         // Benchmark running status.
@@ -134,7 +134,7 @@ fun MessageSender(message: ChatMessage, agentName: String = "", imageHistoryCurI
       is ChatMessageBenchmarkResult,
       is ChatMessageImageWithHistory,
       is ChatMessageBenchmarkLlmResult -> {
-        Text(rightSideLabel, style = MaterialTheme.typography.bodySmall)
+        Text(rightSideLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }
   }

@@ -51,6 +51,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Color
+import com.box.gallery.ui.glass.RoundedRectangle
+import com.box.gallery.ui.glass.glass
+import com.box.gallery.ui.glass.pressable
+import com.box.gallery.ui.theme.clear
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.ModelDownloadStatusType
@@ -93,15 +99,19 @@ fun ModelItem(
   val isDownloadFailed = downloadStatus?.status == ModelDownloadStatusType.FAILED
   val isAicore = model.runtimeType == RuntimeType.AICORE
 
+  val cardShape = RoundedRectangle(24.dp)
+  val cardWash =
+    if (clear.dark) Color(0xFF21201E).copy(alpha = 0.84f)
+    else Color(0xFFFFFFFF).copy(alpha = 0.88f)
   var boxModifier =
     modifier
       .fillMaxWidth()
-      .clip(RoundedCornerShape(size = 12.dp))
-      .background(color = MaterialTheme.customColors.taskCardBgColor)
+      .glass(shape = cardShape, wash = cardWash, blur = 14.dp)
+      .clip(cardShape)
+      .border(1.dp, clear.rim, cardShape)
   boxModifier =
     if (canExpand) {
-      boxModifier.clickable(
-        onClick = {
+      boxModifier.pressable(onClick = {
           if (!model.imported) {
             isExpanded = !isExpanded
             onExpanded(isExpanded)
@@ -109,8 +119,6 @@ fun ModelItem(
             onModelClicked(model)
           }
         },
-        interactionSource = remember { MutableInteractionSource() },
-        indication = ripple(bounded = true, radius = 1000.dp),
       )
     } else {
       boxModifier
