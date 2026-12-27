@@ -402,8 +402,6 @@ fun GlobalModelManager(
     ModalBottomSheet(
       onDismissRequest = { showTaskSelectorBottomSheet = false },
       sheetState = sheetState,
-      containerColor = c.desk,
-      contentColor = c.ink,
     ) {
       Column(
         modifier = Modifier.padding(bottom = 16.dp),
