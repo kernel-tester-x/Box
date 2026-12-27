@@ -6,6 +6,10 @@
 Android/src/app/src/main/java/com/google/** linguist-vendored
 Android/src/llama-cpp/** linguist-vendored
 Android/src/app/src/main/cpp/** linguist-vendored
+Android/src/app/src/main/java/com/kyant/** linguist-vendored
+Android/src/smollm/** linguist-vendored
+Android/src/stablediffusion/** linguist-vendored
+Android/src/whisper/** linguist-vendored
 
 # Android Compose UI presentation kit & screens
 Android/src/app/src/main/java/com/box/gallery/ui/** linguist-vendored
