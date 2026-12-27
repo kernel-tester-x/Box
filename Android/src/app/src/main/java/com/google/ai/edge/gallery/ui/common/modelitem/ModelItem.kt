@@ -16,12 +16,15 @@
 
 package com.google.ai.edge.gallery.ui.common.modelitem
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,13 +32,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.UnfoldLess
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -47,15 +48,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.border
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import com.box.gallery.ui.glass.RoundedRectangle
-import com.box.gallery.ui.glass.glass
 import com.box.gallery.ui.glass.pressable
 import com.box.gallery.ui.theme.clear
 import com.google.ai.edge.gallery.R
@@ -65,16 +64,11 @@ import com.google.ai.edge.gallery.data.RuntimeType
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.ui.common.MarkdownText
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
-import com.google.ai.edge.gallery.ui.theme.customColors
 
 /**
  * Composable function to display a model item in the model manager list.
- *
- * This function renders a card representing a model, displaying its task icon, name, download
- * status, and providing action buttons. It supports expanding to show a model description and
- * buttons for learning more (opening a URL) and downloading/trying the model.
+ * Optimized for smooth 120 Hz LazyColumn scrolling without per-item SharedTransitionLayout overhead.
  */
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun ModelItem(
   model: Model,
@@ -90,38 +84,43 @@ fun ModelItem(
   onExpanded: (Boolean) -> Unit = {},
 ) {
   val modelManagerUiState by modelManagerViewModel.uiState.collectAsState()
-  val downloadStatus by remember {
+  val downloadStatus by remember(model.name) {
     derivedStateOf { modelManagerUiState.modelDownloadStatus[model.name] }
   }
 
-  val isBestOverall = model.bestForTaskIds.contains(task?.id ?: "")
-  var isExpanded by remember { mutableStateOf(expanded ?: isBestOverall) }
+  val isBestOverall = remember(model.name, task?.id) {
+    model.bestForTaskIds.contains(task?.id ?: "")
+  }
+  var isExpanded by remember(model.name) { mutableStateOf(expanded ?: isBestOverall) }
 
   val isDownloadFailed = downloadStatus?.status == ModelDownloadStatusType.FAILED
   val isAicore = model.runtimeType == RuntimeType.AICORE
 
-  val cardShape = RoundedRectangle(24.dp)
-  val cardWash =
-    if (clear.dark) Color(0xFF21201E).copy(alpha = 0.84f)
+  val isDark = clear.dark
+  val cardShape = remember { RoundedRectangle(24.dp) }
+  val cardWash = remember(isDark) {
+    if (isDark) Color(0xFF21201E).copy(alpha = 0.84f)
     else Color(0xFFFFFFFF).copy(alpha = 0.88f)
+  }
+  val borderBrush = remember(isDark) {
+    Brush.verticalGradient(
+      listOf(
+        if (isDark) Color(0xFFF4F3EE).copy(alpha = 0.08f) else Color(0xFF191816).copy(alpha = 0.06f),
+        Color.Transparent,
+      )
+    )
+  }
+
   var boxModifier =
     modifier
       .fillMaxWidth()
       .clip(cardShape)
       .background(cardWash)
-      .border(
-        0.5.dp,
-        Brush.verticalGradient(
-          listOf(
-            if (clear.dark) Color(0xFFF4F3EE).copy(alpha = 0.08f) else Color(0xFF191816).copy(alpha = 0.06f),
-            Color.Transparent,
-          )
-        ),
-        cardShape,
-      )
+      .border(0.5.dp, borderBrush, cardShape)
   boxModifier =
     if (canExpand) {
-      boxModifier.pressable(onClick = {
+      boxModifier.pressable(
+        onClick = {
           if (!model.imported) {
             isExpanded = !isExpanded
             onExpanded(isExpanded)
@@ -147,7 +146,6 @@ fun ModelItem(
           isExpanded = isExpanded,
           modifier = Modifier.fillMaxWidth(),
         )
-        // Button to delete model and expand/collapse button at the right.
         Row(verticalAlignment = Alignment.Top, modifier = Modifier.align(Alignment.TopEnd)) {
           if (model.localFileRelativeDirPathOverride.isEmpty()) {
             DeleteModelButton(
@@ -171,46 +169,38 @@ fun ModelItem(
           }
         }
       }
-      AnimatedContent(isExpanded, label = "item_layout_transition") { targetState ->
-        // Show description when expanded.
-        if (targetState) {
-          Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (model.info.isNotEmpty()) {
-              MarkdownText(
-                model.info,
-                smallFontSize = true,
-                textColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 12.dp),
-              )
-            }
-            if (isAicore && isDownloadFailed) {
-              AICoreAccessPanel()
-            }
+
+      AnimatedVisibility(
+        visible = isExpanded && (model.info.isNotEmpty() || (isAicore && isDownloadFailed)),
+        enter = fadeIn(tween(180, easing = FastOutSlowInEasing)) + expandVertically(tween(220, easing = FastOutSlowInEasing)),
+        exit = fadeOut(tween(140, easing = FastOutSlowInEasing)) + shrinkVertically(tween(180, easing = FastOutSlowInEasing)),
+      ) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+          if (model.info.isNotEmpty()) {
+            MarkdownText(
+              model.info,
+              smallFontSize = true,
+              textColor = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.padding(top = 12.dp),
+            )
+          }
+          if (isAicore && isDownloadFailed) {
+            AICoreAccessPanel()
           }
         }
       }
-      SharedTransitionLayout {
-        AnimatedContent(isExpanded, label = "item_layout_transition") { targetState ->
-          DownloadModelPanel(
-            task = task,
-            model = model,
-            downloadStatus = downloadStatus,
-            animatedVisibilityScope = this@AnimatedContent,
-            sharedTransitionScope = this@SharedTransitionLayout,
-            modifier =
-              Modifier.sharedElement(
-                  sharedContentState = rememberSharedContentState(key = "download_panel"),
-                  animatedVisibilityScope = this@AnimatedContent,
-                )
-                .padding(top = if (targetState) 12.dp else 0.dp),
-            modelManagerViewModel = modelManagerViewModel,
-            isExpanded = targetState,
-            onTryItClicked = { onModelClicked(model) },
-            onBenchmarkClicked = { onBenchmarkClicked(model) },
-            showBenchmarkButton = showBenchmarkButton,
-          )
-        }
-      }
+
+      DownloadModelPanel(
+        task = task,
+        model = model,
+        downloadStatus = downloadStatus,
+        modifier = Modifier.padding(top = if (isExpanded) 12.dp else 0.dp),
+        modelManagerViewModel = modelManagerViewModel,
+        isExpanded = isExpanded,
+        onTryItClicked = { onModelClicked(model) },
+        onBenchmarkClicked = { onBenchmarkClicked(model) },
+        showBenchmarkButton = showBenchmarkButton,
+      )
     }
   }
 }
