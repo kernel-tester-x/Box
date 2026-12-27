@@ -13,12 +13,12 @@ mod settings;
 mod stack;
 mod telemetry;
 
+pub use catalog::{CuratedModelEntry, StudioTab, WorkspaceDescriptor, WorkspaceEngine};
 pub use hardware::{DeviceHardwareProfile, InferenceTuningPlan, MemoryBudget, RuntimeBackend, ThermalState};
 pub use markdown::{CodeSnippet, MarkdownBlock, MarkdownBlockKind, MarkdownStats};
 pub use models::{GgufHeaderInfo, ModelCompatibility};
 pub use prompts::{BuiltInPromptTemplate, ChatMessage, ChatRole, ChatTemplateFamily, PromptBudgetReport};
 pub use sessions::{ExportFormat, SessionAnalytics, SessionRecord, SessionSearchHit, SessionTurn};
-pub use catalog::{CuratedModelEntry, StudioTab, WorkspaceDescriptor, WorkspaceEngine};
 pub use settings::{AppSettings, LiquidGlassTokens, ThemeMode};
 pub use telemetry::{BenchmarkSummary, GenerationSample};
 
@@ -212,6 +212,12 @@ pub fn hardware_build_tuning_plan(
 #[uniffi::export]
 pub fn hardware_compute_memory_budget(profile: DeviceHardwareProfile, model_size_mb: u32, context_length: u32) -> MemoryBudget {
     hardware::compute_memory_budget(&profile, model_size_mb, context_length)
+}
+
+#[uniffi::export]
+pub fn hardware_estimate_toks_per_sec_x10(profile: DeviceHardwareProfile, params_b_x10: u32, is_q4: bool) -> Vec<u32> {
+    let (lo, hi) = hardware::estimate_toks_per_sec_x10(&profile, params_b_x10, is_q4);
+    vec![lo, hi]
 }
 
 // ============================================================================
