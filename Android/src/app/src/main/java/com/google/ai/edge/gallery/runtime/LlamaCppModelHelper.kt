@@ -48,11 +48,27 @@ object LlamaCppModelHelper : LlmModelHelper {
         val engine = LlamaCppEngine()
         engines[model.name] = engine
 
+        val cpuCores = Runtime.getRuntime().availableProcessors()
+        // On big.LITTLE 8-core mobile SoCs (e.g. Snapdragon 6s Gen 3: 2x A78 + 6x A55),
+        // 4 threads avoids efficiency-core barrier contention and improves tokens/sec.
+        val optimalThreads = when {
+            cpuCores >= 8 -> 4
+            cpuCores >= 6 -> 4
+            else -> cpuCores.coerceAtLeast(2)
+        }
+        val maxContext = model.getIntConfigValue(
+            key = ConfigKeys.MAX_TOKENS,
+            defaultValue = 4096,
+        ).coerceIn(1024, 8192).toLong()
+
         val params = SmolLM.InferenceParams(
             temperature = temperature,
             topP = topP,
             topK = topK,
-            numThreads = Runtime.getRuntime().availableProcessors().coerceAtMost(8),
+            contextSize = maxContext,
+            numThreads = optimalThreads,
+            useMmap = true,
+            useMlock = false,
         )
 
         engine.loadModel(
