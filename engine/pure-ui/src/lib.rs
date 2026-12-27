@@ -7,6 +7,7 @@
 
 pub mod android_bridge;
 pub mod app;
+pub mod font;
 pub mod layout;
 pub mod renderer;
 pub mod theme;
@@ -98,5 +99,20 @@ mod tests {
             assert!(!ptr.is_null());
             android_bridge::box_pure_ui_destroy(session);
         }
+    }
+
+    #[test]
+    fn bitmap_font_renders_legible_pixels() {
+        let mut surface = PixelSurface::new(120, 32, 1.0);
+        let plotted = font::draw_text(
+            &mut surface,
+            4.0,
+            6.0,
+            "BOX 120HZ",
+            14.0,
+            RgbaColor { r: 0.9, g: 0.85, b: 0.82, a: 1.0 },
+            true,
+        );
+        assert!(plotted > 80);
     }
 }

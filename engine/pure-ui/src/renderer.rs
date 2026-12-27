@@ -5,6 +5,7 @@
 //! `HardwareBuffer` or offscreen visual verification tests without external
 //! GPU driver dependencies.
 
+use crate::font;
 use crate::layout::{DrawCommand, FrameScene, RectDp};
 use crate::theme::RgbaColor;
 
@@ -266,35 +267,7 @@ fn draw_text_run_glyphs(
     color: RgbaColor,
     bold: bool,
 ) {
-    let s = surface.scale_dp;
-    let glyph_w = (size_dp * 0.52 * s).max(2.0);
-    let glyph_h = (size_dp * 0.72 * s).max(3.0);
-    let step_x = (size_dp * 0.62 * s).max(3.0);
-    let base_y = (y_dp * s).round() as i32;
-    let stroke = if bold { 1.0 } else { 0.82 };
-
-    for (i, ch) in text.chars().take(48).enumerate() {
-        if ch.is_whitespace() {
-            continue;
-        }
-        let gx = (x_dp * s + i as f32 * step_x).round() as i32;
-        let x0 = gx.clamp(0, surface.width as i32);
-        let x1 = (gx + glyph_w.round() as i32).clamp(0, surface.width as i32);
-        let y0 = base_y.clamp(0, surface.height as i32);
-        let y1 = (base_y + glyph_h.round() as i32).clamp(0, surface.height as i32);
-        let hash = (ch as u32).wrapping_mul(2654435761);
-        for py in y0..y1 {
-            let row = (py - base_y) as u32;
-            for px in x0..x1 {
-                let col = (px - gx) as u32;
-                let bit = ((hash >> ((row * 3 + col) % 24)) & 1) == 1 || row == 0;
-                if bit {
-                    let idx = ((py as usize) * (surface.width as usize) + (px as usize)) * 4;
-                    blend_pixel(&mut surface.pixels[idx..idx + 4], color, stroke);
-                }
-            }
-        }
-    }
+    let _ = font::draw_text(surface, x_dp, y_dp, text, size_dp, color, bold);
 }
 
 #[inline]
