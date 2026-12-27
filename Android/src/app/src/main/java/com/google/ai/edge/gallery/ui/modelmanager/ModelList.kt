@@ -370,9 +370,18 @@ fun ModelList(
                   filePickerLauncher.launch(intent)
                 },
               )
-              .glass(shape = importShape, wash = importWash, blur = 14.dp)
               .clip(importShape)
-              .border(1.dp, clear.rim, importShape)
+              .background(importWash)
+              .border(
+                0.5.dp,
+                Brush.verticalGradient(
+                  listOf(
+                    if (clear.dark) Color(0xFFF4F3EE).copy(alpha = 0.08f) else Color(0xFF191816).copy(alpha = 0.06f),
+                    Color.Transparent,
+                  )
+                ),
+                importShape,
+              )
               .padding(horizontal = 16.dp, vertical = 14.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(14.dp),

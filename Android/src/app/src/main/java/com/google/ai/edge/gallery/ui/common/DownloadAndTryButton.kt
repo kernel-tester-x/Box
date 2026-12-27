@@ -156,6 +156,7 @@ fun DownloadAndTryButton(
     (downloadStatus?.status == ModelDownloadStatusType.NOT_DOWNLOADED ||
       downloadStatus?.status == ModelDownloadStatusType.FAILED) &&
       model.localFileRelativeDirPathOverride.isEmpty() &&
+      model.url.isNotBlank() &&
       model.runtimeType != RuntimeType.AICORE
   val inProgress = downloadStatus?.status == ModelDownloadStatusType.IN_PROGRESS
   val downloadSucceeded = downloadStatus?.status == ModelDownloadStatusType.SUCCEEDED
@@ -350,7 +351,9 @@ fun DownloadAndTryButton(
       buttonModifier = buttonModifier.then(modifierWhenExpanded)
     }
     val isPrimaryReady =
-      (downloadSucceeded && canShowTryIt) || model.localFileRelativeDirPathOverride.isNotEmpty()
+      (downloadSucceeded && canShowTryIt) ||
+        model.localFileRelativeDirPathOverride.isNotEmpty() ||
+        model.url.isBlank()
     val containerColor =
       if (isPrimaryReady) {
         if (clear.dark) Color(0xFFF4F3EE) else Color(0xFF141413)
@@ -387,9 +390,7 @@ fun DownloadAndTryButton(
             if (isPrimaryReady) {
               m.clip(CircleShape).background(containerColor)
             } else {
-              m.glass(shape = CircleShape, wash = containerColor, blur = 12.dp)
-                .clip(CircleShape)
-                .border(1.dp, clear.rim, CircleShape)
+              m.clip(CircleShape).background(containerColor)
             }
           }
           .padding(horizontal = 16.dp),
@@ -446,8 +447,7 @@ fun DownloadAndTryButton(
     downloadProgressModifier =
       downloadProgressModifier
         .clip(CircleShape)
-        .glass(shape = CircleShape, wash = if (clear.dark) Color(0xFF262523).copy(alpha = 0.88f) else Color(0xFFEBE8E0), blur = 12.dp)
-        .border(1.dp, clear.rim, CircleShape)
+        .background(if (clear.dark) Color(0xFF262523).copy(alpha = 0.92f) else Color(0xFFEBE8E0))
         .padding(horizontal = 8.dp)
         .height(42.dp)
     Row(modifier = downloadProgressModifier, verticalAlignment = Alignment.CenterVertically) {

@@ -86,6 +86,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.draw.clip
+import com.box.gallery.ui.glass.GlassCircle
+import com.box.gallery.ui.glass.RoundedRectangle
+import com.box.gallery.ui.glass.pressable
+import com.box.gallery.ui.theme.Candy
+import com.box.gallery.ui.theme.ClearType
+import com.box.gallery.ui.theme.clear
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.RuntimeType
@@ -168,7 +178,9 @@ fun GlobalModelManager(
     val allModelsSet = mutableSetOf<Model>()
     for (task in uiState.tasks) {
       for (model in task.models) {
-        allModelsSet.add(model)
+        if (model.url.isNotBlank() || model.imported || model.runtimeType == RuntimeType.AICORE) {
+          allModelsSet.add(model)
+        }
       }
     }
     val sortedModels = allModelsSet.toList().sortedBy { it.displayName.ifEmpty { it.name } }
@@ -198,68 +210,118 @@ fun GlobalModelManager(
   // Handle system's edge swipe.
   BackHandler { navigateUp() }
 
+  val c = clear
   Scaffold(
-    modifier = modifier,
+    modifier = modifier.fillMaxSize().background(c.desk),
+    containerColor = c.desk,
     topBar = {
       CenterAlignedTopAppBar(
         title = {
-          Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(12.dp),
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Icon(
+              Icons.AutoMirrored.Rounded.ListAlt,
+              modifier = Modifier.size(19.dp),
+              contentDescription = null,
+              tint = c.ink,
+            )
+            Text(
+              text =
+                "${stringResource(R.string.drawer_models_label)} (${builtInModels.size + importedModels.size})",
+              color = c.ink,
+              style = ClearType.Title,
+            )
+          }
+        },
+        actions = {
+          Box(modifier = Modifier.padding(end = 10.dp)) {
+            GlassCircle(
+              onClick = { navigateUp() },
+              label = stringResource(R.string.cd_close_icon),
             ) {
               Icon(
-                Icons.AutoMirrored.Rounded.ListAlt,
-                modifier = Modifier.size(20.dp),
+                imageVector = Icons.Rounded.Close,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
-              )
-              Text(
-                text =
-                  "${stringResource(R.string.drawer_models_label)} (${builtInModels.size + importedModels.size})",
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.titleMedium,
+                tint = c.ink,
+                modifier = Modifier.size(18.dp),
               )
             }
           }
         },
-        // The "action" component at the right.
-        actions = {
-          IconButton(onClick = { navigateUp() }) {
-            Icon(
-              imageVector = Icons.Rounded.Close,
-              contentDescription = stringResource(R.string.cd_close_icon),
-              tint = MaterialTheme.colorScheme.onSurface,
-            )
-          }
-        },
+        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+          containerColor = c.desk,
+          scrolledContainerColor = c.desk,
+        ),
         modifier = modifier,
       )
     },
-    floatingActionButton = {
-      // A floating action button to show "import model" bottom sheet.
-      val cdImportModelFab = stringResource(R.string.cd_import_model_button)
-      SmallFloatingActionButton(
-        onClick = { showImportModelSheet = true },
-        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.secondary,
-        modifier = Modifier.semantics { contentDescription = cdImportModelFab },
-      ) {
-        Icon(Icons.Filled.Add, contentDescription = null)
-      }
-    },
   ) { innerPadding ->
-    Box() {
+    Box(modifier = Modifier.fillMaxSize().background(c.desk)) {
       LazyColumn(
         modifier =
-          Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
-            .fillMaxWidth()
+          Modifier.fillMaxSize()
             .padding(horizontal = 16.dp)
             .padding(top = innerPadding.calculateTopPadding()),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding =
-          PaddingValues(top = 16.dp, bottom = innerPadding.calculateBottomPadding() + 80.dp),
+          PaddingValues(top = 12.dp, bottom = innerPadding.calculateBottomPadding() + 40.dp),
       ) {
+        item(key = "import_local_model_header") {
+          val importShape = RoundedRectangle(22.dp)
+          val importWash =
+            if (c.dark) Color(0xFF21201E).copy(alpha = 0.88f)
+            else Color(0xFFFFFFFF).copy(alpha = 0.92f)
+          Row(
+            modifier =
+              Modifier.fillMaxWidth()
+                .padding(bottom = 4.dp)
+                .pressable(onClick = { showImportModelSheet = true })
+                .clip(importShape)
+                .background(importWash)
+                .border(
+                  0.5.dp,
+                  Brush.verticalGradient(
+                    listOf(
+                      if (c.dark) Color(0xFFF4F3EE).copy(alpha = 0.08f) else Color(0xFF191816).copy(alpha = 0.06f),
+                      Color.Transparent,
+                    )
+                  ),
+                  importShape,
+                )
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+          ) {
+            Box(
+              modifier =
+                Modifier.size(40.dp)
+                  .clip(RoundedRectangle(14.dp))
+                  .background(Candy.Terracotta.copy(alpha = 0.16f)),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                Icons.AutoMirrored.Outlined.NoteAdd,
+                contentDescription = null,
+                tint = Candy.Terracotta,
+                modifier = Modifier.size(20.dp),
+              )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              Text(
+                text = "Import local model",
+                color = c.ink,
+                style = MaterialTheme.typography.titleMedium,
+              )
+              Text(
+                text = "Load .gguf, .task, or .litertlm from your phone",
+                color = c.inkSoft,
+                style = MaterialTheme.typography.bodySmall,
+              )
+            }
+          }
+        }
         item(key = "promo") {
           AnimatedVisibility(
             visible = showPromo,
@@ -279,7 +341,7 @@ fun GlobalModelManager(
         }
 
         items(builtInModels) { model ->
-          val expanded = modelItemExpandedStates.getOrDefault(model.name, true)
+          val expanded = modelItemExpandedStates.getOrDefault(model.name, false)
           ModelItem(
             model = model,
             task = null,
@@ -328,7 +390,7 @@ fun GlobalModelManager(
             .height(innerPadding.calculateBottomPadding())
             .background(
               Brush.verticalGradient(
-                colors = listOf(Color.Transparent, MaterialTheme.colorScheme.surfaceContainer)
+                colors = listOf(Color.Transparent, c.desk)
               )
             )
             .align(Alignment.BottomCenter)

@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import com.box.gallery.ui.glass.RoundedRectangle
 import com.box.gallery.ui.glass.glass
@@ -106,9 +107,18 @@ fun ModelItem(
   var boxModifier =
     modifier
       .fillMaxWidth()
-      .glass(shape = cardShape, wash = cardWash, blur = 14.dp)
       .clip(cardShape)
-      .border(1.dp, clear.rim, cardShape)
+      .background(cardWash)
+      .border(
+        0.5.dp,
+        Brush.verticalGradient(
+          listOf(
+            if (clear.dark) Color(0xFFF4F3EE).copy(alpha = 0.08f) else Color(0xFF191816).copy(alpha = 0.06f),
+            Color.Transparent,
+          )
+        ),
+        cardShape,
+      )
   boxModifier =
     if (canExpand) {
       boxModifier.pressable(onClick = {
