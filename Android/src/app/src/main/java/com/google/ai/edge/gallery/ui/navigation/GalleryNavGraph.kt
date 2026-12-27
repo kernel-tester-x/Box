@@ -145,6 +145,22 @@ private fun AnimatedContentTransitionScope<*>.slideDownExit(): ExitTransition {
   )
 }
 
+private fun AnimatedContentTransitionScope<*>.sheetEnter(): EnterTransition {
+  return slideIntoContainer(
+    animationSpec = tween(320, easing = EaseOutExpo),
+    towards = AnimatedContentTransitionScope.SlideDirection.Up,
+    initialOffset = { it / 5 },
+  ) + fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing))
+}
+
+private fun AnimatedContentTransitionScope<*>.sheetExit(): ExitTransition {
+  return slideOutOfContainer(
+    animationSpec = tween(280, easing = EaseOutExpo),
+    towards = AnimatedContentTransitionScope.SlideDirection.Down,
+    targetOffset = { it / 5 },
+  ) + fadeOut(animationSpec = tween(200, easing = FastOutSlowInEasing))
+}
+
 /** Navigation routes. */
 @Composable
 fun GalleryNavHost(
@@ -189,7 +205,14 @@ fun GalleryNavHost(
     exitTransition = { ExitTransition.None },
   ) {
     // Home screen.
-    composable(route = ROUTE_HOMESCREEN) {
+    composable(
+      route = ROUTE_HOMESCREEN,
+      exitTransition = { fadeOut(animationSpec = tween(200, easing = FastOutSlowInEasing)) },
+      popEnterTransition = {
+        fadeIn(animationSpec = tween(240, easing = FastOutSlowInEasing)) +
+          scaleIn(initialScale = 0.97f, animationSpec = tween(280, easing = EaseOutExpo))
+      },
+    ) {
       Box(modifier = modifier.fillMaxSize()) {
         HomeScreen(
           modelManagerViewModel = modelManagerViewModel,
@@ -214,7 +237,11 @@ fun GalleryNavHost(
           navigateToChatHistory = { navController.navigate(ROUTE_CHAT_HISTORY) },
           onNewChatClicked = {
             val llmChatTask = modelManagerViewModel.getTaskById(BuiltInTaskId.LLM_CHAT)
-            val firstModel = llmChatTask?.models?.firstOrNull()
+            val downloadStatuses = modelManagerViewModel.uiState.value.modelDownloadStatus
+            val firstModel =
+              llmChatTask?.models?.firstOrNull {
+                it.imported || downloadStatuses[it.name]?.status == ModelDownloadStatusType.SUCCEEDED
+              } ?: llmChatTask?.models?.firstOrNull()
             if (firstModel != null) {
               lastNavigatedModelName = ""
               navController.navigate("$ROUTE_MODEL/${BuiltInTaskId.LLM_CHAT}/${firstModel.name}?autoResume=false")
@@ -375,9 +402,9 @@ fun GalleryNavHost(
           initialState.destination.route?.startsWith(ROUTE_BENCHMARK) == true ||
             initialState.destination.route?.startsWith(ROUTE_MODEL) == true
         ) {
-          null
+          fadeIn(animationSpec = tween(200))
         } else {
-          slideUpEnter()
+          sheetEnter()
         }
       },
       exitTransition = {
@@ -385,11 +412,13 @@ fun GalleryNavHost(
           targetState.destination.route?.startsWith(ROUTE_BENCHMARK) == true ||
             targetState.destination.route?.startsWith(ROUTE_MODEL) == true
         ) {
-          null
+          fadeOut(animationSpec = tween(180))
         } else {
-          slideDownExit()
+          sheetExit()
         }
       },
+      popEnterTransition = { fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) },
+      popExitTransition = { sheetExit() },
     ) { backStackEntry ->
       val startImport = backStackEntry.arguments?.getBoolean("startImport") ?: false
       GlobalModelManager(
@@ -415,8 +444,10 @@ fun GalleryNavHost(
     // Box: Chat history page.
     composable(
       route = ROUTE_CHAT_HISTORY,
-      enterTransition = { slideUpEnter() },
-      exitTransition = { slideDownExit() },
+      enterTransition = { sheetEnter() },
+      exitTransition = { sheetExit() },
+      popEnterTransition = { fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) },
+      popExitTransition = { sheetExit() },
     ) {
       com.google.ai.edge.gallery.ui.home.ChatHistoryScreen(
         navigateUp = {
