@@ -214,6 +214,12 @@ pub fn hardware_compute_memory_budget(profile: DeviceHardwareProfile, model_size
     hardware::compute_memory_budget(&profile, model_size_mb, context_length)
 }
 
+#[uniffi::export]
+pub fn hardware_estimate_toks_per_sec_x10(profile: DeviceHardwareProfile, params_b_x10: u32, is_q4: bool) -> Vec<u32> {
+    let (lo, hi) = hardware::estimate_toks_per_sec_x10(&profile, params_b_x10, is_q4);
+    vec![lo, hi]
+}
+
 // ============================================================================
 // Prompt Engineering, Multi-Family Chat Templates & Context Budget
 // ============================================================================
