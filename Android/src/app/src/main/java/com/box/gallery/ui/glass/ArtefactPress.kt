@@ -22,12 +22,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -110,6 +113,7 @@ class InteractiveHighlight(
   val position: (size: Size, offset: Offset) -> Offset = { _, offset -> offset },
   private val longPressExpand: Boolean = false,
   private val onLongPressExpand: (() -> Unit)? = null,
+  private val shape: Shape? = null,
 ) {
   private val pressInSpec get() = spring(MotionSettings.damping(0.66f), MotionSettings.stiffness(620f), 0.001f)
   private val pressOutSpec get() = spring(MotionSettings.damping(0.5f), MotionSettings.stiffness(380f), 0.001f)
@@ -147,9 +151,14 @@ class InteractiveHighlight(
       val progress = glowAnim.value.fastCoerceIn(0f, 1f)
       val bloom = bloomGlowAnim.value.fastCoerceIn(0f, 1f)
       if (progress > 0f || bloom > 0f) {
+        val outline = shape?.createOutline(size, layoutDirection, this)
+        val autoRadius = minOf(size.minDimension / 2f, 28.dp.toPx())
+        val corner = CornerRadius(autoRadius, autoRadius)
         val s = shader
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && s != null) {
-          drawRect(Color.White.copy(0.08f * progress + 0.05f * bloom), blendMode = BlendMode.Plus)
+          val baseColor = Color.White.copy(0.08f * progress + 0.05f * bloom)
+          if (outline != null) drawOutline(outline, baseColor, blendMode = BlendMode.Plus)
+          else drawRoundRect(baseColor, cornerRadius = corner, blendMode = BlendMode.Plus)
           val p = position(size, positionAnim.value)
           PressGlow.update(
             s,
@@ -158,9 +167,13 @@ class InteractiveHighlight(
             size.minDimension * (1.5f + 0.5f * bloom),
             Offset(p.x.fastCoerceIn(0f, size.width), p.y.fastCoerceIn(0f, size.height)),
           )
-          drawRect(ShaderBrush(s), blendMode = BlendMode.Plus)
+          val brush = ShaderBrush(s)
+          if (outline != null) drawOutline(outline, brush, blendMode = BlendMode.Plus)
+          else drawRoundRect(brush, cornerRadius = corner, blendMode = BlendMode.Plus)
         } else {
-          drawRect(Color.White.copy(0.25f * progress), blendMode = BlendMode.Plus)
+          val fallbackColor = Color.White.copy(0.25f * progress)
+          if (outline != null) drawOutline(outline, fallbackColor, blendMode = BlendMode.Plus)
+          else drawRoundRect(fallbackColor, cornerRadius = corner, blendMode = BlendMode.Plus)
         }
       }
       drawContent()

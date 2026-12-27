@@ -95,11 +95,12 @@ private fun Modifier.glassControl(
   val haptics = LocalHaptics.current
   val currentHaptics by rememberUpdatedState(haptics)
   val hasLongClick by rememberUpdatedState(onLongClick != null)
-  val highlight = remember(scope, bloom) {
+  val highlight = remember(scope, bloom, shape) {
     InteractiveHighlight(
       scope,
       longPressExpand = bloom,
       onLongPressExpand = { if (!hasLongClick) currentHaptics?.play(Feel.Bloom) },
+      shape = shape,
     )
   }
   val overlays = LocalGlassOverlayHost.current
@@ -198,7 +199,7 @@ fun Modifier.glassBar(
   }
   val backdrop = LocalBackdrop.current
   val scope = rememberCoroutineScope()
-  val highlight = remember(scope) { InteractiveHighlight(scope) }
+  val highlight = remember(scope, shape) { InteractiveHighlight(scope, shape = shape) }
   val around = rememberSurroundLuminance()
   val style = if (around != null) GlassSettings.style.adaptiveBase else GlassSettings.style
   val currentEdge by rememberUpdatedState(edge)
