@@ -1,18 +1,20 @@
 //! `box-pure-ui`: Experimental pure-Rust Minimal Studio Liquid Glass UI crate.
 //!
-//! Renders Box's identical 3-tab studio (`Core`, `Image`, `Sound`), all 18
-//! workspaces, interactive Workspace Chat view, concentric glass geometry,
-//! 120 Hz spring + inertial scroll physics, 120 Hz frame-pacer telemetry,
-//! Android JNI/C-ABI surface bridge, and both an RGBA8888 SDF rasterizer and
-//! WGSL `wgpu` shader path directly from Rust — zero Jetpack Compose.
+//! Renders Box's complete 4-screen Minimal Studio experience (3-tab Home,
+//! Workspace Chat, Offline Models Catalog, and Studio Settings), concentric
+//! glass geometry, 120 Hz spring + inertial scroll physics, 120 Hz frame-pacer
+//! telemetry, Android JNI/C-ABI surface bridge, and both an RGBA8888 SDF
+//! rasterizer and WGSL `wgpu` shader path directly from Rust — zero Compose.
 
 pub mod android_bridge;
 pub mod app;
 pub mod font;
 pub mod jni_bridge;
 pub mod layout;
+pub mod models_view;
 pub mod renderer;
 pub mod scroll;
+pub mod settings_view;
 pub mod telemetry;
 pub mod theme;
 
@@ -22,8 +24,10 @@ pub const LIQUID_GLASS_WGSL: &str = include_str!("shaders/liquid_glass.wgsl");
 pub use android_bridge::PureUiSession;
 pub use app::{BoxPureApp, PureRoute};
 pub use layout::{ChatBubble, DrawCommand, FrameScene, HitBox, HitTarget, RectDp};
+pub use models_view::{evaluate_curated_models, ModelFitCard};
 pub use renderer::{LiquidGlassRenderer, PixelSurface};
 pub use scroll::ScrollPhysics;
+pub use settings_view::{PureGlassPreset, PureWallpaper};
 pub use telemetry::{FramePacer, FRAME_BUDGET_120HZ_MS};
 pub use theme::{RgbaColor, Spring1D, StudioTheme};
 
@@ -78,6 +82,44 @@ mod tests {
         let back_hb = chat.hit_boxes.iter().find(|h| h.target == HitTarget::BackButton).unwrap();
         assert!(app.on_tap(back_hb.rect.x + 8.0, back_hb.rect.y + 8.0));
         assert_eq!(app.route, PureRoute::Home);
+    }
+
+    #[test]
+    fn settings_screen_cycles_glass_preset_and_wallpaper_live() {
+        let mut app = BoxPureApp::new(412.0, 915.0);
+        let home = app.tick_frame(1.0 / 120.0);
+        let set_hb = home.hit_boxes.iter().find(|h| h.target == HitTarget::OpenSettings).unwrap();
+        assert!(app.on_tap(set_hb.rect.x + 8.0, set_hb.rect.y + 8.0));
+        assert_eq!(app.route, PureRoute::Settings);
+
+        let settings_scene = app.tick_frame(1.0 / 120.0);
+        let glass_hb = settings_scene.hit_boxes.iter().find(|h| h.target == HitTarget::CycleGlassPreset).unwrap();
+        assert!(app.on_tap(glass_hb.rect.x + 10.0, glass_hb.rect.y + 10.0));
+        assert_eq!(app.glass_preset, PureGlassPreset::Clear);
+
+        let wall_hb = settings_scene.hit_boxes.iter().find(|h| h.target == HitTarget::CycleWallpaper).unwrap();
+        assert!(app.on_tap(wall_hb.rect.x + 10.0, wall_hb.rect.y + 10.0));
+        assert_eq!(app.wallpaper, PureWallpaper::Aurora);
+
+        assert!(app.on_back());
+        assert_eq!(app.route, PureRoute::Home);
+    }
+
+    #[test]
+    fn models_screen_evaluates_real_hardware_fit_and_tok_s() {
+        let mut app = BoxPureApp::new(412.0, 915.0);
+        let home = app.tick_frame(1.0 / 120.0);
+        let mod_hb = home.hit_boxes.iter().find(|h| h.target == HitTarget::OpenModels).unwrap();
+        assert!(app.on_tap(mod_hb.rect.x + 8.0, mod_hb.rect.y + 8.0));
+        assert_eq!(app.route, PureRoute::Models);
+
+        let models_scene = app.tick_frame(1.0 / 120.0);
+        assert!(models_scene.commands.len() > 10);
+
+        let cards = evaluate_curated_models(&app.hardware_profile);
+        assert_eq!(cards.len(), 4);
+        assert!(cards[0].fits_comfortably);
+        assert!(cards[0].toks_hi_x10 > cards[3].toks_hi_x10);
     }
 
     #[test]

@@ -47,6 +47,10 @@ pub enum HitTarget {
     BackButton,
     ThemeToggle,
     SendPrompt,
+    OpenSettings,
+    OpenModels,
+    CycleGlassPreset,
+    CycleWallpaper,
 }
 
 /// Bound hit-box + action pair for touch dispatch.
@@ -90,7 +94,6 @@ pub fn layout_studio_home(
     let content_bottom = grid_top + (rows as f32) * (card_h + gap) + 110.0;
     let max_scroll_dp = (content_bottom - viewport_h).max(0.0);
 
-    // 2-column concentric Liquid Glass workspace cards (scrolled by scroll_y_dp)
     for (idx, ws) in workspaces.iter().enumerate() {
         let col = idx % cols;
         let row = idx / cols;
@@ -139,7 +142,6 @@ pub fn layout_studio_home(
         hit_boxes.push(HitBox { rect, target: HitTarget::Workspace(ws.id.clone()) });
     }
 
-    // Top studio header + theme toggle pill (rendered above scrolled cards)
     commands.push(DrawCommand::TextRun { x: pad, y: 52.0, text: "Box".to_string(), size_dp: 28.0, color: theme.ink_primary, bold: true });
     commands.push(DrawCommand::TextRun {
         x: pad,
@@ -161,7 +163,26 @@ pub fn layout_studio_home(
     });
     hit_boxes.push(HitBox { rect: toggle_rect, target: HitTarget::ThemeToggle });
 
-    // Floating bottom 3-tab Liquid Glass dock (Core / Image / Sound)
+    let settings_rect = RectDp { x: toggle_rect.x - 52.0, y: 40.0, w: 44.0, h: 44.0 };
+    commands.push(DrawCommand::LiquidGlassCard {
+        rect: settings_rect,
+        radius_dp: 22.0,
+        fill: theme.surface_glass,
+        rim: theme.hairline_rim,
+        blur_dp: theme.blur_radius_dp,
+        refraction: theme.refraction_index,
+    });
+    hit_boxes.push(HitBox { rect: settings_rect, target: HitTarget::OpenSettings });
+
+    let models_rect = RectDp { x: settings_rect.x - 74.0, y: 44.0, w: 66.0, h: 36.0 };
+    commands.push(DrawCommand::BadgePill {
+        rect: models_rect,
+        label: "Models".to_string(),
+        fill: theme.surface_elevated,
+        ink: theme.ink_primary,
+    });
+    hit_boxes.push(HitBox { rect: models_rect, target: HitTarget::OpenModels });
+
     let dock_w = (viewport_w - 48.0).clamp(240.0, 360.0);
     let dock_h = 62.0;
     let dock_rect = RectDp { x: (viewport_w - dock_w) * 0.5, y: viewport_h - dock_h - 24.0, w: dock_w, h: dock_h };
@@ -244,7 +265,6 @@ pub fn layout_workspace_chat(
 
     let max_scroll_dp = (cursor_y + 96.0 - viewport_h).max(0.0);
 
-    // Top frosted header with Back pill + workspace title
     let back_rect = RectDp { x: pad, y: 40.0, w: 72.0, h: 38.0 };
     commands.push(DrawCommand::LiquidGlassCard {
         rect: back_rect,
@@ -273,7 +293,6 @@ pub fn layout_workspace_chat(
         bold: true,
     });
 
-    // Bottom floating prompt composer bar + Send button
     let bar_h = 54.0;
     let bar_y = viewport_h - bar_h - 20.0;
     let send_w = 72.0;
