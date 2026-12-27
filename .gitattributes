@@ -1,0 +1,29 @@
+# Box — GitHub Linguist classification
+# Highlights Box's first-party Rust core (engine/) and thin Android/UniFFI host bridge
+# by excluding upstream vendored runtimes, UI presentation kits, build scripts, and docs.
+
+# Upstream Google AI Edge Gallery runtime & native JNI glue
+Android/src/app/src/main/java/com/google/** linguist-vendored
+Android/src/llama-cpp/** linguist-vendored
+Android/src/app/src/main/cpp/** linguist-vendored
+
+# Android Compose UI presentation kit & screens
+Android/src/app/src/main/java/com/box/gallery/ui/** linguist-vendored
+Android/src/app/src/main/java/com/box/gallery/features/** linguist-vendored
+
+# Generated UniFFI bindings, protobufs, tests, assets, and Gradle build files
+Android/src/app/src/main/java/uniffi/** linguist-generated=true
+Android/src/app/src/main/assets/** linguist-vendored
+Android/src/app/src/androidTest/** linguist-vendored
+Android/src/app/src/test/** linguist-vendored
+Android/src/**/*.kts linguist-generated=true
+Android/src/**/*.java linguist-vendored
+Android/src/**/CMakeLists.txt linguist-vendored
+Android/src/gradlew linguist-vendored
+Android/src/gradlew.bat linguist-vendored
+*.proto linguist-generated=true
+
+# Documentation, website, and bundled skill templates
+docs/** linguist-documentation
+skills/** linguist-documentation
+*.md linguist-documentation
