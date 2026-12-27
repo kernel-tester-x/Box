@@ -278,6 +278,7 @@ fun ChatPanel(
           .background(MaterialTheme.colorScheme.background),
       ) {
         val cdChatPanel = stringResource(R.string.cd_chat_panel)
+        val bubbleBorderRadius = dimensionResource(R.dimen.chat_bubble_corner_radius)
         LazyColumn(
           modifier =
             Modifier.fillMaxSize().nestedScroll(nestedScrollConnection).semantics {
@@ -290,7 +291,11 @@ fun ChatPanel(
           ),
           verticalArrangement = Arrangement.Top,
         ) {
-          itemsIndexed(messages) { index, message ->
+          itemsIndexed(
+            items = messages,
+            key = { index, message -> "${index}_${message.side}_${message.type}" },
+            contentType = { _, message -> message.type },
+          ) { index, message ->
             val imageHistoryCurIndex = remember { mutableIntStateOf(0) }
             var showCopyButton by remember { mutableStateOf(false) }
             var hAlign: Alignment.Horizontal = Alignment.End
@@ -321,7 +326,6 @@ fun ChatPanel(
             if (message.type == ChatMessageType.IMAGE) {
               backgroundColor = Color.Transparent
             }
-            val bubbleBorderRadius = dimensionResource(R.dimen.chat_bubble_corner_radius)
 
             Column(
               modifier =

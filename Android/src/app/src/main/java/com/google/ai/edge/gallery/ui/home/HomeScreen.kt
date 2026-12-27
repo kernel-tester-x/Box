@@ -72,6 +72,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -510,6 +511,7 @@ private fun TaskBentoPager(
 ) {
   HorizontalPager(
     state = pagerState,
+    beyondViewportPageCount = 1,
     verticalAlignment = Alignment.Top,
     contentPadding = PaddingValues(horizontal = 20.dp),
     pageSpacing = 12.dp,
@@ -518,8 +520,8 @@ private fun TaskBentoPager(
     val tasks = tasksByCategories[category.id] ?: emptyList()
 
     // Artefact 2-column staggered bento layout with uneven heights (188dp / 168dp rhythm)
-    val leftTasks = tasks.filterIndexed { i, _ -> i % 2 == 0 }
-    val rightTasks = tasks.filterIndexed { i, _ -> i % 2 == 1 }
+    val leftTasks = remember(tasks) { tasks.filterIndexed { i, _ -> i % 2 == 0 } }
+    val rightTasks = remember(tasks) { tasks.filterIndexed { i, _ -> i % 2 == 1 } }
 
     Row(
       modifier = Modifier.fillMaxWidth(),
@@ -531,12 +533,14 @@ private fun TaskBentoPager(
       ) {
         leftTasks.forEachIndexed { colIdx, task ->
           val globalIdx = colIdx * 2
-          ArtefactTaskBentoCard(
-            task = task,
-            index = globalIdx,
-            tall = colIdx % 2 == 0,
-            onClick = { navigateToTaskScreen(task) },
-          )
+          key(task.id) {
+            ArtefactTaskBentoCard(
+              task = task,
+              index = globalIdx,
+              tall = colIdx % 2 == 0,
+              onClick = { navigateToTaskScreen(task) },
+            )
+          }
         }
       }
       Column(
@@ -545,12 +549,14 @@ private fun TaskBentoPager(
       ) {
         rightTasks.forEachIndexed { colIdx, task ->
           val globalIdx = colIdx * 2 + 1
-          ArtefactTaskBentoCard(
-            task = task,
-            index = globalIdx,
-            tall = colIdx % 2 == 1,
-            onClick = { navigateToTaskScreen(task) },
-          )
+          key(task.id) {
+            ArtefactTaskBentoCard(
+              task = task,
+              index = globalIdx,
+              tall = colIdx % 2 == 1,
+              onClick = { navigateToTaskScreen(task) },
+            )
+          }
         }
       }
     }
