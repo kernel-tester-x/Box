@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import java.util.Base64
+
 plugins {
   alias(libs.plugins.android.application)
   // Note: set apply to true to enable google-services (requires google-services.json).
@@ -58,7 +60,7 @@ android {
       if (b64File.exists()) {
         val ksFile = layout.buildDirectory.file("box-debug.keystore").get().asFile
         ksFile.parentFile.mkdirs()
-        ksFile.writeBytes(java.util.Base64.getMimeDecoder().decode(b64File.readText()))
+        ksFile.writeBytes(Base64.getMimeDecoder().decode(b64File.readText()))
         storeFile = ksFile
         storePassword = "android"
         keyAlias = "androiddebugkey"
