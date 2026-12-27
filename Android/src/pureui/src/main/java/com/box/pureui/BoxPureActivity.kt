@@ -48,9 +48,15 @@ class BoxPureActivity : Activity() {
   private lateinit var promptInput: EditText
 
   private val inferenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-  private val smolLm = SmolLM()
+  private var smolLm: SmolLM? = null
   private var loadedModelPath: String? = null
   private var inferenceJob: Job? = null
+
+  private fun getOrCreateSmolLm(): SmolLM {
+    val existing = smolLm
+    if (existing != null) return existing
+    return SmolLM().also { smolLm = it }
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -61,7 +67,7 @@ class BoxPureActivity : Activity() {
     }
     requestHighestRefreshRate()
 
-    val root = FrameLayout(this)
+    val root = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#11100F")) }
     surfaceHost =
       BoxPureSurfaceHost(
         context = this,
@@ -274,11 +280,12 @@ class BoxPureActivity : Activity() {
       inferenceScope.launch {
         try {
           if (modelPath != null && File(modelPath).exists()) {
-            if (loadedModelPath != modelPath || !smolLm.isLoaded()) {
-              if (smolLm.isLoaded()) {
-                smolLm.close()
+            val engine = getOrCreateSmolLm()
+            if (loadedModelPath != modelPath || !engine.isLoaded()) {
+              if (engine.isLoaded()) {
+                engine.close()
               }
-              smolLm.load(
+              engine.load(
                 modelPath = modelPath,
                 params =
                   SmolLM.InferenceParams(
@@ -290,7 +297,7 @@ class BoxPureActivity : Activity() {
               )
               loadedModelPath = modelPath
             }
-            smolLm.getResponseAsFlow(prompt).collect { token ->
+            engine.getResponseAsFlow(prompt).collect { token ->
               ensureActive()
               surfaceHost.appendToken(token)
             }
@@ -324,7 +331,7 @@ class BoxPureActivity : Activity() {
   override fun onDestroy() {
     inferenceJob?.cancel()
     inferenceScope.cancel()
-    runCatching { smolLm.close() }
+    runCatching { smolLm?.close() }
     super.onDestroy()
   }
 

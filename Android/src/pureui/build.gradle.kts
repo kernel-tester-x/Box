@@ -16,8 +16,8 @@ android {
     applicationId = "com.box.pureui"
     minSdk = 35
     targetSdk = 37
-    versionCode = 201
-    versionName = "2.0.0-pure.2"
+    versionCode = 202
+    versionName = "2.0.0-pure.3"
 
     ndk {
       abiFilters += "arm64-v8a"

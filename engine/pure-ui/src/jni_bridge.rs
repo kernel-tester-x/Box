@@ -111,12 +111,13 @@ mod android_jni_exports {
     use std::ffi::c_void;
     use std::os::raw::c_char;
 
-    // Standard JNI 1.4+ function table indices:
+    // Standard JNI 1.4+ function table indices (verified against Oracle JNI spec):
     // 167 = NewStringUTF(JNIEnv*, const char*) -> jstring
     // 169 = GetStringUTFChars(JNIEnv*, jstring, jboolean*) -> const char*
     // 170 = ReleaseStringUTFChars(JNIEnv*, jstring, const char*)
-    // 229 = GetDirectBufferAddress(JNIEnv*, jobject) -> void*
-    // 230 = GetDirectBufferCapacity(JNIEnv*, jobject) -> jlong
+    // 229 = NewDirectByteBuffer(JNIEnv*, void*, jlong) -> jobject
+    // 230 = GetDirectBufferAddress(JNIEnv*, jobject) -> void*
+    // 231 = GetDirectBufferCapacity(JNIEnv*, jobject) -> jlong
     type NewStringUtfFn = unsafe extern "system" fn(*mut *const *const c_void, *const c_char) -> *mut c_void;
     type GetStringUtfCharsFn = unsafe extern "system" fn(*mut *const *const c_void, *mut c_void, *mut u8) -> *const c_char;
     type ReleaseStringUtfCharsFn = unsafe extern "system" fn(*mut *const *const c_void, *mut c_void, *const c_char);
@@ -304,8 +305,8 @@ mod android_jni_exports {
             return 0;
         }
         let vtable = *env;
-        let get_addr: GetDirectBufferAddressFn = std::mem::transmute(*vtable.add(229));
-        let get_cap: GetDirectBufferCapacityFn = std::mem::transmute(*vtable.add(230));
+        let get_addr: GetDirectBufferAddressFn = std::mem::transmute(*vtable.add(230));
+        let get_cap: GetDirectBufferCapacityFn = std::mem::transmute(*vtable.add(231));
         let dst = get_addr(env, direct_buffer) as *mut u8;
         let cap = get_cap(env, direct_buffer);
         if dst.is_null() || cap <= 0 {
