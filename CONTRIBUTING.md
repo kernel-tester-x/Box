@@ -33,3 +33,5 @@ CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=1
 2. Add unit tests for every new Rust function or bug fix.
 3. Never introduce network telemetry, analytics SDKs, or cloud-only dependencies.
 4. Keep UI changes aligned with the Minimal Studio Liquid Glass design language.
+
+> Current first-party core breakdown: 13 Rust modules (134 KB, 32 unit tests) + thin Android/UniFFI host bridge (27 KB).
