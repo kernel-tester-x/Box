@@ -161,6 +161,27 @@ class MainActivity : FragmentActivity() {
       window.isNavigationBarContrastEnforced = false
     }
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    requestHighestRefreshRate()
+  }
+
+  private fun requestHighestRefreshRate() {
+    runCatching {
+      val currentDisplay = display ?: return
+      val currentMode = currentDisplay.mode
+      val bestMode =
+        currentDisplay.supportedModes
+          .filter {
+            it.physicalWidth == currentMode.physicalWidth &&
+              it.physicalHeight == currentMode.physicalHeight
+          }
+          .maxByOrNull { it.refreshRate } ?: return
+      if (bestMode.modeId != currentMode.modeId) {
+        val attrs = window.attributes
+        attrs.preferredDisplayModeId = bestMode.modeId
+        window.attributes = attrs
+        Log.d(TAG, "Enabled high refresh rate mode: ${bestMode.refreshRate} Hz")
+      }
+    }
   }
 
   override fun onNewIntent(intent: Intent) {

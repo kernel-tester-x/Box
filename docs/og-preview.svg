@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="28%" r="65%">
+      <stop offset="0%" stop-color="#3A2820" stop-opacity="0.72"/>
+      <stop offset="50%" stop-color="#1A1715" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#100E0D" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E5D8D3" stop-opacity="0.16"/>
+      <stop offset="50%" stop-color="#C48A6A" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#E5D8D3" stop-opacity="0.02"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="#100E0D"/>
+  <rect width="1200" height="630" fill="url(#glow)"/>
+  <rect x="64" y="64" width="1072" height="502" rx="32" fill="#1A1715" stroke="#E5D8D3" stroke-opacity="0.14" stroke-width="1.5"/>
+  <rect x="64" y="64" width="1072" height="502" rx="32" fill="url(#glass)"/>
+
+  <!-- Minimal Studio Box Emblem -->
+  <rect x="120" y="128" width="64" height="64" rx="18" fill="#25201D" stroke="#E5D8D3" stroke-opacity="0.22"/>
+  <path d="M152 143L169 152.5V171.5L152 181L135 171.5V152.5L152 143Z" stroke="#E5D8D3" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M152 162L169 152.5M152 162L135 152.5M152 162V181" stroke="#C48A6A" stroke-width="2" stroke-linecap="round"/>
+
+  <text x="206" y="156" fill="#C48A6A" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="600" letter-spacing="2.4">PUBLIC RELEASE · V1.0.0</text>
+  <text x="206" y="185" fill="#E5D8D3" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="600">Box — Offline AI Studio for Android</text>
+
+  <text x="120" y="305" fill="#F4ECE8" font-family="system-ui, -apple-system, sans-serif" font-size="68" font-weight="600" letter-spacing="-1.8">Private intelligence,</text>
+  <text x="120" y="382" fill="#C48A6A" font-family="system-ui, -apple-system, sans-serif" font-size="68" font-weight="600" letter-spacing="-1.8">forged in Rust.</text>
+
+  <text x="120" y="452" fill="#A99C96" font-family="system-ui, -apple-system, sans-serif" font-size="24">18 workspaces · 16 KB UniFFI core · 120 Hz Minimal Studio Liquid Glass</text>
+
+  <rect x="120" y="488" width="166" height="40" rx="20" fill="#25201D" stroke="#E5D8D3" stroke-opacity="0.16"/>
+  <text x="148" y="513" fill="#E5D8D3" font-family="ui-monospace, monospace" font-size="15">arm64-v8a</text>
+
+  <rect x="302" y="488" width="184" height="40" rx="20" fill="#25201D" stroke="#E5D8D3" stroke-opacity="0.16"/>
+  <text x="330" y="513" fill="#E5D8D3" font-family="ui-monospace, monospace" font-size="15">Zero Network</text>
+
+  <rect x="502" y="488" width="214" height="40" rx="20" fill="#25201D" stroke="#E5D8D3" stroke-opacity="0.16"/>
+  <text x="530" y="513" fill="#E5D8D3" font-family="ui-monospace, monospace" font-size="15">SQLCipher AES-256</text>
+</svg>

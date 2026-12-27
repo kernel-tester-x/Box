@@ -38,7 +38,7 @@
     <!-- Required for resurfacing notifications after boot -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Required for GCM message handling -->
-    <uses-permission android:name="com.google.android.c2dm.permission.RECEIVE" />
+    <uses-permission android:name="android.permission.c2dm.permission.RECEIVE" />
     <!-- Required for registering with Chime properly -->
     <uses-permission android:name="com.google.android.providers.gsf.permission.READ_GSERVICES" />
     <!-- Required before JellyBean MR1, optional for newer versions of Android. -->
@@ -53,7 +53,8 @@
     <application
         android:name="com.box.gallery.GalleryApplication"
         android:allowBackup="false"
-        android:hasFragileUserData="true"
+        android:hasFragileUserData="false"
+        android:hardwareAccelerated="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:networkSecurityConfig="@xml/network_security_config"

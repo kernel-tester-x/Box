@@ -111,9 +111,12 @@ object LlmChatModelHelper : LlmModelHelper {
         audioBackend = if (shouldEnableAudio) Backend.CPU() else null, // must be CPU for Gemma 3n
         maxNumTokens = maxTokens,
         cacheDir =
-          if (modelPath.startsWith("/data/local/tmp"))
+          if (modelPath.startsWith("/data/local/tmp")) {
             context.getExternalFilesDir(null)?.absolutePath
-          else null,
+          } else {
+            val baseCache = context.codeCacheDir ?: context.cacheDir
+            java.io.File(baseCache, "litert_lm_cache").apply { mkdirs() }.absolutePath
+          },
       )
 
     // Create an instance of LiteRT LM engine and conversation.

@@ -1,0 +1,1258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Box v1.0.0 — Offline AI Studio for Android</title>
+  <meta name="description" content="Private, on-device AI studio for Android. 18 workspaces across Core, Image, and Sound, powered by a 16 KB Rust + UniFFI engine and 120 Hz Minimal Studio Liquid Glass." />
+  <meta name="theme-color" content="#100E0D" />
+  <link rel="canonical" href="https://kernel-tester-x.github.io/Box/" />
+
+  <!-- Open Graph & Social -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Box v1.0.0 — Offline AI Studio for Android" />
+  <meta property="og:description" content="Private intelligence, forged in Rust. 18 on-device workspaces, 16 KB UniFFI core, SQLCipher encryption, and 120 Hz Liquid Glass." />
+  <meta property="og:url" content="https://kernel-tester-x.github.io/Box/" />
+  <meta property="og:image" content="https://kernel-tester-x.github.io/Box/og-preview.svg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Box v1.0.0 — Offline AI Studio for Android" />
+  <meta name="twitter:description" content="Private intelligence, forged in Rust. Direct arm64-v8a APK release." />
+  <meta name="twitter:image" content="https://kernel-tester-x.github.io/Box/og-preview.svg" />
+
+  <!-- Minimal Studio SVG Favicon -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23100E0D'/%3E%3Cpath d='M32 14L48 23V41L32 50L16 41V23L32 14Z' fill='none' stroke='%23E5D8D3' stroke-width='3' stroke-linejoin='round'/%3E%3Cpath d='M32 32L48 23M32 32L16 23M32 32V50' stroke='%23C48A6A' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
+
+  <!-- Typography: Instrument Serif (display) + Inter (UI) + JetBrains Mono (metrics/ABI) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg-canvas: oklch(15.2% 0.007 52);
+      --bg-surface: oklch(19.4% 0.009 52);
+      --bg-elevated: oklch(23.6% 0.011 52);
+      --bg-glass: oklch(21.5% 0.011 52 / 0.72);
+      --bg-glass-hover: oklch(25.5% 0.013 52 / 0.84);
+
+      --ink-primary: oklch(93.5% 0.012 52);
+      --ink-secondary: oklch(74.5% 0.014 52);
+      --ink-muted: oklch(58.5% 0.012 52);
+
+      --accent: oklch(70.5% 0.092 48);
+      --accent-soft: oklch(70.5% 0.092 48 / 0.14);
+      --accent-border: oklch(70.5% 0.092 48 / 0.36);
+
+      --border-subtle: oklch(92% 0.015 52 / 0.10);
+      --border-strong: oklch(92% 0.015 52 / 0.19);
+      --specular-top: oklch(96% 0.015 52 / 0.14);
+
+      --text-xs: 0.75rem;
+      --text-sm: 0.875rem;
+      --text-base: 1rem;
+      --text-h2: clamp(1.75rem, 3vw, 2.5rem);
+      --text-hero: clamp(2.5rem, 5.4vw, 4.15rem);
+
+      --r-outer: 24px;
+      --b-width: 1px;
+      --pad-shell: 8px;
+      --r-inner: max(12px, calc(var(--r-outer) - var(--b-width) - var(--pad-shell)));
+      --r-pill: 9999px;
+
+      --shadow-card:
+        0 1px 0 0 var(--specular-top) inset,
+        0 8px 24px -12px oklch(6% 0.02 48 / 0.65),
+        0 20px 48px -24px oklch(6% 0.02 48 / 0.55);
+      --shadow-phone:
+        0 1px 0 0 oklch(96% 0.02 52 / 0.22) inset,
+        0 32px 72px -18px oklch(5% 0.025 48 / 0.85),
+        0 12px 28px -10px oklch(8% 0.025 48 / 0.6);
+
+      --ease-out-expo: cubic-bezier(0.19, 1, 0.22, 1);
+      --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+      --font-display: "Instrument Serif", Georgia, serif;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--bg-canvas);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100svh;
+      overflow-x: clip;
+      background-color: var(--bg-canvas);
+      background-image:
+        radial-gradient(
+          75% 50% at 50% 0%,
+          oklch(26% 0.036 48 / 0.42) 0%,
+          oklch(23% 0.028 48 / 0.28) 18%,
+          oklch(20% 0.019 50 / 0.16) 38%,
+          oklch(17.5% 0.012 52 / 0.07) 62%,
+          oklch(15.2% 0.007 52 / 0) 100%
+        );
+      line-height: 1.55;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: 0;
+      cursor: pointer;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+      border-radius: 8px;
+    }
+
+    .mono-num {
+      font-family: var(--font-mono);
+      font-variant-numeric: slashed-zero tabular-nums;
+    }
+
+    .container {
+      width: min(1120px, 100% - 40px);
+      margin-inline: auto;
+    }
+
+    .site-header {
+      position: sticky;
+      top: 16px;
+      z-index: 40;
+      padding-inline: 20px;
+      pointer-events: none;
+    }
+
+    .nav-shell {
+      pointer-events: auto;
+      width: min(1120px, 100%);
+      margin-inline: auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 8px 10px 8px 18px;
+      border-radius: var(--r-pill);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-glass);
+      backdrop-filter: blur(20px) saturate(140%);
+      -webkit-backdrop-filter: blur(20px) saturate(140%);
+      box-shadow: var(--shadow-card);
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: var(--text-base);
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+    }
+
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .nav-link {
+      padding: 8px 14px;
+      border-radius: var(--r-pill);
+      font-size: var(--text-sm);
+      font-weight: 400;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+      transition: color 180ms ease, background-color 180ms ease;
+    }
+
+    .nav-link:hover {
+      color: var(--ink-primary);
+      background: oklch(92% 0.015 52 / 0.06);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 0 20px;
+      border-radius: var(--r-pill);
+      font-size: var(--text-sm);
+      font-weight: 500;
+      white-space: nowrap;
+      transition: transform 180ms var(--ease-out-expo), background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn-primary {
+      background: var(--ink-primary);
+      color: var(--bg-canvas);
+      box-shadow: 0 1px 0 oklch(100% 0 0 / 0.35) inset, 0 8px 20px -8px oklch(70% 0.09 48 / 0.45);
+    }
+
+    .btn-primary:hover {
+      background: oklch(98% 0.008 52);
+      transform: translateY(-1px);
+    }
+
+    .btn-glass {
+      background: var(--bg-elevated);
+      color: var(--ink-primary);
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 1px 0 var(--specular-top) inset;
+    }
+
+    .btn-glass:hover {
+      background: var(--bg-glass-hover);
+      border-color: var(--accent-border);
+      transform: translateY(-1px);
+    }
+
+    .btn-compact {
+      min-height: 38px;
+      padding: 0 16px;
+    }
+
+    .hero {
+      min-height: calc(100svh - 80px);
+      display: grid;
+      align-items: center;
+      padding: 56px 0 84px;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+      gap: clamp(36px, 5vw, 72px);
+      align-items: center;
+    }
+
+    .release-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 14px 6px 8px;
+      border-radius: var(--r-pill);
+      border: 1px solid var(--accent-border);
+      background: var(--accent-soft);
+      font-size: var(--text-xs);
+      font-weight: 500;
+      color: var(--ink-primary);
+      white-space: nowrap;
+      margin-bottom: 24px;
+    }
+
+    .release-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 4px oklch(70.5% 0.092 48 / 0.22);
+    }
+
+    h1 {
+      margin: 0 0 20px;
+      font-family: var(--font-display);
+      font-size: var(--text-hero);
+      font-weight: 400;
+      line-height: 1.03;
+      letter-spacing: -0.02em;
+      color: var(--ink-primary);
+      text-wrap: balance;
+    }
+
+    h1 em {
+      font-style: italic;
+      color: var(--accent);
+    }
+
+    .hero-lead {
+      margin: 0 0 32px;
+      max-width: 52ch;
+      font-size: var(--text-base);
+      font-weight: 400;
+      color: var(--ink-secondary);
+      text-wrap: pretty;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+
+    .apk-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      max-width: 100%;
+      padding: 8px 10px 8px 14px;
+      border-radius: var(--r-inner);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      font-size: var(--text-xs);
+      color: var(--ink-secondary);
+    }
+
+    .apk-filename {
+      display: inline-flex;
+      min-width: 0;
+      color: var(--ink-primary);
+    }
+
+    .apk-filename .start {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .apk-filename .end {
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+
+    .copy-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 32px;
+      padding: 0 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+      font-size: var(--text-xs);
+      font-weight: 500;
+      color: var(--ink-primary);
+      white-space: nowrap;
+      transition: border-color 180ms ease, background-color 180ms ease, transform 180ms var(--ease-spring);
+    }
+
+    .copy-btn:hover {
+      border-color: var(--accent-border);
+      background: var(--bg-glass-hover);
+    }
+
+    .copy-btn.is-copied {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      animation: pulseConfirm 380ms var(--ease-out-expo);
+    }
+
+    @keyframes pulseConfirm {
+      0% { transform: scale(1); }
+      40% { transform: scale(1.06); }
+      100% { transform: scale(1); }
+    }
+
+    .icon-swap {
+      position: relative;
+      width: 14px;
+      height: 14px;
+      display: inline-grid;
+      place-items: center;
+    }
+
+    .icon-swap svg {
+      position: absolute;
+      inset: 0;
+      transition: opacity 220ms ease, filter 220ms ease, transform 220ms var(--ease-out-expo);
+    }
+
+    .icon-swap .icon-check {
+      opacity: 0;
+      filter: blur(4px);
+      transform: scale(0.7);
+    }
+
+    .is-copied .icon-swap .icon-copy {
+      opacity: 0;
+      filter: blur(4px);
+      transform: scale(0.7);
+    }
+
+    .is-copied .icon-swap .icon-check {
+      opacity: 1;
+      filter: blur(0);
+      transform: scale(1);
+      color: var(--accent);
+    }
+
+    .phone-stage {
+      perspective: 1100px;
+      display: grid;
+      place-items: center;
+    }
+
+    .phone-frame {
+      position: relative;
+      width: min(352px, 100%);
+      padding: 10px;
+      border-radius: 38px;
+      border: 1px solid var(--border-strong);
+      background: linear-gradient(155deg, oklch(25% 0.012 52), oklch(17% 0.008 52));
+      box-shadow: var(--shadow-phone);
+      transform-style: preserve-3d;
+      transition: transform 260ms var(--ease-out-expo);
+      will-change: transform;
+    }
+
+    .phone-sheen {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(
+        280px circle at var(--mx, 50%) var(--my, 30%),
+        oklch(96% 0.02 52 / 0.14) 0%,
+        oklch(96% 0.02 52 / 0.04) 40%,
+        transparent 75%
+      );
+      transition: opacity 280ms ease;
+    }
+
+    .phone-frame:hover .phone-sheen {
+      opacity: 1;
+    }
+
+    .phone-screen {
+      position: relative;
+      border-radius: 27px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-canvas);
+      padding: 18px 16px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow: hidden;
+    }
+
+    .phone-statusbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: var(--text-xs);
+      color: var(--ink-muted);
+      padding-inline: 4px;
+    }
+
+    .phone-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-inline: 2px;
+    }
+
+    .phone-title {
+      font-size: var(--text-base);
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .hz-badge {
+      padding: 3px 9px;
+      border-radius: var(--r-pill);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent);
+      font-size: var(--text-xs);
+      font-weight: 500;
+    }
+
+    .studio-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      padding: 4px;
+      border-radius: 14px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .studio-tab {
+      min-height: 34px;
+      border-radius: 10px;
+      font-size: var(--text-xs);
+      font-weight: 500;
+      color: var(--ink-secondary);
+      transition: background-color 200ms ease, color 200ms ease;
+    }
+
+    .studio-tab[aria-selected="true"] {
+      background: var(--bg-elevated);
+      color: var(--ink-primary);
+      box-shadow: 0 1px 0 var(--specular-top) inset;
+    }
+
+    .phone-cards {
+      display: grid;
+      gap: 8px;
+      min-height: 236px;
+      transition: opacity 180ms ease, transform 220ms var(--ease-out-expo);
+    }
+
+    .phone-cards.is-switching {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+
+    .mini-card {
+      padding: 12px 13px;
+      border-radius: 15px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .mini-card-title {
+      font-size: var(--text-sm);
+      font-weight: 500;
+      color: var(--ink-primary);
+    }
+
+    .mini-card-sub {
+      font-size: var(--text-xs);
+      color: var(--ink-muted);
+      margin-top: 2px;
+    }
+
+    .tag-rust {
+      padding: 3px 8px;
+      border-radius: var(--r-pill);
+      background: oklch(70.5% 0.092 48 / 0.14);
+      color: var(--accent);
+      font-size: var(--text-xs);
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .tag-ai {
+      padding: 3px 8px;
+      border-radius: var(--r-pill);
+      background: oklch(92% 0.015 52 / 0.08);
+      color: var(--ink-secondary);
+      font-size: var(--text-xs);
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .phone-dock {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      border-radius: 16px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-glass);
+      font-size: var(--text-xs);
+      color: var(--ink-secondary);
+    }
+
+    .metrics-strip {
+      padding: 20px 0 72px;
+    }
+
+    .metrics-shell {
+      padding: var(--pad-shell);
+      border-radius: var(--r-outer);
+      border: var(--b-width) solid var(--border-subtle);
+      background: var(--bg-surface);
+      box-shadow: var(--shadow-card);
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: var(--pad-shell);
+    }
+
+    .metric-cell {
+      padding: 20px;
+      border-radius: var(--r-inner);
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .metric-value {
+      font-size: var(--text-h2);
+      font-weight: 500;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+      color: var(--ink-primary);
+      margin-bottom: 6px;
+    }
+
+    .metric-label {
+      font-size: var(--text-sm);
+      color: var(--ink-secondary);
+    }
+
+    section.block {
+      padding: 72px 0;
+    }
+
+    .section-eyebrow {
+      font-size: var(--text-xs);
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 12px;
+    }
+
+    h2 {
+      margin: 0 0 14px;
+      font-family: var(--font-display);
+      font-size: var(--text-h2);
+      font-weight: 400;
+      line-height: 1.1;
+      letter-spacing: -0.015em;
+      color: var(--ink-primary);
+      text-wrap: balance;
+    }
+
+    .section-desc {
+      margin: 0 0 36px;
+      max-width: 58ch;
+      font-size: var(--text-base);
+      color: var(--ink-secondary);
+      text-wrap: pretty;
+    }
+
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .studio-column {
+      padding: var(--pad-shell);
+      border-radius: var(--r-outer);
+      border: var(--b-width) solid var(--border-subtle);
+      background: var(--bg-surface);
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: var(--pad-shell);
+    }
+
+    .studio-col-head {
+      padding: 16px 16px 10px;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+    }
+
+    .studio-col-head h3 {
+      margin: 0;
+      font-size: var(--text-base);
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .studio-col-count {
+      font-size: var(--text-xs);
+      color: var(--ink-muted);
+    }
+
+    .workspace-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 6px;
+    }
+
+    .workspace-item {
+      padding: 12px 14px;
+      border-radius: var(--r-inner);
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: var(--text-sm);
+    }
+
+    .tuning-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .tuning-card {
+      padding: 24px;
+      border-radius: var(--r-outer);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      box-shadow: var(--shadow-card);
+    }
+
+    .tuning-card h3 {
+      margin: 0 0 8px;
+      font-size: var(--text-base);
+      font-weight: 600;
+      color: var(--ink-primary);
+    }
+
+    .tuning-card p {
+      margin: 0;
+      font-size: var(--text-sm);
+      color: var(--ink-secondary);
+      text-wrap: pretty;
+    }
+
+    .tuning-stat {
+      display: inline-block;
+      margin-bottom: 14px;
+      padding: 4px 10px;
+      border-radius: var(--r-pill);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent);
+      font-size: var(--text-xs);
+      font-weight: 500;
+    }
+
+    .manifesto {
+      padding: 44px;
+      border-radius: var(--r-outer);
+      border: 1px solid var(--border-subtle);
+      background:
+        linear-gradient(
+          180deg,
+          oklch(22% 0.012 52 / 0.85) 0%,
+          oklch(19.4% 0.009 52 / 0.92) 55%,
+          oklch(17.5% 0.008 52) 100%
+        );
+      box-shadow: var(--shadow-card);
+    }
+
+    .manifesto blockquote {
+      margin: 0 0 18px;
+      font-family: var(--font-display);
+      font-size: var(--text-h2);
+      line-height: 1.22;
+      color: var(--ink-primary);
+      hanging-punctuation: first;
+      text-indent: -0.36em;
+      padding-left: 0.36em;
+      max-width: 34ch;
+    }
+
+    .manifesto figcaption {
+      font-size: var(--text-sm);
+      color: var(--ink-muted);
+    }
+
+    footer {
+      padding: 48px 0 64px;
+      border-top: 1px solid var(--border-subtle);
+      margin-top: 40px;
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      font-size: var(--text-sm);
+      color: var(--ink-muted);
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+    }
+
+    .footer-links a:hover {
+      color: var(--ink-primary);
+    }
+
+    .reveal {
+      clip-path: inset(0 0 14% 0 round var(--r-outer));
+      opacity: 0;
+      transform: translateY(18px);
+      transition:
+        clip-path 720ms var(--ease-out-expo),
+        opacity 640ms var(--ease-out-expo),
+        transform 720ms var(--ease-out-expo);
+    }
+
+    .reveal.is-visible {
+      clip-path: inset(0 0 0% 0 round var(--r-outer));
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 920px) {
+      .hero-grid,
+      .workspace-grid,
+      .tuning-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .metrics-shell {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .nav-links {
+        display: none;
+      }
+
+      .manifesto {
+        padding: 28px 24px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+
+      .reveal {
+        clip-path: none;
+        opacity: 1;
+        transform: none;
+        transition: none;
+      }
+
+      .phone-frame,
+      .btn,
+      .copy-btn {
+        transition: none;
+        animation: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <nav class="nav-shell" aria-label="Primary">
+      <a href="#top" class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <path d="M12 2.5L20.5 7.4V16.6L12 21.5L3.5 16.6V7.4L12 2.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+            <path d="M12 12L20.5 7.4M12 12L3.5 7.4M12 12V21.5" stroke="#C48A6A" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span>Box</span>
+      </a>
+
+      <div class="nav-links">
+        <a class="nav-link" href="#workspaces">Workspaces</a>
+        <a class="nav-link" href="#performance">Performance</a>
+        <a class="nav-link" href="#architecture">Rust Core</a>
+        <a class="nav-link" href="https://github.com/kernel-tester-x/Box" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+
+      <a class="btn btn-primary btn-compact" href="https://github.com/kernel-tester-x/Box/releases/latest">
+        Download v1.0.0
+      </a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="release-pill mono-num">
+            <span class="release-dot" aria-hidden="true"></span>
+            PUBLIC RELEASE · v1.0.0 · arm64-v8a
+          </div>
+
+          <h1>Private intelligence, <em>forged in Rust.</em></h1>
+
+          <p class="hero-lead">
+            Box turns Android into a completely offline AI and creative workstation. Eighteen local workspaces across Core, Image, and Sound — backed by a 16 KB Rust core, SQLCipher encryption, and 120 Hz Minimal Studio Liquid Glass.
+          </p>
+
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="https://github.com/kernel-tester-x/Box/releases/latest">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M12 4V15M12 15L7.5 10.5M12 15L16.5 10.5M4 19.5H20" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              Download APK (Direct)
+            </a>
+            <a class="btn btn-glass" href="https://github.com/kernel-tester-x/Box" target="_blank" rel="noopener noreferrer">
+              View Source on GitHub
+            </a>
+          </div>
+
+          <div class="apk-meta mono-num" aria-label="Release artifact details">
+            <span class="apk-filename" title="Box-v1.0.0-arm64-v8a.apk">
+              <span class="start">Box-v1.0.0-</span><span class="end">arm64-v8a.apk</span>
+            </span>
+            <button type="button" class="copy-btn" id="copyReleaseUrl" aria-label="Copy direct release link">
+              <span class="icon-swap" aria-hidden="true">
+                <svg class="icon-copy" viewBox="0 0 16 16" fill="none">
+                  <rect x="5.5" y="5.5" width="8" height="8" rx="1.8" stroke="currentColor" stroke-width="1.4"/>
+                  <path d="M10.5 5.5V4.3C10.5 3.3 9.7 2.5 8.7 2.5H4.3C3.3 2.5 2.5 3.3 2.5 4.3V8.7C2.5 9.7 3.3 10.5 4.3 10.5H5.5" stroke="currentColor" stroke-width="1.4"/>
+                </svg>
+                <svg class="icon-check" viewBox="0 0 16 16" fill="none">
+                  <path d="M3.5 8.4L6.6 11.5L12.8 4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </span>
+              <span id="copyLabel">Copy link</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="phone-stage">
+          <div class="phone-frame" id="phoneFrame">
+            <div class="phone-sheen" aria-hidden="true"></div>
+            <div class="phone-screen">
+              <div class="phone-statusbar mono-num">
+                <span>09:41</span>
+                <span>5G · 100%</span>
+              </div>
+
+              <div class="phone-topbar">
+                <span class="phone-title">Box Studio</span>
+                <span class="hz-badge mono-num">120 Hz</span>
+              </div>
+
+              <div class="studio-tabs" role="tablist" aria-label="Studio workspace categories">
+                <button class="studio-tab" role="tab" aria-selected="true" data-tab="core">Core</button>
+                <button class="studio-tab" role="tab" aria-selected="false" data-tab="image">Image</button>
+                <button class="studio-tab" role="tab" aria-selected="false" data-tab="sound">Sound</button>
+              </div>
+
+              <div class="phone-cards" id="phoneCards" aria-live="polite">
+                <div class="mini-card">
+                  <div>
+                    <div class="mini-card-title">AI Chat</div>
+                    <div class="mini-card-sub">LiteRT-LM &amp; llama.cpp GGUF</div>
+                  </div>
+                  <span class="tag-ai">On-Device</span>
+                </div>
+                <div class="mini-card">
+                  <div>
+                    <div class="mini-card-title">Markdown Studio</div>
+                    <div class="mini-card-sub">Instant local render &amp; export</div>
+                  </div>
+                  <span class="tag-rust">Rust Core</span>
+                </div>
+                <div class="mini-card">
+                  <div>
+                    <div class="mini-card-title">JSON / YAML Inspector</div>
+                    <div class="mini-card-sub">Zero-latency schema validation</div>
+                  </div>
+                  <span class="tag-rust">Rust Core</span>
+                </div>
+              </div>
+
+              <div class="phone-dock mono-num">
+                <span>libbox_engine.so · 16 KB</span>
+                <span style="color: var(--accent);">Offline</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="metrics-strip reveal">
+      <div class="container">
+        <div class="metrics-shell">
+          <div class="metric-cell">
+            <div class="metric-value mono-num">18</div>
+            <div class="metric-label">Local workspaces across Core, Image &amp; Sound</div>
+          </div>
+          <div class="metric-cell">
+            <div class="metric-value mono-num">16 KB</div>
+            <div class="metric-label">ELF page-aligned Rust UniFFI native engine</div>
+          </div>
+          <div class="metric-cell">
+            <div class="metric-value mono-num">-500 ms</div>
+            <div class="metric-label">Faster Time-To-First-Token on every prompt</div>
+          </div>
+          <div class="metric-cell">
+            <div class="metric-value mono-num">120 Hz</div>
+            <div class="metric-label">Locked refresh rate with 28 ms token coalescing</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="block reveal" id="workspaces">
+      <div class="container">
+        <div class="section-eyebrow">Three Focused Tabs</div>
+        <h2>Ten instant Rust tools. Eight on-device neural models.</h2>
+        <p class="section-desc">
+          Start working immediately with zero downloads in the ten native Rust workspaces, or pull quantized GGUF and LiteRT-LM models straight to encrypted local storage.
+        </p>
+
+        <div class="workspace-grid">
+          <article class="studio-column">
+            <div class="studio-col-head">
+              <h3>Core</h3>
+              <span class="studio-col-count mono-num">06 workspaces</span>
+            </div>
+            <ul class="workspace-list">
+              <li class="workspace-item"><span>AI Chat (LiteRT &amp; GGUF)</span><span class="tag-ai">Model</span></li>
+              <li class="workspace-item"><span>Prompt Lab</span><span class="tag-ai">Model</span></li>
+              <li class="workspace-item"><span>Markdown Studio</span><span class="tag-rust">Rust</span></li>
+              <li class="workspace-item"><span>Code Formatter</span><span class="tag-rust">Rust</span></li>
+              <li class="workspace-item"><span>JSON / YAML Inspector</span><span class="tag-rust">Rust</span></li>
+              <li class="workspace-item"><span>Prompt Templates</span><span class="tag-rust">Rust</span></li>
+            </ul>
+          </article>
+
+          <article class="studio-column">
+            <div class="studio-col-head">
+              <h3>Image</h3>
+              <span class="studio-col-count mono-num">05 workspaces</span>
+            </div>
+            <ul class="workspace-list">
+              <li class="workspace-item"><span>Ask Image (Vision VLM)</span><span class="tag-ai">Model</span></li>
+              <li class="workspace-item"><span>Image Generation (SD)</span><span class="tag-ai">Model</span></li>
+              <li class="workspace-item"><span>Color Palette Extractor</span><span class="tag-rust">Rust</span></li>
+              <li class="workspace-item"><span>EXIF Privacy Scrubber</span><span class="tag-rust">Rust</span></li>
+              <li class="workspace-item"><span>Image Resizer &amp; Convert</span><span class="tag-rust">Rust</span></li>
+            </ul>
+          </article>
+
+          <article class="studio-column">
+            <div class="studio-col-head">
+              <h3>Sound</h3>
+              <span class="studio-col-count mono-num">05 workspaces</span>
+            </div>
+            <ul class="workspace-list">
+              <li class="workspace-item"><span>Audio Scribe (Whisper)</span><span class="tag-ai">Model</span></li>
+              <li class="workspace-item"><span>Live Voice Session</span><span class="tag-ai">Model</span></li>
+              <li class="workspace-item"><span>Voice Memo Recorder</span><span class="tag-rust">Rust</span></li>
+              <li class="workspace-item"><span>Audio Trimmer</span><span class="tag-rust">Rust</span></li>
+              <li class="workspace-item"><span>Waveform Analyzer</span><span class="tag-rust">Rust</span></li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="block reveal" id="performance">
+      <div class="container">
+        <div class="section-eyebrow">Engineered for Real Hardware</div>
+        <h2>Tuned for 8 GB RAM &amp; 120 Hz Snapdragon silicon.</h2>
+        <p class="section-desc">
+          Built and profiled on a Moto G45 5G (Snapdragon 6s Gen 3, 2× Cortex-A78 + 6× Cortex-A55, Adreno 619, 8 GB RAM) so local inference feels immediate rather than sluggish.
+        </p>
+
+        <div class="tuning-grid">
+          <article class="tuning-card">
+            <span class="tuning-stat mono-num">4-Thread big.LITTLE</span>
+            <h3>Zero efficiency-core barrier stalls</h3>
+            <p>
+              GGUF inference via llama.cpp runs on 4 optimal threads with memory-mapped weights (<code class="mono-num">useMmap = true</code>, <code class="mono-num">useMlock = false</code>), avoiding Android Low Memory Killer evictions on 8 GB phones.
+            </p>
+          </article>
+
+          <article class="tuning-card">
+            <span class="tuning-stat mono-num">codeCacheDir · OpenCL</span>
+            <h3>Persistent Adreno shader caching</h3>
+            <p>
+              LiteRT-LM caches compiled GPU shaders and quantized buffers in <code class="mono-num">litert_lm_cache</code>, cutting repeat cold-load times dramatically after your first run.
+            </p>
+          </article>
+
+          <article class="tuning-card">
+            <span class="tuning-stat mono-num">28 ms UI Coalescing</span>
+            <h3>Butter-smooth 120 Hz token streaming</h3>
+            <p>
+              High-frequency tokens batch cleanly to a 28 ms UI commit rhythm while flushing immediately on first token and completion — keeping Markdown scrolling fluid at 120 Hz.
+            </p>
+          </article>
+
+          <article class="tuning-card">
+            <span class="tuning-stat mono-num">25 ms Init Poll</span>
+            <h3>Zero artificial pre-inference wait</h3>
+            <p>
+              Removed the legacy 500 ms startup delay before every inference call and tightened model-ready polling to 25 ms for noticeably snappier Time-To-First-Token.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="block reveal" id="architecture">
+      <div class="container">
+        <figure class="manifesto">
+          <blockquote>
+            “Your prompts, voice memos, and photos shouldn’t require a cloud account or a fiber connection to be useful.”
+          </blockquote>
+          <figcaption class="mono-num">
+            Box v1.0.0 · Android 15+ (API 35) · SQLCipher AES-256 · Apache 2.0
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div class="mono-num">Box v1.0.0 · Built by kernel-tester-x</div>
+      <div class="footer-links">
+        <a href="https://github.com/kernel-tester-x/Box/releases/latest">Direct APK Release</a>
+        <a href="https://github.com/kernel-tester-x/Box" target="_blank" rel="noopener noreferrer">Source Code</a>
+        <a href="https://github.com/kernel-tester-x/Box/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Apache 2.0</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+      const reveals = document.querySelectorAll(".reveal");
+      if (!reducedMotion && "IntersectionObserver" in window) {
+        const io = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                entry.target.classList.add("is-visible");
+                io.unobserve(entry.target);
+              }
+            });
+          },
+          { threshold: 0.12, rootMargin: "0px 0px -40px 0px" }
+        );
+        reveals.forEach((el) => io.observe(el));
+      } else {
+        reveals.forEach((el) => el.classList.add("is-visible"));
+      }
+
+      const phone = document.getElementById("phoneFrame");
+      if (phone && finePointer && !reducedMotion) {
+        let rafId = 0;
+        let rx = 0;
+        let ry = 0;
+
+        phone.addEventListener("pointermove", (e) => {
+          const rect = phone.getBoundingClientRect();
+          const x = (e.clientX - rect.left) / rect.width;
+          const y = (e.clientY - rect.top) / rect.height;
+          ry = (x - 0.5) * 10;
+          rx = (0.5 - y) * 10;
+          phone.style.setProperty("--mx", `${(x * 100).toFixed(1)}%`);
+          phone.style.setProperty("--my", `${(y * 100).toFixed(1)}%`);
+
+          if (!rafId) {
+            rafId = requestAnimationFrame(() => {
+              phone.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+              rafId = 0;
+            });
+          }
+        });
+
+        phone.addEventListener("pointerleave", () => {
+          phone.style.transform = "rotateX(0deg) rotateY(0deg)";
+        });
+      }
+
+      const tabData = {
+        core: [
+          { title: "AI Chat", sub: "LiteRT-LM & llama.cpp GGUF", badge: "On-Device", cls: "tag-ai" },
+          { title: "Markdown Studio", sub: "Instant local render & export", badge: "Rust Core", cls: "tag-rust" },
+          { title: "JSON / YAML Inspector", sub: "Zero-latency schema validation", badge: "Rust Core", cls: "tag-rust" },
+        ],
+        image: [
+          { title: "Ask Image", sub: "Offline Vision VLM analysis", badge: "On-Device", cls: "tag-ai" },
+          { title: "Color Palette Extractor", sub: "Dominant studio swatches in ms", badge: "Rust Core", cls: "tag-rust" },
+          { title: "EXIF Privacy Scrubber", sub: "Strip GPS & camera metadata", badge: "Rust Core", cls: "tag-rust" },
+        ],
+        sound: [
+          { title: "Audio Scribe", sub: "Offline Whisper transcription", badge: "On-Device", cls: "tag-ai" },
+          { title: "Voice Memo Recorder", sub: "Lossless local capture", badge: "Rust Core", cls: "tag-rust" },
+          { title: "Waveform Analyzer", sub: "Instant RMS & peak breakdown", badge: "Rust Core", cls: "tag-rust" },
+        ],
+      };
+
+      const tabs = document.querySelectorAll(".studio-tab");
+      const cardsWrap = document.getElementById("phoneCards");
+
+      tabs.forEach((tab) => {
+        tab.addEventListener("click", () => {
+          const key = tab.dataset.tab;
+          tabs.forEach((t) => t.setAttribute("aria-selected", String(t === tab)));
+          cardsWrap.classList.add("is-switching");
+          setTimeout(() => {
+            cardsWrap.innerHTML = tabData[key]
+              .map(
+                (item) => `
+                <div class="mini-card">
+                  <div>
+                    <div class="mini-card-title">${item.title}</div>
+                    <div class="mini-card-sub">${item.sub}</div>
+                  </div>
+                  <span class="${item.cls}">${item.badge}</span>
+                </div>`
+              )
+              .join("");
+            cardsWrap.classList.remove("is-switching");
+          }, reducedMotion ? 0 : 120);
+        });
+      });
+
+      const copyBtn = document.getElementById("copyReleaseUrl");
+      const copyLabel = document.getElementById("copyLabel");
+      const releaseUrl = "https://github.com/kernel-tester-x/Box/releases/latest";
+
+      copyBtn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(releaseUrl);
+        } catch (_) {}
+        copyBtn.classList.add("is-copied");
+        copyLabel.textContent = "Copied";
+        setTimeout(() => {
+          copyBtn.classList.remove("is-copied");
+          copyLabel.textContent = "Copy link";
+        }, 1800);
+      });
+    })();
+  </script>
+</body>
+</html>

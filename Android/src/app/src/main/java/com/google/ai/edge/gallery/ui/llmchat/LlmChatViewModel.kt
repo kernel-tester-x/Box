@@ -233,11 +233,10 @@ open class LlmChatViewModelBase() : ChatViewModel() {
       // Loading.
       addMessage(model = model, message = ChatMessageLoading(accelerator = accelerator))
 
-      // Wait for instance to be initialized.
+      // Wait for instance to be initialized with low-latency polling (no artificial 500ms stall).
       while (model.instance == null) {
-        delay(100)
+        delay(25)
       }
-      delay(500)
 
       // Run inference.
       val audioClips: MutableList<ByteArray> = mutableListOf()
@@ -247,6 +246,28 @@ open class LlmChatViewModelBase() : ChatViewModel() {
 
       var firstRun = true
       val start = System.currentTimeMillis()
+      val tokenBufferLock = Any()
+      val pendingTokens = StringBuilder()
+      var lastUiFlushMs = 0L
+      val uiFlushIntervalMs = 28L
+
+      fun flushPendingTokens(latencyMs: Float) {
+        val chunk =
+          synchronized(tokenBufferLock) {
+            if (pendingTokens.isEmpty()) return@synchronized ""
+            val text = pendingTokens.toString()
+            pendingTokens.setLength(0)
+            lastUiFlushMs = System.currentTimeMillis()
+            text
+          }
+        if (chunk.isNotEmpty() || latencyMs >= 0f) {
+          updateLastTextMessageContentIncrementally(
+            model = model,
+            partialContent = chunk,
+            latencyMs = latencyMs,
+          )
+        }
+      }
 
       try {
         val resultListener: (String, Boolean, String?) -> Unit =
@@ -324,14 +345,19 @@ open class LlmChatViewModelBase() : ChatViewModel() {
                   )
                 }
 
-                // Incrementally update the streamed partial results.
-                val latencyMs: Long = if (done) System.currentTimeMillis() - start else -1
-                if (partialResult.isNotEmpty() || wasLoading || done) {
-                  updateLastTextMessageContentIncrementally(
-                    model = model,
-                    partialContent = partialResult,
-                    latencyMs = latencyMs.toFloat(),
-                  )
+                // Coalesce high-frequency tokens to ~35 Hz UI commits for smooth 120 Hz scrolling,
+                // while flushing immediately on first token and completion.
+                val nowMs = System.currentTimeMillis()
+                val latencyMs: Long = if (done) nowMs - start else -1
+                val shouldFlushNow =
+                  synchronized(tokenBufferLock) {
+                    if (partialResult.isNotEmpty()) {
+                      pendingTokens.append(partialResult)
+                    }
+                    wasLoading || firstRun || done || (nowMs - lastUiFlushMs) >= uiFlushIntervalMs
+                  }
+                if (shouldFlushNow) {
+                  flushPendingTokens(latencyMs = latencyMs.toFloat())
                 }
               }
 
@@ -373,6 +399,7 @@ open class LlmChatViewModelBase() : ChatViewModel() {
           }
 
         val cleanUpListener: () -> Unit = {
+          flushPendingTokens(latencyMs = -1f)
           setInProgress(false)
           setPreparing(false)
         }
