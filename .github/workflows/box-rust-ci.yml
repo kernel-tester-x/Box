@@ -85,6 +85,11 @@ jobs:
             --language kotlin \
             --no-format \
             --out-dir ../Android/src/app/src/main/java
+      - name: Cache Android debug keystore for in-place upgrades
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: box-android-debug-keystore-v1
 
       - name: Build Debug APK
         working-directory: ./Android/src
