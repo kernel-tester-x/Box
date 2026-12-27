@@ -60,6 +60,21 @@ import com.google.ai.edge.gallery.ui.common.ModelPageAppBar
 import com.google.ai.edge.gallery.ui.common.chat.ModelDownloadStatusInfoPanel
 import com.google.ai.edge.gallery.ui.modelmanager.ModelInitializationStatusType
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.box.gallery.ui.glass.RoundedRectangle
+import com.box.gallery.ui.glass.glass
+import com.box.gallery.ui.theme.clear
+import com.google.ai.edge.gallery.R
+import com.google.ai.edge.gallery.ui.common.RotationalLoader
 import com.google.ai.edge.gallery.ui.theme.customColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -220,6 +235,49 @@ fun LlmSingleTurnScreen(
             }
           },
         )
+      }
+
+      val isModelInitializing =
+        modelInitializationStatus?.status == ModelInitializationStatusType.INITIALIZING
+      AnimatedVisibility(
+        visible = isModelInitializing,
+        enter = fadeIn() + scaleIn(initialScale = 0.92f),
+        exit = fadeOut() + scaleOut(targetScale = 0.92f),
+      ) {
+        Box(
+          modifier = Modifier.background(clear.canvas.copy(alpha = 0.88f)).fillMaxSize(),
+          contentAlignment = Alignment.Center,
+        ) {
+          val cardShape = RoundedRectangle(28.dp)
+          Column(
+            modifier =
+              Modifier.padding(horizontal = 32.dp)
+                .glass(shape = cardShape, wash = clear.glass, blur = 18.dp)
+                .clip(cardShape)
+                .border(1.dp, clear.rim, cardShape)
+                .padding(horizontal = 28.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            RotationalLoader(size = 36.dp)
+            Text(
+              stringResource(R.string.aichat_initializing_title),
+              color = clear.ink,
+              style =
+                MaterialTheme.typography.headlineSmall.copy(
+                  fontSize = 22.sp,
+                  fontWeight = FontWeight.SemiBold,
+                ),
+              textAlign = TextAlign.Center,
+            )
+            Text(
+              stringResource(R.string.aichat_initializing_content),
+              style = MaterialTheme.typography.bodyMedium,
+              color = clear.inkSoft,
+              textAlign = TextAlign.Center,
+            )
+          }
+        }
       }
 
       if (showErrorDialog) {
