@@ -1,4 +1,5 @@
 mod audio;
+mod catalog;
 mod hardware;
 mod imaging;
 mod inference;
@@ -8,6 +9,7 @@ mod prompts;
 mod rag;
 mod security;
 mod sessions;
+mod settings;
 mod stack;
 mod telemetry;
 
@@ -16,6 +18,8 @@ pub use markdown::{CodeSnippet, MarkdownBlock, MarkdownBlockKind, MarkdownStats}
 pub use models::{GgufHeaderInfo, ModelCompatibility};
 pub use prompts::{BuiltInPromptTemplate, ChatMessage, ChatRole, ChatTemplateFamily, PromptBudgetReport};
 pub use sessions::{ExportFormat, SessionAnalytics, SessionRecord, SessionSearchHit, SessionTurn};
+pub use catalog::{CuratedModelEntry, StudioTab, WorkspaceDescriptor, WorkspaceEngine};
+pub use settings::{AppSettings, LiquidGlassTokens, ThemeMode};
 pub use telemetry::{BenchmarkSummary, GenerationSample};
 
 uniffi::setup_scaffolding!();
@@ -328,6 +332,59 @@ pub fn telemetry_summarize(samples: Vec<GenerationSample>) -> BenchmarkSummary {
 #[uniffi::export]
 pub fn telemetry_format_report(device_name: String, app_version: String, summary: BenchmarkSummary) -> String {
     telemetry::format_diagnostic_report(&device_name, &app_version, &summary)
+}
+
+// ============================================================================
+// Studio 18-Workspace Catalog & RAM-Aware Model Presets
+// ============================================================================
+
+#[uniffi::export]
+pub fn catalog_workspaces() -> Vec<WorkspaceDescriptor> {
+    catalog::studio_workspaces()
+}
+
+#[uniffi::export]
+pub fn catalog_workspaces_for_tab(tab: StudioTab) -> Vec<WorkspaceDescriptor> {
+    catalog::workspaces_for_tab(tab)
+}
+
+#[uniffi::export]
+pub fn catalog_search_workspaces(query: String) -> Vec<WorkspaceDescriptor> {
+    catalog::search_workspaces(&query)
+}
+
+#[uniffi::export]
+pub fn catalog_models_for_ram(total_ram_mb: u32) -> Vec<CuratedModelEntry> {
+    catalog::curated_models_for_ram(total_ram_mb)
+}
+
+// ============================================================================
+// App Settings & Authoritative Minimal Studio Liquid Glass Tokens
+// ============================================================================
+
+#[uniffi::export]
+pub fn settings_default() -> AppSettings {
+    settings::default_app_settings()
+}
+
+#[uniffi::export]
+pub fn settings_sanitize(settings_in: AppSettings) -> AppSettings {
+    settings::sanitize_settings(settings_in)
+}
+
+#[uniffi::export]
+pub fn settings_to_json(settings_in: AppSettings) -> String {
+    settings::settings_to_json(settings_in)
+}
+
+#[uniffi::export]
+pub fn settings_from_json(raw_json: String) -> AppSettings {
+    settings::settings_from_json(&raw_json)
+}
+
+#[uniffi::export]
+pub fn theme_liquid_glass_tokens(dark_mode: bool, reduce_transparency: bool) -> LiquidGlassTokens {
+    settings::liquid_glass_tokens(dark_mode, reduce_transparency)
 }
 
 #[cfg(test)]
