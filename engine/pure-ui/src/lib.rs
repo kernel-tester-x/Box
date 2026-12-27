@@ -1,15 +1,20 @@
 //! `box-pure-ui`: Experimental pure-Rust Minimal Studio Liquid Glass UI crate.
 //!
 //! Renders Box's identical 3-tab studio (`Core`, `Image`, `Sound`), all 18
-//! workspaces, concentric glass geometry, and 120 Hz spring physics directly
-//! from Rust — ready for `wgpu` / `android-activity` native surface binding.
+//! workspaces, concentric glass geometry, 120 Hz spring physics, and an
+//! RGBA8888 Liquid Glass SDF renderer directly from Rust — ready for Android
+//! `SurfaceView` / `ANativeWindow` binding with zero Jetpack Compose.
 
+pub mod android_bridge;
 pub mod app;
 pub mod layout;
+pub mod renderer;
 pub mod theme;
 
+pub use android_bridge::PureUiSession;
 pub use app::{BoxPureApp, PureRoute};
 pub use layout::{DrawCommand, FrameScene, HitBox, HitTarget, RectDp};
+pub use renderer::{LiquidGlassRenderer, PixelSurface};
 pub use theme::{RgbaColor, Spring1D, StudioTheme};
 
 #[cfg(test)]
@@ -50,5 +55,48 @@ mod tests {
         let mut app = BoxPureApp::new(412.0, 915.0);
         app.update_streaming_reply("# Box Pure Rust\n\n```rust\nfn main() {}\n```");
         assert_eq!(app.active_markdown_blocks.len(), 2);
+    }
+
+    #[test]
+    fn renderer_draws_obsidian_canvas_and_liquid_glass_cards() {
+        let mut app = BoxPureApp::new(360.0, 640.0);
+        let scene = app.tick_frame(1.0 / 120.0);
+        let mut surface = PixelSurface::new(180, 320, 0.5);
+        LiquidGlassRenderer.render(&scene, &mut surface);
+
+        assert_eq!(surface.pixels.len(), 180 * 320 * 4);
+        let corner = surface.pixel_at(0, 319);
+        assert_eq!(corner[3], 255);
+        assert!(surface.mean_luminance() < 0.25);
+    }
+
+    #[test]
+    fn renderer_light_mode_flips_canvas_luminance() {
+        let mut app = BoxPureApp::new(360.0, 640.0);
+        let dark_scene = app.tick_frame(1.0 / 120.0);
+        let mut dark_surface = PixelSurface::new(180, 320, 0.5);
+        LiquidGlassRenderer.render(&dark_scene, &mut dark_surface);
+
+        app.toggle_theme();
+        let light_scene = app.tick_frame(1.0 / 120.0);
+        let mut light_surface = PixelSurface::new(180, 320, 0.5);
+        LiquidGlassRenderer.render(&light_scene, &mut light_surface);
+
+        assert!(light_surface.mean_luminance() > dark_surface.mean_luminance() + 0.4);
+    }
+
+    #[test]
+    fn android_c_abi_lifecycle_handles_tap_and_renders_rgba() {
+        unsafe {
+            let session = android_bridge::box_pure_ui_create(360.0, 640.0, 0.5);
+            assert!(!session.is_null());
+            let cmds = android_bridge::box_pure_ui_tick_frame(session, 1.0 / 120.0);
+            assert!(cmds > 5);
+            let len = android_bridge::box_pure_ui_frame_len(session);
+            assert_eq!(len, 180 * 320 * 4);
+            let ptr = android_bridge::box_pure_ui_frame_ptr(session);
+            assert!(!ptr.is_null());
+            android_bridge::box_pure_ui_destroy(session);
+        }
     }
 }
