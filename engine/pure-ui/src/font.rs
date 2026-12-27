@@ -59,15 +59,7 @@ pub fn glyph_5x7(ch: char) -> [u8; 7] {
 }
 
 /// Draws crisp scaled 5x7 bitmap text onto `surface` and returns pixels plotted.
-pub fn draw_text(
-    surface: &mut PixelSurface,
-    x_dp: f32,
-    y_dp: f32,
-    text: &str,
-    size_dp: f32,
-    color: RgbaColor,
-    bold: bool,
-) -> usize {
+pub fn draw_text(surface: &mut PixelSurface, x_dp: f32, y_dp: f32, text: &str, size_dp: f32, color: RgbaColor, bold: bool) -> usize {
     let s = surface.scale_dp;
     let px_scale = ((size_dp * s) / 8.0).round().max(1.0) as i32;
     let advance = 6 * px_scale;

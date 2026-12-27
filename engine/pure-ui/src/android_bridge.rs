@@ -2,11 +2,14 @@
 //!
 //! Exposes a zero-Compose lifecycle so an Android `SurfaceView` or
 //! `NativeActivity` can step the 120 Hz spring/scroll loop, handle viewport
-//! resizes, dispatch touch taps, drags, flings, and hardware back events, and
-//! copy the RGBA8888 pixel buffer safely into a direct Android buffer.
+//! resizes, dispatch touch taps, drags, flings, back events, prompt text
+//! input, streaming tokens, local `.gguf` model registration, host actions,
+//! and copy the RGBA8888 pixel buffer safely into a direct Android buffer.
 
-use crate::app::BoxPureApp;
+use crate::app::{BoxPureApp, HostAction};
 use crate::renderer::{LiquidGlassRenderer, PixelSurface};
+use std::ffi::{CStr, CString};
+use std::os::raw::c_char;
 
 /// Opaque session owning the pure-Rust app state machine and RGBA framebuffer.
 pub struct PureUiSession {
@@ -64,12 +67,24 @@ impl PureUiSession {
         self.app.on_fling(velocity_y_px_sec / self.surface.scale_dp);
     }
 
+    pub fn poll_host_action_json(&mut self) -> Option<String> {
+        let action: HostAction = self.app.poll_host_action()?;
+        serde_json::to_string(&action).ok()
+    }
+
     /// Copies the latest RGBA8888 pixels into `dst`, returning bytes copied.
     pub fn copy_pixels_into(&self, dst: &mut [u8]) -> usize {
         let n = self.surface.pixels.len().min(dst.len());
         dst[..n].copy_from_slice(&self.surface.pixels[..n]);
         n
     }
+}
+
+unsafe fn cstr_to_string(ptr: *const c_char) -> Option<String> {
+    if ptr.is_null() {
+        return None;
+    }
+    CStr::from_ptr(ptr).to_str().ok().map(|s| s.to_string())
 }
 
 /// Allocates a new `PureUiSession` for an Android native surface.
@@ -129,6 +144,72 @@ pub unsafe extern "C" fn box_pure_ui_on_back(session: *mut PureUiSession) -> u8 
         u8::from(s.app.on_back())
     } else {
         0
+    }
+}
+
+/// Updates the live prompt draft text from the Android IME input bar.
+#[no_mangle]
+pub unsafe extern "C" fn box_pure_ui_set_draft(session: *mut PureUiSession, draft_utf8: *const c_char) {
+    if let (Some(s), Some(text)) = (session.as_mut(), cstr_to_string(draft_utf8)) {
+        s.app.set_draft(text);
+    }
+}
+
+/// Submits a user prompt and enqueues `HostAction::StartInference`.
+#[no_mangle]
+pub unsafe extern "C" fn box_pure_ui_submit_prompt(session: *mut PureUiSession, prompt_utf8: *const c_char) {
+    if let (Some(s), Some(text)) = (session.as_mut(), cstr_to_string(prompt_utf8)) {
+        s.app.send_user_message(text);
+    }
+}
+
+/// Appends a streamed token from the native inference worker.
+#[no_mangle]
+pub unsafe extern "C" fn box_pure_ui_append_token(session: *mut PureUiSession, token_utf8: *const c_char) {
+    if let (Some(s), Some(tok)) = (session.as_mut(), cstr_to_string(token_utf8)) {
+        s.app.append_assistant_token(&tok);
+    }
+}
+
+/// Marks the active streamed assistant reply as complete.
+#[no_mangle]
+pub unsafe extern "C" fn box_pure_ui_finish_reply(session: *mut PureUiSession) {
+    if let Some(s) = session.as_mut() {
+        s.app.finish_assistant_reply();
+    }
+}
+
+/// Registers an imported local `.gguf` file and activates it for inference.
+#[no_mangle]
+pub unsafe extern "C" fn box_pure_ui_register_local_model(
+    session: *mut PureUiSession,
+    name_utf8: *const c_char,
+    path_utf8: *const c_char,
+    size_mb: u32,
+) {
+    if let (Some(s), Some(name), Some(path)) = (session.as_mut(), cstr_to_string(name_utf8), cstr_to_string(path_utf8)) {
+        s.app.register_local_model(name, path, size_mb);
+    }
+}
+
+/// Polls the next queued `HostAction` as a newly allocated C string (caller frees
+/// via [`box_pure_ui_free_string`]), or null if the queue is empty.
+#[no_mangle]
+pub unsafe extern "C" fn box_pure_ui_poll_host_action_json(session: *mut PureUiSession) -> *mut c_char {
+    let Some(s) = session.as_mut() else {
+        return std::ptr::null_mut();
+    };
+    let Some(json) = s.poll_host_action_json() else {
+        return std::ptr::null_mut();
+    };
+    CString::new(json).map(CString::into_raw).unwrap_or(std::ptr::null_mut())
+}
+
+/// Frees a string returned by [`box_pure_ui_poll_host_action_json`].
+#[no_mangle]
+pub unsafe extern "C" fn box_pure_ui_free_string(ptr: *mut c_char) {
+    if !ptr.is_null() {
+        drop(CString::from_raw(ptr));
     }
 }
 

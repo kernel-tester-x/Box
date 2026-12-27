@@ -76,25 +76,29 @@ impl LiquidGlassRenderer {
                 DrawCommand::FloatingDockPill { rect, radius_dp, fill, rim, active_tab_index } => {
                     draw_liquid_glass_rect(surface, *rect, *radius_dp, *fill, *rim, 14.0, 0.35);
                     let tab_w = (rect.w - 12.0).max(12.0) / 3.0;
-                    let pill_rect = RectDp {
-                        x: rect.x + 6.0 + active_tab_index.clamp(0.0, 2.0) * tab_w,
-                        y: rect.y + 6.0,
-                        w: tab_w,
-                        h: (rect.h - 12.0).max(8.0),
-                    };
+                    let pill_rect =
+                        RectDp { x: rect.x + 6.0 + active_tab_index.clamp(0.0, 2.0) * tab_w, y: rect.y + 6.0, w: tab_w, h: (rect.h - 12.0).max(8.0) };
                     let pill_radius = (radius_dp - 6.0).max(6.0);
                     let copper_pill = RgbaColor { r: 0.768, g: 0.541, b: 0.416, a: 0.26 };
                     let copper_rim = RgbaColor { r: 0.768, g: 0.541, b: 0.416, a: 0.55 };
                     draw_rounded_rect_sdf(surface, pill_rect, pill_radius, copper_pill, copper_rim);
                 }
-                DrawCommand::BadgePill { rect, label: _, fill, ink } => {
+                DrawCommand::BadgePill { rect, label, fill, ink } => {
                     let radius = rect.h * 0.5;
-                    let rim = RgbaColor { a: 0.35, ..*ink };
+                    let rim = RgbaColor { a: 0.28, ..*ink };
                     draw_rounded_rect_sdf(surface, *rect, radius, *fill, rim);
+                    if !label.is_empty() {
+                        let size_dp = (rect.h * 0.44).clamp(10.0, 14.0);
+                        let est_char_w = size_dp * 0.58;
+                        let max_chars = ((rect.w - 12.0) / est_char_w).floor().max(1.0) as usize;
+                        let clipped: String = label.chars().take(max_chars).collect();
+                        let text_w = clipped.chars().count() as f32 * est_char_w;
+                        let tx = rect.x + ((rect.w - text_w) * 0.5).max(6.0);
+                        let ty = rect.y + (rect.h + size_dp * 0.65) * 0.5;
+                        draw_text_run_glyphs(surface, tx, ty, &clipped, size_dp, *ink, true);
+                    }
                 }
-                DrawCommand::TextRun { x, y, text, size_dp, color, bold } => {
-                    draw_text_run_glyphs(surface, *x, *y, text, *size_dp, *color, *bold)
-                }
+                DrawCommand::TextRun { x, y, text, size_dp, color, bold } => draw_text_run_glyphs(surface, *x, *y, text, *size_dp, *color, *bold),
             }
         }
     }
@@ -129,15 +133,7 @@ fn fill_canvas(surface: &mut PixelSurface, color: RgbaColor) {
     }
 }
 
-fn draw_liquid_glass_rect(
-    surface: &mut PixelSurface,
-    rect: RectDp,
-    radius_dp: f32,
-    fill: RgbaColor,
-    rim: RgbaColor,
-    blur_dp: f32,
-    refraction: f32,
-) {
+fn draw_liquid_glass_rect(surface: &mut PixelSurface, rect: RectDp, radius_dp: f32, fill: RgbaColor, rim: RgbaColor, blur_dp: f32, refraction: f32) {
     let scale = surface.scale_dp;
     let x0 = ((rect.x * scale).floor() as i32).clamp(0, surface.width as i32);
     let y0 = ((rect.y * scale).floor() as i32).clamp(0, surface.height as i32);
@@ -148,8 +144,9 @@ fn draw_liquid_glass_rect(
     }
 
     let blur_rad = ((blur_dp * scale * 0.25).round() as i32).clamp(1, 6);
-    blur_region_separable(surface, x0 as u32, y0 as u32, x1 as u32, y1 as u32, blur_rad);
+    blur_region_separable_masked(surface, rect, radius_dp, x0 as u32, y0 as u32, x1 as u32, y1 as u32, blur_rad);
 
+    // Slight top-specular boost proportional to refraction intensity.
     let boosted_rim = RgbaColor {
         r: (rim.r + refraction * 0.12).clamp(0.0, 1.0),
         g: (rim.g + refraction * 0.10).clamp(0.0, 1.0),
@@ -159,7 +156,9 @@ fn draw_liquid_glass_rect(
     draw_rounded_rect_sdf(surface, rect, radius_dp, fill, boosted_rim);
 }
 
-fn blur_region_separable(surface: &mut PixelSurface, x0: u32, y0: u32, x1: u32, y1: u32, radius: i32) {
+/// Applies separable blur strictly inside the rounded SDF shape so no rectangular
+/// blur halo ever bleeds outside circular or pill-shaped buttons.
+fn blur_region_separable_masked(surface: &mut PixelSurface, rect: RectDp, radius_dp: f32, x0: u32, y0: u32, x1: u32, y1: u32, radius: i32) {
     let rw = (x1 - x0) as usize;
     let rh = (y1 - y0) as usize;
     if rw == 0 || rh == 0 {
@@ -168,6 +167,7 @@ fn blur_region_separable(surface: &mut PixelSurface, x0: u32, y0: u32, x1: u32, 
     let mut temp = vec![0u8; rw * rh * 4];
     let sw = surface.width as usize;
 
+    // Horizontal pass
     for ly in 0..rh {
         let gy = (y0 as usize) + ly;
         for lx in 0..rw {
@@ -191,11 +191,34 @@ fn blur_region_separable(surface: &mut PixelSurface, x0: u32, y0: u32, x1: u32, 
         }
     }
 
+    let s = surface.scale_dp;
+    let rx = rect.x * s;
+    let ry = rect.y * s;
+    let rw_f = rect.w * s;
+    let rh_f = rect.h * s;
+    let rad = (radius_dp * s).min(rw_f * 0.5).min(rh_f * 0.5);
+    let cx = rx + rw_f * 0.5;
+    let cy = ry + rh_f * 0.5;
+    let hx = rw_f * 0.5 - rad;
+    let hy = rh_f * 0.5 - rad;
+
+    // Vertical pass (masked strictly to rounded SDF interior)
     for ly in 0..rh {
         let gy = (y0 as usize) + ly;
+        let fy = gy as f32 + 0.5;
         let min_y = (ly as i32 - radius).max(0) as usize;
         let max_y = (ly as i32 + radius).min(rh as i32 - 1) as usize;
         for lx in 0..rw {
+            let gx = (x0 as usize) + lx;
+            let fx = gx as f32 + 0.5;
+            let qx = (fx - cx).abs() - hx;
+            let qy = (fy - cy).abs() - hy;
+            let out_len = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt();
+            let dist = out_len + qx.max(qy).min(0.0) - rad;
+            if dist > 0.5 {
+                continue;
+            }
+
             let mut acc = [0u32; 3];
             let mut cnt = 0u32;
             for sy in min_y..=max_y {
@@ -205,7 +228,6 @@ fn blur_region_separable(surface: &mut PixelSurface, x0: u32, y0: u32, x1: u32, 
                 acc[2] += temp[tidx + 2] as u32;
                 cnt += 1;
             }
-            let gx = (x0 as usize) + lx;
             let idx = (gy * sw + gx) * 4;
             surface.pixels[idx] = (acc[0] / cnt) as u8;
             surface.pixels[idx + 1] = (acc[1] / cnt) as u8;
@@ -250,6 +272,7 @@ fn draw_rounded_rect_sdf(surface: &mut PixelSurface, rect: RectDp, radius_dp: f3
             let idx = ((py as usize) * (surface.width as usize) + (px as usize)) * 4;
             blend_pixel(&mut surface.pixels[idx..idx + 4], fill, coverage);
 
+            // Specular Liquid Glass hairline rim (strongest along top edge).
             if dist > -rim_width && dist <= 0.5 {
                 let rim_alpha = (1.0 - (dist.abs() / rim_width).clamp(0.0, 1.0)) * (0.55 + 0.45 * top_factor);
                 blend_pixel(&mut surface.pixels[idx..idx + 4], rim, rim_alpha);
@@ -258,15 +281,7 @@ fn draw_rounded_rect_sdf(surface: &mut PixelSurface, rect: RectDp, radius_dp: f3
     }
 }
 
-fn draw_text_run_glyphs(
-    surface: &mut PixelSurface,
-    x_dp: f32,
-    y_dp: f32,
-    text: &str,
-    size_dp: f32,
-    color: RgbaColor,
-    bold: bool,
-) {
+fn draw_text_run_glyphs(surface: &mut PixelSurface, x_dp: f32, y_dp: f32, text: &str, size_dp: f32, color: RgbaColor, bold: bool) {
     let _ = font::draw_text(surface, x_dp, y_dp, text, size_dp, color, bold);
 }
 

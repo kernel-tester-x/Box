@@ -1,10 +1,12 @@
-//! `box-pure-ui`: Experimental pure-Rust Minimal Studio Liquid Glass UI crate.
+//! `box-pure-ui`: Pure-Rust Claude Warm-Obsidian & Artefact Liquid Glass UI crate.
 //!
-//! Renders Box's complete 4-screen Minimal Studio experience (3-tab Home,
-//! Workspace Chat, Offline Models Catalog, and Studio Settings), concentric
-//! glass geometry, 120 Hz spring + inertial scroll physics, 120 Hz frame-pacer
-//! telemetry, Android JNI/C-ABI surface bridge, and both an RGBA8888 SDF
-//! rasterizer and WGSL `wgpu` shader path directly from Rust — zero Compose.
+//! Renders Box's complete 5-screen studio experience (3-tab Home with 3-action
+//! floating dock, streaming AI Chat Workspace with Claude "Ask Box" bar,
+//! Chat History, 8-model Offline Catalog + local `.gguf` import, and Studio
+//! Settings), concentric glass geometry, 120 Hz spring + inertial scroll
+//! physics, 120 Hz frame-pacer telemetry, Android JNI/C-ABI surface & inference
+//! bridge, and both an RGBA8888 SDF rasterizer and WGSL `wgpu` shader path
+//! directly from Rust — zero Compose.
 
 pub mod android_bridge;
 pub mod app;
@@ -22,9 +24,9 @@ pub mod theme;
 pub const LIQUID_GLASS_WGSL: &str = include_str!("shaders/liquid_glass.wgsl");
 
 pub use android_bridge::PureUiSession;
-pub use app::{BoxPureApp, PureRoute};
-pub use layout::{ChatBubble, DrawCommand, FrameScene, HitBox, HitTarget, RectDp};
-pub use models_view::{evaluate_curated_models, ModelFitCard};
+pub use app::{BoxPureApp, HostAction, PureRoute, SavedConversation};
+pub use layout::{ChatBubble, ChatHistoryItem, DrawCommand, FrameScene, HitBox, HitTarget, RectDp};
+pub use models_view::{evaluate_curated_models, LocalModelEntry, ModelFitCard};
 pub use renderer::{LiquidGlassRenderer, PixelSurface};
 pub use scroll::ScrollPhysics;
 pub use settings_view::{PureGlassPreset, PureWallpaper};
@@ -65,7 +67,7 @@ mod tests {
     }
 
     #[test]
-    fn tapping_workspace_card_opens_chat_dispatches_engine_and_returns_home() {
+    fn tapping_workspace_card_opens_chat_streams_tokens_and_returns_home() {
         let mut app = BoxPureApp::new(412.0, 915.0);
         let home = app.tick_frame(1.0 / 120.0);
         let ws_hb = home.hit_boxes.iter().find(|h| matches!(h.target, HitTarget::Workspace(_))).unwrap();
@@ -73,11 +75,26 @@ mod tests {
         assert!(matches!(app.route, PureRoute::Workspace { .. }));
         assert_eq!(app.messages.len(), 1);
 
+        // Tap Claude "Ask Box" input area -> emits OpenKeyboard host action
+        let chat = app.tick_frame(1.0 / 120.0);
+        let input_hb = chat.hit_boxes.iter().find(|h| h.target == HitTarget::FocusPromptInput).unwrap();
+        assert!(app.on_tap(input_hb.rect.x + 8.0, input_hb.rect.y + 8.0));
+        assert!(matches!(app.poll_host_action(), Some(HostAction::OpenKeyboard { .. })));
+
+        // Type draft and tap Send -> emits StartInference and streams tokens
+        app.set_draft("Explain Rust lifetimes");
         let chat = app.tick_frame(1.0 / 120.0);
         let send_hb = chat.hit_boxes.iter().find(|h| h.target == HitTarget::SendPrompt).unwrap();
         assert!(app.on_tap(send_hb.rect.x + 8.0, send_hb.rect.y + 8.0));
+        assert!(app.is_generating);
         assert_eq!(app.messages.len(), 3);
-        assert!(app.messages[2].text.contains("Rust engine"));
+        assert!(matches!(app.poll_host_action(), Some(HostAction::StartInference { .. })));
+
+        app.append_assistant_token("Lifetimes ");
+        app.append_assistant_token("guarantee memory safety.");
+        app.finish_assistant_reply();
+        assert!(!app.is_generating);
+        assert_eq!(app.messages[2].text, "Lifetimes guarantee memory safety.");
 
         let back_hb = chat.hit_boxes.iter().find(|h| h.target == HitTarget::BackButton).unwrap();
         assert!(app.on_tap(back_hb.rect.x + 8.0, back_hb.rect.y + 8.0));
@@ -106,20 +123,71 @@ mod tests {
     }
 
     #[test]
-    fn models_screen_evaluates_real_hardware_fit_and_tok_s() {
+    fn models_screen_lists_all_8_llm_models_and_supports_local_gguf_import() {
         let mut app = BoxPureApp::new(412.0, 915.0);
         let home = app.tick_frame(1.0 / 120.0);
         let mod_hb = home.hit_boxes.iter().find(|h| h.target == HitTarget::OpenModels).unwrap();
         assert!(app.on_tap(mod_hb.rect.x + 8.0, mod_hb.rect.y + 8.0));
         assert_eq!(app.route, PureRoute::Models);
 
-        let models_scene = app.tick_frame(1.0 / 120.0);
-        assert!(models_scene.commands.len() > 10);
-
         let cards = evaluate_curated_models(&app.hardware_profile);
-        assert_eq!(cards.len(), 4);
-        assert!(cards[0].fits_comfortably);
-        assert!(cards[0].toks_hi_x10 > cards[3].toks_hi_x10);
+        assert_eq!(cards.len(), 8);
+        assert_eq!(cards[0].name, "Gemma-4-E2B-it");
+        assert_eq!(cards[7].name, "DeepSeek-R1-Distill-Qwen-1.5B");
+        assert!(cards[5].fits_comfortably); // Gemma3-1B-IT fits easily on 8 GB Moto G45
+
+        // Tap "+ Import" -> emits PickLocalGgufModel host action
+        let models_scene = app.tick_frame(1.0 / 120.0);
+        let import_hb = models_scene.hit_boxes.iter().find(|h| h.target == HitTarget::ImportLocalModel).unwrap();
+        assert!(app.on_tap(import_hb.rect.x + 8.0, import_hb.rect.y + 8.0));
+        assert_eq!(app.poll_host_action(), Some(HostAction::PickLocalGgufModel));
+
+        // Register imported .gguf model -> becomes active
+        let local_id = app.register_local_model("Qwen3.5-4B-Q4_K_M.gguf", "/storage/emulated/0/Download/Qwen3.5-4B-Q4_K_M.gguf", 2650);
+        assert_eq!(app.selected_model_id, local_id);
+        assert_eq!(app.selected_model_name(), "Qwen3.5-4B-Q4_K_M.gguf");
+        assert!(app.selected_model_path().unwrap().ends_with(".gguf"));
+    }
+
+    #[test]
+    fn chat_history_saves_lists_and_resumes_conversations() {
+        let mut app = BoxPureApp::new(412.0, 915.0);
+        app.open_new_chat();
+        app.send_user_message("Summarize Moto G45 specs");
+        app.append_assistant_token("Snapdragon 6s Gen 3, 120Hz LCD.");
+        app.finish_assistant_reply();
+        assert_eq!(app.history_items().len(), 1);
+
+        // Navigate Home -> History via bottom dock
+        assert!(app.on_back());
+        assert_eq!(app.route, PureRoute::Home);
+        let home = app.tick_frame(1.0 / 120.0);
+        let hist_hb = home.hit_boxes.iter().find(|h| h.target == HitTarget::OpenHistory).unwrap();
+        assert!(app.on_tap(hist_hb.rect.x + 8.0, hist_hb.rect.y + 8.0));
+        assert_eq!(app.route, PureRoute::History);
+
+        // Tap saved conversation -> resumes chat with full messages
+        let hist_scene = app.tick_frame(1.0 / 120.0);
+        let conv_hb = hist_scene.hit_boxes.iter().find(|h| matches!(h.target, HitTarget::OpenConversation(_))).unwrap();
+        assert!(app.on_tap(conv_hb.rect.x + 12.0, conv_hb.rect.y + 12.0));
+        assert!(matches!(app.route, PureRoute::Workspace { .. }));
+        assert_eq!(app.messages.len(), 3);
+        assert_eq!(app.messages[2].text, "Snapdragon 6s Gen 3, 120Hz LCD.");
+    }
+
+    #[test]
+    fn stop_generation_cancels_and_emits_stop_host_action() {
+        let mut app = BoxPureApp::new(412.0, 915.0);
+        app.open_new_chat();
+        app.send_user_message("Write a long poem");
+        let _ = app.poll_host_action(); // consume StartInference
+        assert!(app.is_generating);
+
+        let chat = app.tick_frame(1.0 / 120.0);
+        let stop_hb = chat.hit_boxes.iter().find(|h| h.target == HitTarget::StopGeneration).unwrap();
+        assert!(app.on_tap(stop_hb.rect.x + 8.0, stop_hb.rect.y + 8.0));
+        assert!(!app.is_generating);
+        assert_eq!(app.poll_host_action(), Some(HostAction::StopInference));
     }
 
     #[test]
@@ -209,12 +277,23 @@ mod tests {
     }
 
     #[test]
-    fn jni_handle_round_trips_and_ticks_cleanly() {
+    fn jni_streaming_chat_and_local_gguf_bridge_round_trip() {
         unsafe {
-            let handle = jni_bridge::jni_create_session(360.0, 640.0, 0.5);
+            let handle = jni_bridge::jni_create_session(412.0, 915.0, 1.0);
             assert!(handle > 0);
-            let cmds = jni_bridge::jni_tick_session(handle, 1.0 / 120.0);
-            assert!(cmds > 5);
+            jni_bridge::jni_register_local_model(handle, "Gemma-4-E2B.gguf", "/sdcard/Download/Gemma-4-E2B.gguf", 1850);
+            jni_bridge::jni_set_draft(handle, "Test local GGUF");
+            jni_bridge::jni_submit_prompt(handle, "Test local GGUF");
+
+            let action_json = jni_bridge::jni_poll_host_action_json(handle).expect("StartInference action expected");
+            assert!(action_json.contains("StartInference"));
+            assert!(action_json.contains("Gemma-4-E2B.gguf"));
+            assert!(action_json.contains("Test local GGUF"));
+
+            jni_bridge::jni_append_token(handle, "Hello ");
+            jni_bridge::jni_append_token(handle, "offline!");
+            jni_bridge::jni_finish_reply(handle);
+            assert!(jni_bridge::jni_tick_session(handle, 1.0 / 120.0) > 5);
             jni_bridge::jni_destroy_session(handle);
         }
     }
