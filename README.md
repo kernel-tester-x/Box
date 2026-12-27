@@ -35,9 +35,9 @@ Box organizes 18 local workspaces across three focused tabs: **Core**, **Image**
 
 | Tab | AI Model Workspaces | Instant Offline Rust Workspaces |
 | :--- | :--- | :--- |
-| **Core** | **AI Chat** (LiteRT-LM & GGUF), **Prompt Lab** | **Markdown Studio**, **Code Formatter**, **JSON / YAML Inspector**, **Prompt Templates** |
-| **Image** | **Ask Image** (Vision VLM), **Image Generation** (Stable Diffusion) | **Color Palette Extractor**, **EXIF & Privacy Scrubber**, **Image Resizer & Converter** |
-| **Sound** | **Audio Scribe** (Whisper), **Live Voice** | **Voice Memo Recorder**, **Audio Trimmer**, **Waveform Analyzer** |
+| **Core** | **AI Chat** (LiteRT-LM & GGUF), **Prompt Lab**, **Agent Skills**, **Mobile Actions**, **Tiny Garden** | **Document Q&A** (Local BM25 RAG) |
+| **Image** | **Ask Image** (Vision VLM), **Image Generation** (Stable Diffusion) | **BG Removal**, **Erase**, **Flatten**, **Restore**, **Sketch**, **Upscale** |
+| **Sound** | **Audio Scribe** (Whisper), **Live Voice** | **Text to Speech**, **SoundGen**, **Live Translator** |
 
 ---
 
