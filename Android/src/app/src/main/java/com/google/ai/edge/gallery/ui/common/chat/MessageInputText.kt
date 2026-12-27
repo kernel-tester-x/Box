@@ -132,6 +132,13 @@ import com.google.ai.edge.gallery.data.SAMPLE_RATE
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.ui.common.getTaskIconColor
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.AutoAwesome
+import com.box.gallery.ui.glass.glass
+import com.box.gallery.ui.glass.pressable
+import com.box.gallery.ui.theme.Candy
+import com.box.gallery.ui.theme.clear
 import com.box.gallery.ui.glass.GlassStyle
 import com.box.gallery.ui.glass.liquidGlassSurface
 import com.google.ai.edge.gallery.ui.theme.bodyLargeNarrow
@@ -411,362 +418,382 @@ fun MessageInputText(
     Box(contentAlignment = Alignment.Center, modifier = Modifier.heightIn(min = 76.dp)) {
       AnimatedContent(targetState = showAudioRecorder) { curShowAudioRecorder ->
         when (curShowAudioRecorder) {
-          // Input
-          false ->
-            Column(
-              modifier =
-                Modifier.padding(horizontal = 12.dp)
-                  .padding(vertical = 8.dp)
-                  .liquidGlassSurface(
-                    shape = RoundedCornerShape(26.dp),
-                    style = GlassStyle.Dock,
-                  )
-            ) {
-              // First row: text field for input.
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                // Text field.
-                val cdPromptInput = stringResource(R.string.cd_prompt_input_text_field)
-                TextField(
-                  value = curMessage,
-                  minLines = 1,
-                  maxLines = 3,
-                  onValueChange = onValueChanged,
-                  colors =
-                    TextFieldDefaults.colors(
-                      unfocusedContainerColor = Color.Transparent,
-                      focusedContainerColor = Color.Transparent,
-                      focusedIndicatorColor = Color.Transparent,
-                      unfocusedIndicatorColor = Color.Transparent,
-                      disabledIndicatorColor = Color.Transparent,
-                      disabledContainerColor = Color.Transparent,
-                    ),
-                  textStyle = bodyLargeNarrow,
-                  modifier = Modifier.weight(1f).semantics { contentDescription = cdPromptInput },
-                  placeholder = { Text(stringResource(textFieldPlaceHolderRes)) },
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-              }
+          // Input — Claude-inspired floating Liquid Glass pill composer
+          false -> {
+            val enableControls = !inProgress && !isResettingSession && !modelInitializing
+            val canSend =
+              !inProgress &&
+                !isResettingSession &&
+                (curMessage.isNotBlank() ||
+                  pickedAudioClips.isNotEmpty() ||
+                  pendingDocument != null ||
+                  pickedImages.isNotEmpty())
+            val circleSurface =
+              if (clear.dark) Color(0xFF343330) else Color(0xFFE7E4DC)
+            val primaryCircleBg =
+              if (clear.dark) Color(0xFFF4F3EE) else Color(0xFF141413)
+            val primaryCircleInk =
+              if (clear.dark) Color(0xFF141413) else Color(0xFFF4F3EE)
+            val pillShape = RoundedCornerShape(30.dp)
 
-              // Second row: buttons to add extra content, and the action button.
-              Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).offset(y = (-8).dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-              ) {
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                  // A plus button to show a popup menu to add stuff to the chat.
-                  Box() {
-                    val enableAddButton = !inProgress && !isResettingSession && !modelInitializing
-                    OutlinedIconButton(
-                      enabled = enableAddButton,
-                      onClick = { showAddContentMenu = true },
-                      colors =
-                        IconButtonDefaults.iconButtonColors(
-                          disabledContentColor =
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)
-                        ),
-                      border =
-                        IconButtonDefaults.outlinedIconButtonBorder(true)
-                          .copy(
-                            brush =
-                              SolidColor(
-                                MaterialTheme.colorScheme.outlineVariant.copy(
-                                  alpha = if (enableAddButton) 1f else 0.1f
-                                )
-                              )
-                          ),
-                    ) {
-                      Icon(
-                        Icons.Outlined.Add,
-                        contentDescription = stringResource(R.string.cd_add_content_icon),
-                        modifier = Modifier.size(24.dp),
-                      )
-                    }
-
-                    DropdownMenu(
-                      expanded = showAddContentMenu,
-                      onDismissRequest = { showAddContentMenu = false },
-                    ) {
-                      if (showImagePicker) {
-                        val isImageLimitExceededForAiCore =
-                          modelManagerUiState.selectedModel.runtimeType == RuntimeType.AICORE &&
-                            (imageCount + pickedImages.size) >= MAX_IMAGE_COUNT_AI_CORE
-                        val enableAddImageMenuItems =
-                          (imageCount + pickedImages.size) < MAX_IMAGE_COUNT
-                        // Take a picture.
-                        DropdownMenuItem(
-                          text = {
-                            Row(
-                              verticalAlignment = Alignment.CenterVertically,
-                              horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                              Icon(Icons.Rounded.PhotoCamera, contentDescription = null)
-                              Text("Take a picture")
-                            }
-                          },
-                          enabled = enableAddImageMenuItems,
-                          onClick = {
-                            if (isImageLimitExceededForAiCore) {
-                              onImageLimitExceeded()
-                              showAddContentMenu = false
-                              return@DropdownMenuItem
-                            }
-                            // Check permission
-                            when (PackageManager.PERMISSION_GRANTED) {
-                              // Already got permission. Call the lambda.
-                              ContextCompat.checkSelfPermission(
-                                context,
-                                Manifest.permission.CAMERA,
-                              ) -> {
-                                showAddContentMenu = false
-                                showCameraCaptureBottomSheet = true
-                              }
-
-                              // Otherwise, ask for permission
-                              else -> {
-                                takePicturePermissionLauncher.launch(Manifest.permission.CAMERA)
-                              }
-                            }
-                          },
-                        )
-
-                        // Pick an image from album.
-                        DropdownMenuItem(
-                          text = {
-                            Row(
-                              verticalAlignment = Alignment.CenterVertically,
-                              horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                              Icon(Icons.Rounded.Photo, contentDescription = null)
-                              Text("Pick from album")
-                            }
-                          },
-                          enabled = enableAddImageMenuItems,
-                          onClick = {
-                            if (isImageLimitExceededForAiCore) {
-                              onImageLimitExceeded()
-                              showAddContentMenu = false
-                              return@DropdownMenuItem
-                            }
-                            // Launch the photo picker and let the user choose only images.
-                            pickMedia.launch(
-                              PickVisualMediaRequest(
-                                ActivityResultContracts.PickVisualMedia.ImageOnly
-                              )
-                            )
-                            showAddContentMenu = false
-                          },
-                        )
-                      }
-
-                      // Audio related menu items.
-                      if (showAudioPicker) {
-                        val enableRecordAudioClipMenuItems =
-                          (audioClipMessageCount + pickedAudioClips.size) < MAX_AUDIO_CLIP_COUNT
-                        DropdownMenuItem(
-                          text = {
-                            Row(
-                              verticalAlignment = Alignment.CenterVertically,
-                              horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                              Icon(Icons.Rounded.Mic, contentDescription = null)
-                              Text("Record audio clip")
-                            }
-                          },
-                          enabled = enableRecordAudioClipMenuItems,
-                          onClick = {
-                            // Check permission
-                            when (PackageManager.PERMISSION_GRANTED) {
-                              // Already got permission. Call the lambda.
-                              ContextCompat.checkSelfPermission(
-                                context,
-                                Manifest.permission.RECORD_AUDIO,
-                              ) -> {
-                                handleClickRecordAudioClip()
-                              }
-
-                              // Otherwise, ask for permission
-                              else -> {
-                                recordAudioClipsPermissionLauncher.launch(
-                                  Manifest.permission.RECORD_AUDIO
-                                )
-                              }
-                            }
-                          },
-                        )
-
-                        DropdownMenuItem(
-                          text = {
-                            Row(
-                              verticalAlignment = Alignment.CenterVertically,
-                              horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                              Icon(Icons.Rounded.AudioFile, contentDescription = null)
-                              Text("Pick wav file")
-                            }
-                          },
-                          enabled = enableRecordAudioClipMenuItems,
-                          onClick = {
-                            showAddContentMenu = false
-
-                            // Show file picker.
-                            val intent =
-                              Intent(Intent.ACTION_GET_CONTENT).apply {
-                                addCategory(Intent.CATEGORY_OPENABLE)
-                                type = "audio/*"
-
-                                // Provide a list of more specific MIME types to filter for.
-                                val mimeTypes = arrayOf("audio/wav", "audio/x-wav")
-                                putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes)
-
-                                // Single select.
-                                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
-                                  .addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-                                  .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                              }
-                            pickWav.launch(intent)
-                          },
-                        )
-                      }
-
-                      // Document picker.
-                      if (showDocumentPicker) {
-                        DropdownMenuItem(
-                          text = {
-                            Row(
-                              verticalAlignment = Alignment.CenterVertically,
-                              horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                              Icon(Icons.Rounded.AttachFile, contentDescription = null)
-                              Text("Attach document")
-                            }
-                          },
-                          onClick = {
-                            showAddContentMenu = false
-                            val intent =
-                              Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                                addCategory(Intent.CATEGORY_OPENABLE)
-                                type = "*/*"
-                                putExtra(
-                                  Intent.EXTRA_MIME_TYPES,
-                                  arrayOf(
-                                    "text/plain",
-                                    "text/markdown",
-                                    "text/csv",
-                                    "application/json",
-                                    "text/xml",
-                                    "text/html",
-                                    "text/x-python",
-                                    "text/javascript",
-                                    "text/x-java-source",
-                                    "text/x-kotlin",
-                                  ),
-                                )
-                                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
-                              }
-                            pickDocument.launch(intent)
-                          },
-                        )
-                      }
-
-                      // Prompt history.
-                      DropdownMenuItem(
-                        text = {
-                          Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                          ) {
-                            Icon(Icons.Rounded.History, contentDescription = null)
-                            Text("Input history")
-                          }
-                        },
-                        onClick = {
-                          showAddContentMenu = false
-                          showTextInputHistorySheet = true
-                        },
-                      )
-                    }
-                  }
-
-                  // Skills.
-                  if (showSkillsPicker) {
-                    OutlinedButton(
-                      onClick = onSkillsClicked,
-                      enabled = !inProgress && !isResettingSession && !modelInitializing,
-                    ) {
-                      Text(stringResource(R.string.skills))
-                    }
-                  }
+            val triggerVoiceRecord: () -> Unit = {
+              when (PackageManager.PERMISSION_GRANTED) {
+                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) -> {
+                  handleClickRecordAudioClip()
                 }
-
-                // Stop button.
-                if (inProgress && showStopButtonWhenInProgress) {
-                  if (!modelInitializing && !modelPreparing) {
-                    IconButton(
-                      onClick = onStopButtonClicked,
-                      colors =
-                        IconButtonDefaults.iconButtonColors(
-                          containerColor = MaterialTheme.colorScheme.secondaryContainer
-                        ),
-                    ) {
-                      Icon(
-                        Icons.Rounded.Stop,
-                        contentDescription = stringResource(R.string.cd_stop_icon),
-                        tint = MaterialTheme.colorScheme.primary,
-                      )
-                    }
-                  }
-                }
-                // Send button.
-                else {
-                  IconButton(
-                    enabled =
-                      !inProgress &&
-                        !isResettingSession &&
-                        (curMessage.isNotEmpty() || pickedAudioClips.isNotEmpty() || pendingDocument != null),
-                    onClick = {
-                      val baseMessage = curMessage.trim()
-                      val doc = pendingDocument
-                      val fullText = if (doc != null) {
-                        val docBlock =
-                          "\n\n---\n📄 **Attached Document: ${doc.first}**\n```\n${doc.second}\n```\n---\n"
-                        if (baseMessage.isEmpty()) docBlock.trimStart('\n') else baseMessage + docBlock
-                      } else {
-                        baseMessage
-                      }
-                      onSendMessage(
-                        createMessagesToSend(
-                          pickedImages = pickedImages,
-                          audioClips = pickedAudioClips,
-                          text = fullText,
-                        )
-                      )
-                      pickedImages = listOf()
-                      pickedAudioClips = listOf()
-                      pendingDocument = null
-                    },
-                    colors =
-                      IconButtonDefaults.iconButtonColors(
-                        containerColor = getTaskIconColor(task = task),
-                        disabledContainerColor = getTaskIconColor(task = task).copy(alpha = 0.3f),
-                      ),
-                  ) {
-                    Icon(
-                      Icons.AutoMirrored.Rounded.Send,
-                      contentDescription = stringResource(R.string.cd_send_prompt_icon),
-                      modifier = Modifier.offset(x = 2.dp),
-                      tint = Color.White,
-                    )
-                  }
+                else -> {
+                  recordAudioClipsPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }
               }
             }
+
+            val triggerSend: () -> Unit = {
+              val baseMessage = curMessage.trim()
+              val doc = pendingDocument
+              val fullText =
+                if (doc != null) {
+                  val docBlock =
+                    "\n\n---\n📄 **Attached Document: ${doc.first}**\n```\n${doc.second}\n```\n---\n"
+                  if (baseMessage.isEmpty()) docBlock.trimStart('\n') else baseMessage + docBlock
+                } else {
+                  baseMessage
+                }
+              onSendMessage(
+                createMessagesToSend(
+                  pickedImages = pickedImages,
+                  audioClips = pickedAudioClips,
+                  text = fullText,
+                )
+              )
+              pickedImages = listOf()
+              pickedAudioClips = listOf()
+              pendingDocument = null
+            }
+
+            Row(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .padding(horizontal = 12.dp, vertical = 8.dp)
+                  .glass(shape = pillShape, wash = clear.capsule, blur = 18.dp).clip(pillShape)
+                  .border(1.dp, clear.rim, pillShape)
+                  .padding(horizontal = 8.dp, vertical = 5.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              // Left: circular "+" attachment & menu button with liquid stretch
+              Box {
+                val cdAdd = stringResource(R.string.cd_add_content_icon)
+                Box(
+                  modifier =
+                    Modifier.size(40.dp)
+                      .pressable(enabled = enableControls,
+                        onClick = { showAddContentMenu = true },
+                      )
+                      .clip(CircleShape)
+                      .background(circleSurface.copy(alpha = if (enableControls) 1f else 0.45f))
+                      .semantics { contentDescription = cdAdd },
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Icon(
+                    Icons.Outlined.Add,
+                    contentDescription = null,
+                    tint = clear.ink.copy(alpha = if (enableControls) 1f else 0.35f),
+                    modifier = Modifier.size(22.dp),
+                  )
+                }
+
+                DropdownMenu(
+                  expanded = showAddContentMenu,
+                  onDismissRequest = { showAddContentMenu = false },
+                  containerColor = if (clear.dark) Color(0xFF21201E) else Color(0xFFFDFCF9),
+                ) {
+                  if (showImagePicker) {
+                    val isImageLimitExceededForAiCore =
+                      modelManagerUiState.selectedModel.runtimeType == RuntimeType.AICORE &&
+                        (imageCount + pickedImages.size) >= MAX_IMAGE_COUNT_AI_CORE
+                    val enableAddImageMenuItems =
+                      (imageCount + pickedImages.size) < MAX_IMAGE_COUNT
+                    DropdownMenuItem(
+                      text = {
+                        Row(
+                          verticalAlignment = Alignment.CenterVertically,
+                          horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                          Icon(Icons.Rounded.PhotoCamera, contentDescription = null, tint = clear.ink)
+                          Text("Take a picture", color = clear.ink)
+                        }
+                      },
+                      enabled = enableAddImageMenuItems,
+                      onClick = {
+                        if (isImageLimitExceededForAiCore) {
+                          onImageLimitExceeded()
+                          showAddContentMenu = false
+                          return@DropdownMenuItem
+                        }
+                        when (PackageManager.PERMISSION_GRANTED) {
+                          ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) -> {
+                            showAddContentMenu = false
+                            showCameraCaptureBottomSheet = true
+                          }
+                          else -> {
+                            takePicturePermissionLauncher.launch(Manifest.permission.CAMERA)
+                          }
+                        }
+                      },
+                    )
+                    DropdownMenuItem(
+                      text = {
+                        Row(
+                          verticalAlignment = Alignment.CenterVertically,
+                          horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                          Icon(Icons.Rounded.Photo, contentDescription = null, tint = clear.ink)
+                          Text("Pick from album", color = clear.ink)
+                        }
+                      },
+                      enabled = enableAddImageMenuItems,
+                      onClick = {
+                        if (isImageLimitExceededForAiCore) {
+                          onImageLimitExceeded()
+                          showAddContentMenu = false
+                          return@DropdownMenuItem
+                        }
+                        pickMedia.launch(
+                          PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                        showAddContentMenu = false
+                      },
+                    )
+                  }
+
+                  if (showAudioPicker) {
+                    val enableRecordAudioClipMenuItems =
+                      (audioClipMessageCount + pickedAudioClips.size) < MAX_AUDIO_CLIP_COUNT
+                    DropdownMenuItem(
+                      text = {
+                        Row(
+                          verticalAlignment = Alignment.CenterVertically,
+                          horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                          Icon(Icons.Rounded.Mic, contentDescription = null, tint = clear.ink)
+                          Text("Record audio clip", color = clear.ink)
+                        }
+                      },
+                      enabled = enableRecordAudioClipMenuItems,
+                      onClick = { triggerVoiceRecord() },
+                    )
+                    DropdownMenuItem(
+                      text = {
+                        Row(
+                          verticalAlignment = Alignment.CenterVertically,
+                          horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                          Icon(Icons.Rounded.AudioFile, contentDescription = null, tint = clear.ink)
+                          Text("Pick wav file", color = clear.ink)
+                        }
+                      },
+                      enabled = enableRecordAudioClipMenuItems,
+                      onClick = {
+                        showAddContentMenu = false
+                        val intent =
+                          Intent(Intent.ACTION_GET_CONTENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "audio/*"
+                            val mimeTypes = arrayOf("audio/wav", "audio/x-wav")
+                            putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes)
+                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
+                              .addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                              .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                          }
+                        pickWav.launch(intent)
+                      },
+                    )
+                  }
+
+                  if (showDocumentPicker) {
+                    DropdownMenuItem(
+                      text = {
+                        Row(
+                          verticalAlignment = Alignment.CenterVertically,
+                          horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                          Icon(Icons.Rounded.AttachFile, contentDescription = null, tint = clear.ink)
+                          Text("Attach document", color = clear.ink)
+                        }
+                      },
+                      onClick = {
+                        showAddContentMenu = false
+                        val intent =
+                          Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                            putExtra(
+                              Intent.EXTRA_MIME_TYPES,
+                              arrayOf(
+                                "text/plain",
+                                "text/markdown",
+                                "text/csv",
+                                "application/json",
+                                "text/xml",
+                                "text/html",
+                                "text/x-python",
+                                "text/javascript",
+                                "text/x-java-source",
+                                "text/x-kotlin",
+                              ),
+                            )
+                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
+                          }
+                        pickDocument.launch(intent)
+                      },
+                    )
+                  }
+
+                  if (showSkillsPicker) {
+                    DropdownMenuItem(
+                      text = {
+                        Row(
+                          verticalAlignment = Alignment.CenterVertically,
+                          horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                          Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Candy.Terracotta)
+                          Text(stringResource(R.string.skills), color = clear.ink)
+                        }
+                      },
+                      onClick = {
+                        showAddContentMenu = false
+                        onSkillsClicked()
+                      },
+                    )
+                  }
+
+                  DropdownMenuItem(
+                    text = {
+                      Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                      ) {
+                        Icon(Icons.Rounded.History, contentDescription = null, tint = clear.ink)
+                        Text("Input history", color = clear.ink)
+                      }
+                    },
+                    onClick = {
+                      showAddContentMenu = false
+                      showTextInputHistorySheet = true
+                    },
+                  )
+                }
+              }
+
+              // Center: borderless "Ask Box" text field
+              val cdPromptInput = stringResource(R.string.cd_prompt_input_text_field)
+              TextField(
+                value = curMessage,
+                minLines = 1,
+                maxLines = 4,
+                onValueChange = onValueChanged,
+                colors =
+                  TextFieldDefaults.colors(
+                    focusedTextColor = clear.ink,
+                    unfocusedTextColor = clear.ink,
+                    cursorColor = Candy.Terracotta,
+                    unfocusedContainerColor = Color.Transparent,
+                    focusedContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent,
+                    disabledContainerColor = Color.Transparent,
+                  ),
+                textStyle = bodyLargeNarrow.copy(color = clear.ink),
+                modifier = Modifier.weight(1f).semantics { contentDescription = cdPromptInput },
+                placeholder = {
+                  Text(
+                    text = "Ask Box",
+                    color = clear.inkSoft,
+                    style = bodyLargeNarrow,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                },
+              )
+
+              // Right 1: circular mic button with liquid stretch
+              Box(
+                modifier =
+                  Modifier.size(40.dp)
+                    .pressable(enabled = enableControls,
+                      onClick = triggerVoiceRecord,
+                    )
+                    .clip(CircleShape)
+                    .background(circleSurface.copy(alpha = if (enableControls) 1f else 0.45f)),
+                contentAlignment = Alignment.Center,
+              ) {
+                Icon(
+                  Icons.Rounded.Mic,
+                  contentDescription = "Voice input",
+                  tint = clear.inkSoft.copy(alpha = if (enableControls) 1f else 0.4f),
+                  modifier = Modifier.size(20.dp),
+                )
+              }
+
+              // Right 2: bone-white circular primary button (Stop / Send arrow-up / Voice waveform)
+              if (inProgress && showStopButtonWhenInProgress && !modelInitializing && !modelPreparing) {
+                val cdStop = stringResource(R.string.cd_stop_icon)
+                Box(
+                  modifier =
+                    Modifier.size(40.dp)
+                      .pressable(onClick = onStopButtonClicked)
+                      .clip(CircleShape)
+                      .background(primaryCircleBg)
+                      .semantics { contentDescription = cdStop },
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Icon(
+                    Icons.Rounded.Stop,
+                    contentDescription = null,
+                    tint = primaryCircleInk,
+                    modifier = Modifier.size(20.dp),
+                  )
+                }
+              } else if (canSend) {
+                val cdSend = stringResource(R.string.cd_send_prompt_icon)
+                Box(
+                  modifier =
+                    Modifier.size(40.dp)
+                      .pressable(onClick = triggerSend)
+                      .clip(CircleShape)
+                      .background(primaryCircleBg)
+                      .semantics { contentDescription = cdSend },
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Icon(
+                    Icons.Rounded.ArrowUpward,
+                    contentDescription = null,
+                    tint = primaryCircleInk,
+                    modifier = Modifier.size(20.dp),
+                  )
+                }
+              } else {
+                Box(
+                  modifier =
+                    Modifier.size(40.dp)
+                      .pressable(enabled = enableControls,
+                        onClick = triggerVoiceRecord,
+                      )
+                      .clip(CircleShape)
+                      .background(primaryCircleBg.copy(alpha = if (enableControls) 1f else 0.45f)),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Icon(
+                    Icons.Rounded.GraphicEq,
+                    contentDescription = "Voice mode",
+                    tint = primaryCircleInk,
+                    modifier = Modifier.size(20.dp),
+                  )
+                }
+              }
+            }
+          }
 
           // Audio recorder.
           true ->
