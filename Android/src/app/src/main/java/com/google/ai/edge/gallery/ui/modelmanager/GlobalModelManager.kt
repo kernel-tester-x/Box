@@ -340,7 +340,7 @@ fun GlobalModelManager(
           }
         }
 
-        items(builtInModels) { model ->
+        items(builtInModels, key = { it.name }) { model ->
           val expanded = modelItemExpandedStates.getOrDefault(model.name, false)
           ModelItem(
             model = model,
@@ -365,7 +365,7 @@ fun GlobalModelManager(
             )
           }
         }
-        items(importedModels) { model ->
+        items(importedModels, key = { "imported_${it.name}" }) { model ->
           ModelItem(
             model = model,
             task = null,
