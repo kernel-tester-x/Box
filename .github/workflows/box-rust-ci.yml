@@ -5,6 +5,9 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build_box_debug:
     name: Build Rust Engine (UniFFI) + Box Debug APK
@@ -90,6 +93,20 @@ jobs:
           ./gradlew assembleDebug --no-daemon --stacktrace
           unzip -l app/build/outputs/apk/debug/*.apk | grep -E "libbox_engine\.so|libsmollm\.so|libwhisper|libstable|libsqlcipher" || true
           unzip -l app/build/outputs/apk/debug/*.apk | grep -q "lib/arm64-v8a/libbox_engine.so"
+
+      - name: Publish Direct APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION_NAME=$(grep -m1 'versionName' Android/src/app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          TAG="v${VERSION_NAME}"
+          APK_NAME="Box-${TAG}-arm64-v8a.apk"
+          cp Android/src/app/build/outputs/apk/debug/app-debug.apk "${APK_NAME}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${APK_NAME}" --clobber
+          else
+            gh release create "${TAG}" "${APK_NAME}" --title "Box ${TAG}" --latest
+          fi
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
