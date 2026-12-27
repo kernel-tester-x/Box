@@ -124,7 +124,7 @@ fun ModelItem(
           if (!model.imported) {
             isExpanded = !isExpanded
             onExpanded(isExpanded)
-          } else if (!showBenchmarkButton) {
+          } else {
             onModelClicked(model)
           }
         },

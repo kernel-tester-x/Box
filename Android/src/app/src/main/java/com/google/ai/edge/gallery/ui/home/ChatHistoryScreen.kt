@@ -119,7 +119,7 @@ fun ChatHistoryScreen(
           )
         },
         navigationIcon = {
-          GlassBackButton(onBack = navigateUp, label = "Back")
+          GlassBackButton(onBack = navigateUp, label = "Back", immediate = true)
         },
         actions = {
           if (conversations.isNotEmpty()) {

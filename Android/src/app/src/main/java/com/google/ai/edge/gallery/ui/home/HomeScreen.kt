@@ -297,6 +297,7 @@ fun HomeScreen(
                 sortedCategories = sortedCategories,
                 tasksByCategories = uiState.tasksByCategory,
                 navigateToTaskScreen = navigateToTaskScreen,
+                enableAnimation = enableAnimation,
               )
             }
 
@@ -441,6 +442,7 @@ private fun TaskBentoPager(
   sortedCategories: List<CategoryInfo>,
   tasksByCategories: Map<String, List<Task>>,
   navigateToTaskScreen: (Task) -> Unit,
+  enableAnimation: Boolean = false,
 ) {
   HorizontalPager(
     state = pagerState,
@@ -471,6 +473,7 @@ private fun TaskBentoPager(
               task = task,
               index = globalIdx,
               tall = colIdx % 2 == 0,
+              enableAnimation = enableAnimation,
               onClick = { navigateToTaskScreen(task) },
             )
           }
@@ -487,6 +490,7 @@ private fun TaskBentoPager(
               task = task,
               index = globalIdx,
               tall = colIdx % 2 == 1,
+              enableAnimation = enableAnimation,
               onClick = { navigateToTaskScreen(task) },
             )
           }
@@ -501,6 +505,7 @@ private fun ArtefactTaskBentoCard(
   task: Task,
   index: Int,
   tall: Boolean,
+  enableAnimation: Boolean = false,
   onClick: () -> Unit,
 ) {
   val c = clear
@@ -523,7 +528,7 @@ private fun ArtefactTaskBentoCard(
     modifier = Modifier
       .fillMaxWidth()
       .height(if (tall) 186.dp else 168.dp)
-      .riseIn(index)
+      .riseIn(index, active = enableAnimation)
       .pressable(onClick = onClick, pressedScale = 0.96f)
       .cardPaint(tone)
       .clipToBounds()

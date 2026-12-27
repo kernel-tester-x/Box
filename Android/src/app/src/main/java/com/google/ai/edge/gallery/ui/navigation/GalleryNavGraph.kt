@@ -147,18 +147,16 @@ private fun AnimatedContentTransitionScope<*>.slideDownExit(): ExitTransition {
 
 private fun AnimatedContentTransitionScope<*>.sheetEnter(): EnterTransition {
   return slideIntoContainer(
-    animationSpec = tween(320, easing = EaseOutExpo),
-    towards = AnimatedContentTransitionScope.SlideDirection.Up,
-    initialOffset = { it / 5 },
-  ) + fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing))
+    animationSpec = tween(320, easing = FastOutSlowInEasing),
+    towards = AnimatedContentTransitionScope.SlideDirection.Start,
+  ) + fadeIn(animationSpec = tween(240, easing = FastOutSlowInEasing))
 }
 
 private fun AnimatedContentTransitionScope<*>.sheetExit(): ExitTransition {
   return slideOutOfContainer(
-    animationSpec = tween(280, easing = EaseOutExpo),
-    towards = AnimatedContentTransitionScope.SlideDirection.Down,
-    targetOffset = { it / 5 },
-  ) + fadeOut(animationSpec = tween(200, easing = FastOutSlowInEasing))
+    animationSpec = tween(320, easing = FastOutSlowInEasing),
+    towards = AnimatedContentTransitionScope.SlideDirection.End,
+  ) + fadeOut(animationSpec = tween(260, easing = FastOutSlowInEasing))
 }
 
 /** Navigation routes. */
@@ -207,11 +205,8 @@ fun GalleryNavHost(
     // Home screen.
     composable(
       route = ROUTE_HOMESCREEN,
-      exitTransition = { fadeOut(animationSpec = tween(200, easing = FastOutSlowInEasing)) },
-      popEnterTransition = {
-        fadeIn(animationSpec = tween(240, easing = FastOutSlowInEasing)) +
-          scaleIn(initialScale = 0.97f, animationSpec = tween(280, easing = EaseOutExpo))
-      },
+      exitTransition = { fadeOut(animationSpec = tween(240, easing = FastOutSlowInEasing)) },
+      popEnterTransition = { fadeIn(animationSpec = tween(280, easing = FastOutSlowInEasing)) },
     ) {
       Box(modifier = modifier.fillMaxSize()) {
         HomeScreen(
