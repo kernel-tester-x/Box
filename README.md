@@ -13,7 +13,7 @@
 
 <br />
 
-[**Download v1.1.0 APK (Direct)**](https://github.com/kernel-tester-x/Box/releases/latest) · [**Visit Website**](https://kernel-tester-x.github.io/Box/) · [**Architecture**](#architecture) · [**Performance Tuning**](#performance-tuning)
+[**Download v1.2.0 APK (Direct)**](https://github.com/kernel-tester-x/Box/releases/latest) · [**Visit Website**](https://kernel-tester-x.github.io/Box/) · [**Architecture**](#architecture) · [**Performance Tuning**](#performance-tuning)
 
 </div>
 
@@ -23,7 +23,7 @@
 
 Box turns your Android phone into a completely local AI & creative workstation. Every prompt, image, audio clip, and encrypted chat stays on your device — powered by **LiteRT-LM**, **llama.cpp (GGUF)**, **Whisper**, **Stable Diffusion**, and a native **Rust + UniFFI** core (`libbox_engine.so`).
 
-- **Direct APK Releases**: Every build on `main` attaches `Box-v1.1.0-arm64-v8a.apk` straight to [GitHub Releases](https://github.com/kernel-tester-x/Box/releases/latest) — tap and install, no ZIP extraction required.
+- **Direct APK Releases**: Every build on `main` attaches `Box-v1.2.0-arm64-v8a.apk` straight to [GitHub Releases](https://github.com/kernel-tester-x/Box/releases/latest) — tap and install, no ZIP extraction required.
 - **100% On-Device & Encrypted**: Local chat history is encrypted at rest with **SQLCipher** and optional **Biometric App Lock** (`FLAG_SECURE` supported).
 - **Minimal Studio Liquid Glass**: Warm obsidian palette (`#100E0D` / `#1A1715` / `#E5D8D3`), tactile glass surfaces, and 120 Hz display lock.
 
@@ -41,7 +41,7 @@ Box organizes 18 local workspaces across three focused tabs: **Core**, **Image**
 
 ---
 
-## Performance Tuning (`v1.1.0`)
+## Performance Tuning (`v1.2.0`)
 
 Tuned specifically for mid-range 8 GB RAM Android 15/16 phones (verified on **Moto G45 5G** — Snapdragon 6s Gen 3, 2× Cortex-A78 + 6× Cortex-A55, Adreno 619 GPU, 120 Hz display):
 
@@ -69,7 +69,8 @@ kernel-tester-x/Box
     └── box-rust-ci.yml           # Builds Rust + APK and publishes to GitHub Releases
 ```
 
-- **Rust Core (`engine/mobile/src/` — 13 modules, 32 unit tests)**: `hardware.rs` (Snapdragon/Moto G45 thermal & thread tuner), `prompts.rs` (Gemma/Llama-3/Qwen/Phi-3/Mistral templates & token budget pruner), `markdown.rs` (streaming Markdown & code extractor), `models.rs` (GGUF v2/v3 header validator, RAM advisor & FIPS 180-4 SHA-256), `sessions.rs` (local BM25 chat search & Markdown/JSON export), `telemetry.rs` (zero-network p50/p95 benchmarks), plus `imaging.rs`, `audio.rs`, `rag.rs`, `inference.rs`, `security.rs`, `stack.rs`, and UniFFI `lib.rs`.
+- **Rust Core (`engine/mobile/src/` — 15 modules, 37 unit tests, ~85% Rust)**: `catalog.rs` (3-tab / 18-workspace registry & RAM-aware curated presets), `settings.rs` (validated app settings, JSON persistence & Minimal Studio Liquid Glass tokens), `hardware.rs` (Snapdragon/Moto G45 thermal & thread tuner), `prompts.rs` (Gemma/Llama-3/Qwen/Phi-3/Mistral templates & token budget pruner), `markdown.rs` (streaming Markdown & code extractor), `models.rs` (GGUF v2/v3 header validator, RAM advisor & FIPS 180-4 SHA-256), `sessions.rs` (local BM25 chat search & Markdown/JSON export), `telemetry.rs` (zero-network p50/p95 benchmarks), plus `imaging.rs`, `audio.rs`, `rag.rs`, `inference.rs`, `security.rs`, `stack.rs`, and UniFFI `lib.rs`.
+- **Experimental Pure-Rust UI Branch**: See [`feat/pure-rust-ui`](https://github.com/kernel-tester-x/Box/tree/feat/pure-rust-ui) for our parallel `engine/pure-ui/` crate recreating Box's Minimal Studio Liquid Glass UI in pure Rust.
 - **Contributing**: See [CONTRIBUTING.md](CONTRIBUTING.md) for local Rust verification (`cargo fmt --check`, `cargo test`) and PR guidelines.
 - **Android 15+ 16 KB Page-Size Ready**: Compiled with `-C link-arg=-Wl,-z,max-page-size=16384` and verified via `llvm-readelf` in CI.
 - **Minimum SDK**: Android 15 (API 35) · **Target ABI**: `arm64-v8a`.

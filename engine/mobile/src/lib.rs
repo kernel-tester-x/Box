@@ -13,12 +13,12 @@ mod settings;
 mod stack;
 mod telemetry;
 
+pub use catalog::{CuratedModelEntry, StudioTab, WorkspaceDescriptor, WorkspaceEngine};
 pub use hardware::{DeviceHardwareProfile, InferenceTuningPlan, MemoryBudget, RuntimeBackend, ThermalState};
 pub use markdown::{CodeSnippet, MarkdownBlock, MarkdownBlockKind, MarkdownStats};
 pub use models::{GgufHeaderInfo, ModelCompatibility};
 pub use prompts::{BuiltInPromptTemplate, ChatMessage, ChatRole, ChatTemplateFamily, PromptBudgetReport};
 pub use sessions::{ExportFormat, SessionAnalytics, SessionRecord, SessionSearchHit, SessionTurn};
-pub use catalog::{CuratedModelEntry, StudioTab, WorkspaceDescriptor, WorkspaceEngine};
 pub use settings::{AppSettings, LiquidGlassTokens, ThemeMode};
 pub use telemetry::{BenchmarkSummary, GenerationSample};
 
