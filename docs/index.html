@@ -2,88 +2,91 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Box v1.5.0 — Private Offline AI Studio for Android</title>
-  <meta name="description" content="Private, 100% offline AI and creative studio for Android 15+. 18 local workspaces, 16 KB Rust + UniFFI core, SQLCipher encryption, and 120 Hz Artefact Liquid Glass." />
-  <meta name="theme-color" content="#0A0C10" />
+  <meta name="description" content="Private, 100% offline AI studio for Android. 18 local workspaces across Core, Image, and Sound, powered by a 16 KB Rust + UniFFI core, LiteRT-LM, llama.cpp GGUF, and 120 Hz Minimal Studio Liquid Glass." />
+  <meta name="theme-color" content="#100E0D" />
   <link rel="canonical" href="https://kernel-tester-x.github.io/Box/" />
 
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Box v1.5.0 — Private Offline AI Studio for Android" />
-  <meta property="og:description" content="Private intelligence, forged in Rust. 18 on-device workspaces, 16 KB UniFFI core, SQLCipher AES-256, and 120 Hz Artefact Liquid Glass." />
+  <meta property="og:description" content="Private intelligence, forged in Rust. 18 on-device workspaces, 16 KB UniFFI core, SQLCipher AES-256, and 120 Hz Liquid Glass." />
   <meta property="og:url" content="https://kernel-tester-x.github.io/Box/" />
   <meta property="og:image" content="https://kernel-tester-x.github.io/Box/og-preview.svg" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Box v1.5.0 — Private Offline AI Studio for Android" />
-  <meta name="twitter:description" content="100% offline Android AI workstation powered by a 16 KB Rust core and 120 Hz Liquid Glass." />
+  <meta name="twitter:description" content="Private intelligence, forged in Rust. Direct arm64-v8a APK release." />
   <meta name="twitter:image" content="https://kernel-tester-x.github.io/Box/og-preview.svg" />
 
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%230A0C10'/%3E%3Cpath d='M32 13L49 22.5V41.5L32 51L15 41.5V22.5L32 13Z' fill='none' stroke='%23F1F5F9' stroke-width='3' stroke-linejoin='round'/%3E%3Cpath d='M32 32L49 22.5M32 32L15 22.5M32 32V51' stroke='%230A84FF' stroke-width='2.8' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23100E0D'/%3E%3Cpath d='M32 14L48 23V41L32 50L16 41V23L32 14Z' fill='none' stroke='%23E5D8D3' stroke-width='3' stroke-linejoin='round'/%3E%3Cpath d='M32 32L48 23M32 32L16 23M32 32V50' stroke='%23C48A6A' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
 
   <style>
     :root {
-      /* 60/30/10 Artefact Minimal Studio palette — single cool obsidian neutral ramp (oklch hue 252) */
-      --bg-canvas: oklch(13.8% 0.012 252);
-      --bg-surface: oklch(17.6% 0.014 252);
-      --bg-elevated: oklch(21.4% 0.016 252);
-      --bg-glass: oklch(19.5% 0.016 252 / 0.66);
-      --bg-glass-strong: oklch(16.8% 0.014 252 / 0.86);
+      /* Single warm obsidian gray ramp (oklch hue 52) */
+      --bg-canvas: oklch(15.2% 0.007 52);
+      --bg-surface: oklch(19.4% 0.009 52);
+      --bg-elevated: oklch(23.6% 0.011 52);
+      --bg-glass: oklch(21.5% 0.011 52 / 0.76);
+      --bg-glass-hover: oklch(25.8% 0.013 52 / 0.88);
 
-      --ink-primary: oklch(95.2% 0.008 252);
-      --ink-secondary: oklch(76.4% 0.014 252);
-      --ink-muted: oklch(61.5% 0.015 252);
+      --ink-primary: oklch(93.5% 0.012 52);
+      --ink-secondary: oklch(74.5% 0.014 52);
+      --ink-muted: oklch(58.5% 0.012 52);
 
-      /* 10% Unexpected Accent: Artefact Candy.Sky */
-      --accent: oklch(64.8% 0.195 254);
-      --accent-hover: oklch(69.5% 0.185 254);
-      --accent-soft: oklch(64.8% 0.195 254 / 0.14);
-      --accent-border: oklch(64.8% 0.195 254 / 0.38);
+      /* Palette-harmonized accent & warm status tones */
+      --accent: oklch(70.5% 0.092 48);
+      --accent-soft: oklch(70.5% 0.092 48 / 0.14);
+      --accent-border: oklch(70.5% 0.092 48 / 0.36);
+      --status-good: oklch(73% 0.075 138);
+      --status-good-soft: oklch(73% 0.075 138 / 0.13);
 
-      /* Palette-harmonized status tones (Artefact Mint / Lemon) */
-      --status-live: oklch(74.5% 0.135 182);
-      --status-live-soft: oklch(74.5% 0.135 182 / 0.13);
-      --status-rust: oklch(74.0% 0.145 58);
-      --status-rust-soft: oklch(74.0% 0.145 58 / 0.13);
+      --border-subtle: oklch(92% 0.015 52 / 0.10);
+      --border-strong: oklch(92% 0.015 52 / 0.19);
+      --specular-top: oklch(96% 0.015 52 / 0.14);
 
-      /* Hairline rims & tinted shadows */
-      --border-subtle: oklch(94% 0.012 252 / 0.09);
-      --border-strong: oklch(94% 0.012 252 / 0.18);
-      --specular-top: oklch(98% 0.006 252 / 0.18);
-      --shadow-obsidian: 0 22px 54px oklch(8% 0.02 252 / 0.62);
-      --shadow-accent: 0 12px 30px oklch(45% 0.18 254 / 0.34);
-
-      /* Strict 5-size typography scale (Rule 12) */
+      /* Strict 5-size type scale */
       --text-xs: 0.75rem;
       --text-sm: 0.875rem;
       --text-base: 1rem;
-      --text-lg: clamp(1.5rem, 2.7vw, 2.15rem);
-      --text-display: clamp(2.45rem, 5.1vw, 3.95rem);
+      --text-h2: clamp(1.75rem, 3vw, 2.5rem);
+      --text-hero: clamp(2.5rem, 5.4vw, 4.15rem);
 
-      /* 3-step concentric border-radius geometry (R=28, border=1, pad=10 -> inner=17, floor=14) */
-      --r-outer: 28px;
-      --r-card: 22px;
-      --r-inner: 17px;
-      --r-floor: 14px;
-      --r-pill: 999px;
+      /* 3-step concentric border-radius geometry */
+      --r-outer: 24px;
+      --b-width: 1px;
+      --pad-shell: 8px;
+      --r-inner: max(12px, calc(var(--r-outer) - var(--b-width) - var(--pad-shell)));
+      --r-pill: 9999px;
 
-      --container: 1120px;
-      --gutter: clamp(20px, 4vw, 40px);
+      --shadow-card:
+        0 1px 0 0 var(--specular-top) inset,
+        0 8px 24px -12px oklch(6% 0.02 48 / 0.65),
+        0 20px 48px -24px oklch(6% 0.02 48 / 0.55);
+      --shadow-phone:
+        0 1px 0 0 oklch(96% 0.02 52 / 0.22) inset,
+        0 32px 72px -18px oklch(5% 0.025 48 / 0.85),
+        0 12px 28px -10px oklch(8% 0.025 48 / 0.6);
+
+      --ease-out-expo: cubic-bezier(0.19, 1, 0.22, 1);
+      --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+      --font-display: "Instrument Serif", Georgia, serif;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
     }
 
-    *, *::before, *::after {
-      box-sizing: border-box;
-    }
+    *, *::before, *::after { box-sizing: border-box; }
 
     html {
       scroll-behavior: smooth;
-      overflow-x: clip;
       background-color: var(--bg-canvas);
       color: var(--ink-primary);
-      font-family: "Outfit", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-family: var(--font-sans);
+      font-size: 16px;
       -webkit-font-smoothing: antialiased;
       text-rendering: optimizeLegibility;
     }
@@ -93,1315 +96,874 @@
       min-height: 100vh;
       min-height: 100svh;
       overflow-x: clip;
-      background:
-        radial-gradient(62% 48% at 50% 0%, oklch(68% 0.045 252 / 0.11) 0%, oklch(68% 0.045 252 / 0.072) 26%, oklch(68% 0.045 252 / 0.032) 54%, oklch(68% 0.045 252 / 0.008) 78%, transparent 100%),
-        linear-gradient(180deg, oklch(13.8% 0.012 252) 0%, oklch(15.6% 0.014 252) 48%, oklch(13.8% 0.012 252) 100%);
-      color: var(--ink-primary);
+      background-color: var(--bg-canvas);
+      background-image:
+        radial-gradient(
+          75% 50% at 50% 0%,
+          oklch(26% 0.036 48 / 0.42) 0%,
+          oklch(23% 0.028 48 / 0.28) 18%,
+          oklch(20% 0.019 50 / 0.16) 38%,
+          oklch(17.5% 0.012 52 / 0.07) 62%,
+          oklch(15.2% 0.007 52 / 0) 100%
+        );
       line-height: 1.55;
     }
 
-    /* Rule 13: Crisp keyboard focus rings */
-    :focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
+    .mono-num { font-family: var(--font-mono); font-variant-numeric: slashed-zero tabular-nums; }
+    .container { width: min(1120px, 100% - 40px); margin-inline: auto; }
 
-    a {
-      color: inherit;
-      text-decoration: none;
+    /* Page stage scaling when modal opens (UX Law #6: Stage the focus) */
+    .page-stage {
+      transition: transform 320ms var(--ease-out-expo), opacity 260ms ease, filter 260ms ease;
+      transform-origin: center top;
     }
-
-    button {
-      font: inherit;
-      color: inherit;
-      cursor: pointer;
-    }
-
-    .mono {
-      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-      font-variant-numeric: slashed-zero tabular-nums;
-      font-feature-settings: "zero" 1, "tnum" 1;
-    }
-
-    .num {
-      font-variant-numeric: tabular-nums;
-      font-feature-settings: "tnum" 1;
-    }
-
-    /* Shared container enforces strict alignment columns (Rule 1) */
-    .container {
-      width: 100%;
-      max-width: calc(var(--container) + var(--gutter) * 2);
-      margin-inline: auto;
-      padding-inline: var(--gutter);
-      min-width: 0;
-    }
-
-    /* Ambient Warped Grid Canvas behind hero */
-    #studio-grid {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
+    body.modal-open { overflow: hidden; }
+    body.modal-open .page-stage {
+      transform: scale(0.985);
+      opacity: 0.45;
+      filter: blur(4px);
       pointer-events: none;
-      z-index: 0;
-      opacity: 0.72;
     }
 
-    .page-shell {
-      position: relative;
-      z-index: 1;
+    /* Sticky glass nav */
+    .site-header { position: sticky; top: 16px; z-index: 40; padding-inline: 20px; pointer-events: none; }
+    .nav-shell {
+      pointer-events: auto; width: min(1120px, 100%); margin-inline: auto;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 8px 10px 8px 18px; border-radius: var(--r-pill);
+      border: 1px solid var(--border-subtle); background: var(--bg-glass);
+      backdrop-filter: blur(20px) saturate(140%); -webkit-backdrop-filter: blur(20px) saturate(140%);
+      box-shadow: var(--shadow-card);
     }
 
-    /* Real Optical Liquid Glass Surface */
-    .liquid-glass {
-      background: var(--bg-glass);
-      backdrop-filter: blur(22px) saturate(165%);
-      -webkit-backdrop-filter: blur(22px) saturate(165%);
-      border: 1px solid var(--border-strong);
-      box-shadow:
-        inset 0 1px 0 var(--specular-top),
-        inset 0 -1px 0 oklch(10% 0.01 252 / 0.45),
-        var(--shadow-obsidian);
-    }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; font-size: var(--text-base); letter-spacing: -0.01em; white-space: nowrap; }
+    .brand-mark { width: 28px; height: 28px; border-radius: 9px; background: var(--bg-elevated); border: 1px solid var(--border-strong); display: grid; place-items: center; flex-shrink: 0; }
+    .nav-links { display: flex; align-items: center; gap: 4px; }
+    .nav-link { padding: 8px 14px; border-radius: var(--r-pill); font-size: var(--text-sm); font-weight: 400; color: var(--ink-secondary); white-space: nowrap; transition: color 180ms ease, background-color 180ms ease; }
+    .nav-link:hover { color: var(--ink-primary); background: oklch(92% 0.015 52 / 0.06); }
+    .nav-right { display: flex; align-items: center; gap: 8px; }
 
-    /* Chromium live refractive bevel layer on key floating pills */
-    @supports (backdrop-filter: url(#artefact-liquid-lens)) {
-      .liquid-glass-refract {
-        backdrop-filter: url(#artefact-liquid-lens) blur(12px) saturate(170%);
-      }
+    .star-pill {
+      display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px;
+      border-radius: var(--r-pill); border: 1px solid var(--border-subtle); background: var(--bg-surface);
+      font-size: var(--text-xs); color: var(--ink-secondary); white-space: nowrap;
+      transition: border-color 180ms ease, color 180ms ease;
     }
+    .star-pill:hover { border-color: var(--accent-border); color: var(--ink-primary); }
 
-    @media (prefers-reduced-transparency: reduce) {
-      .liquid-glass,
-      .liquid-glass-refract {
-        background: oklch(18.5% 0.014 252);
-        backdrop-filter: none;
-        -webkit-backdrop-filter: none;
-      }
-    }
-
-    /* Floating Top Chrome Bar (Artefact GlassStage chrome) */
-    .top-chrome {
-      position: sticky;
-      top: 0;
-      z-index: 40;
-      padding-top: max(14px, env(safe-area-inset-top));
-      padding-bottom: 14px;
-      background: linear-gradient(
-        to bottom,
-        oklch(13.8% 0.012 252 / 0.92) 0%,
-        oklch(13.8% 0.012 252 / 0.68) 42%,
-        oklch(13.8% 0.012 252 / 0.22) 78%,
-        oklch(13.8% 0.012 252 / 0) 100%
-      );
-    }
-
-    .nav-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      padding: 8px 10px 8px 14px;
-      border-radius: var(--r-pill);
-    }
-
-    .brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 600;
-      font-size: var(--text-base);
-      letter-spacing: -0.015em;
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
-
-    .brand-mark {
-      width: 30px;
-      height: 30px;
-      border-radius: 10px;
-      display: grid;
-      place-items: center;
-      background: oklch(22% 0.016 252);
-      border: 1px solid var(--border-strong);
-      box-shadow: inset 0 1px 0 var(--specular-top);
-    }
-
-    .nav-links {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-    }
-
-    .nav-link {
-      font-size: var(--text-sm);
-      font-weight: 500;
-      color: var(--ink-secondary);
-      padding: 8px 14px;
-      border-radius: var(--r-pill);
-      white-space: nowrap;
-      transition: color 140ms ease, background-color 140ms ease;
-    }
-
-    .nav-link:hover {
-      color: var(--ink-primary);
-      background: oklch(95% 0.01 252 / 0.07);
-    }
-
-    /* Buttons — Rule 5: never wrap text, >= 44px touch targets */
     .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      min-height: 44px;
-      padding: 0 20px;
-      border-radius: var(--r-pill);
-      font-size: var(--text-sm);
-      font-weight: 600;
-      white-space: nowrap;
-      flex-shrink: 0;
-      border: 1px solid transparent;
-      transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease, border-color 160ms ease;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      min-height: 44px; padding: 0 20px; border-radius: var(--r-pill);
+      font-size: var(--text-sm); font-weight: 500; white-space: nowrap;
+      transition: transform 180ms var(--ease-out-expo), background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
     }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--ink-primary); color: var(--bg-canvas); box-shadow: 0 1px 0 oklch(100% 0 0 / 0.35) inset, 0 8px 20px -8px oklch(70% 0.09 48 / 0.45); }
+    .btn-primary:hover { background: oklch(98% 0.008 52); transform: translateY(-1px); }
+    .btn-glass { background: var(--bg-elevated); color: var(--ink-primary); border: 1px solid var(--border-strong); box-shadow: 0 1px 0 var(--specular-top) inset; }
+    .btn-glass:hover { background: var(--bg-glass-hover); border-color: var(--accent-border); transform: translateY(-1px); }
+    .btn-compact { min-height: 38px; padding: 0 16px; }
 
-    .btn:active {
-      transform: scale(0.95);
-    }
+    /* Hero */
+    .hero { min-height: calc(100svh - 80px); display: grid; align-items: center; padding: 56px 0 80px; }
+    .hero-grid { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr); gap: clamp(36px, 5vw, 72px); align-items: center; }
 
-    .btn-primary {
-      background: var(--accent);
-      color: oklch(99% 0.004 252);
-      box-shadow: inset 0 1px 0 oklch(98% 0.01 252 / 0.35), var(--shadow-accent);
+    .release-pill {
+      display: inline-flex; align-items: center; gap: 10px; padding: 6px 14px 6px 8px;
+      border-radius: var(--r-pill); border: 1px solid var(--accent-border); background: var(--accent-soft);
+      font-size: var(--text-xs); font-weight: 500; color: var(--ink-primary); white-space: nowrap; margin-bottom: 24px;
     }
+    .release-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--status-good); box-shadow: 0 0 0 4px var(--status-good-soft); }
 
-    .btn-primary:hover {
-      background: var(--accent-hover);
-    }
-
-    .btn-glass {
-      background: oklch(23% 0.016 252 / 0.72);
-      color: var(--ink-primary);
-      border-color: var(--border-strong);
-      box-shadow: inset 0 1px 0 var(--specular-top);
-    }
-
-    .btn-glass:hover {
-      background: oklch(27% 0.018 252 / 0.85);
-    }
-
-    .btn-sm {
-      min-height: 38px;
-      padding: 0 16px;
-    }
-
-    /* Hero Section */
-    .hero {
-      padding-top: clamp(32px, 5vw, 64px);
-      padding-bottom: clamp(56px, 8vw, 96px);
-    }
-
-    .hero-grid {
-      display: grid;
-      grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
-      gap: clamp(36px, 5vw, 64px);
-      align-items: center;
-    }
-
-    .status-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 14px;
-      border-radius: var(--r-pill);
-      background: var(--status-live-soft);
-      border: 1px solid oklch(74.5% 0.135 182 / 0.32);
-      color: var(--status-live);
-      font-size: var(--text-xs);
-      font-weight: 600;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-      margin-bottom: 22px;
-      isolation: isolate;
-    }
-
-    .status-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--status-live);
-      box-shadow: 0 0 10px var(--status-live);
-      flex-shrink: 0;
-    }
-
-    h1 {
-      margin: 0 0 18px;
-      font-size: var(--text-display);
-      font-weight: 700;
-      line-height: 1.04;
-      letter-spacing: -0.035em;
-      text-wrap: balance;
-    }
-
-    .headline-accent {
-      color: var(--accent);
-    }
-
-    .hero-copy {
-      margin: 0 0 28px;
-      max-width: 56ch;
-      font-size: var(--text-base);
-      font-weight: 400;
-      color: var(--ink-secondary);
-      text-wrap: pretty;
-    }
-
-    .hero-actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 12px;
-      margin-bottom: 22px;
-    }
-
-    /* Middle-truncated APK file bar (Rule 7 & Rule 8) */
-    .apk-strip {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      max-width: 520px;
-      padding: 10px 10px 10px 16px;
-      border-radius: var(--r-inner);
-      background: oklch(17.2% 0.014 252 / 0.85);
-      border: 1px solid var(--border-subtle);
-      min-width: 0;
-    }
-
-    .apk-file {
-      display: flex;
-      align-items: center;
-      min-width: 0;
-      flex: 1;
-      font-size: var(--text-xs);
-      color: var(--ink-primary);
-    }
-
-    .apk-head {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      min-width: 0;
-    }
-
-    .apk-tail {
-      flex-shrink: 0;
-      white-space: nowrap;
-      color: var(--ink-secondary);
-    }
+    h1 { margin: 0 0 20px; font-family: var(--font-display); font-size: var(--text-hero); font-weight: 400; line-height: 1.03; letter-spacing: -0.02em; color: var(--ink-primary); text-wrap: balance; }
+    h1 em { font-style: italic; color: var(--accent); }
+    .hero-lead { margin: 0 0 32px; max-width: 52ch; font-size: var(--text-base); font-weight: 400; color: var(--ink-secondary); text-wrap: pretty; }
+    .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 24px; }
 
     .apk-meta {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-shrink: 0;
+      display: inline-flex; align-items: center; gap: 12px; max-width: 100%;
+      padding: 8px 10px 8px 14px; border-radius: var(--r-inner);
+      border: 1px solid var(--border-subtle); background: var(--bg-surface);
+      font-size: var(--text-xs); color: var(--ink-secondary);
     }
-
-    .apk-size {
-      font-size: var(--text-xs);
-      color: var(--ink-muted);
-      white-space: nowrap;
-    }
+    .apk-filename { display: inline-flex; min-width: 0; color: var(--ink-primary); }
+    .apk-filename .start { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .apk-filename .end { flex-shrink: 0; white-space: nowrap; }
+    .apk-size { color: var(--ink-muted); white-space: nowrap; }
 
     .copy-btn {
-      min-height: 36px;
-      padding: 0 13px;
-      border-radius: 10px;
-      font-size: var(--text-xs);
-      font-weight: 600;
-      white-space: nowrap;
-      background: oklch(24% 0.016 252);
-      border: 1px solid var(--border-strong);
-      color: var(--ink-primary);
-      transition: transform 140ms ease, background-color 140ms ease, border-color 140ms ease;
+      position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px;
+      border-radius: 9px; border: 1px solid var(--border-subtle); background: var(--bg-elevated);
+      font-size: var(--text-xs); font-weight: 500; color: var(--ink-primary); white-space: nowrap;
+      transition: border-color 180ms ease, background-color 180ms ease, transform 180ms var(--ease-spring);
     }
+    .copy-btn:hover { border-color: var(--accent-border); background: var(--bg-glass-hover); }
+    .copy-btn.is-copied { border-color: var(--accent); background: var(--accent-soft); animation: pulseConfirm 380ms var(--ease-out-expo); }
+    @keyframes pulseConfirm { 0% { transform: scale(1); } 40% { transform: scale(1.06); } 100% { transform: scale(1); } }
 
-    .copy-btn:hover {
-      background: oklch(28% 0.018 252);
-    }
+    .icon-swap { position: relative; width: 14px; height: 14px; display: inline-grid; place-items: center; }
+    .icon-swap svg { position: absolute; inset: 0; transition: opacity 220ms ease, filter 220ms ease, transform 220ms var(--ease-out-expo); }
+    .icon-swap .icon-check { opacity: 0; filter: blur(4px); transform: scale(0.7); }
+    .is-copied .icon-swap .icon-copy { opacity: 0; filter: blur(4px); transform: scale(0.7); }
+    .is-copied .icon-swap .icon-check { opacity: 1; filter: blur(0); transform: scale(1); color: var(--accent); }
 
-    .copy-btn.copied {
-      background: var(--status-live-soft);
-      border-color: oklch(74.5% 0.135 182 / 0.45);
-      color: var(--status-live);
-      transform: scale(1.03);
-    }
-
-    .upgrade-note {
-      margin: 12px 0 0;
-      font-size: var(--text-xs);
-      color: var(--ink-muted);
-      max-width: 56ch;
-    }
-
-    /* Signature Effect #1: Interactive 3D Phone Preview (Perspective + Damped Spring Tilt) */
-    .phone-stage {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      perspective: 1200px;
-      min-width: 0;
-    }
-
-    .phone-tilt {
-      width: 100%;
-      max-width: 348px;
-      transform-style: preserve-3d;
-      will-change: transform;
-      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
+    /* 3D Tactile Phone Showcase */
+    .phone-stage { perspective: 1100px; display: grid; place-items: center; }
     .phone-frame {
-      position: relative;
-      border-radius: 44px;
-      padding: 10px;
-      background: linear-gradient(155deg, oklch(30% 0.016 252), oklch(16% 0.012 252) 48%, oklch(23% 0.015 252));
-      border: 1px solid oklch(95% 0.01 252 / 0.22);
-      box-shadow:
-        0 34px 80px oklch(6% 0.02 252 / 0.78),
-        0 8px 24px oklch(50% 0.14 254 / 0.14),
-        inset 0 1px 0 oklch(98% 0.008 252 / 0.28);
+      position: relative; width: min(352px, 100%); padding: 10px; border-radius: 38px;
+      border: 1px solid var(--border-strong);
+      background: linear-gradient(155deg, oklch(25% 0.012 52), oklch(17% 0.008 52));
+      box-shadow: var(--shadow-phone); transform-style: preserve-3d;
+      transition: transform 260ms var(--ease-out-expo); will-change: transform;
     }
-
-    /* Dynamic specular light sheen driven by pointer angle */
     .phone-sheen {
-      position: absolute;
-      inset: 0;
-      border-radius: 44px;
-      pointer-events: none;
-      background: radial-gradient(circle at var(--sheen-x, 30%) var(--sheen-y, 20%), oklch(98% 0.01 252 / 0.16) 0%, transparent 56%);
-      mix-blend-mode: screen;
-      z-index: 6;
+      position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
+      background: radial-gradient(280px circle at var(--mx, 50%) var(--my, 30%), oklch(96% 0.02 52 / 0.14) 0%, oklch(96% 0.02 52 / 0.04) 40%, transparent 75%);
+      transition: opacity 280ms ease;
     }
+    .phone-frame:hover .phone-sheen { opacity: 1; }
+    .phone-screen { position: relative; border-radius: 27px; border: 1px solid var(--border-subtle); background: var(--bg-canvas); padding: 18px 16px 16px; display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
+    .phone-statusbar { display: flex; align-items: center; justify-content: space-between; font-size: var(--text-xs); color: var(--ink-muted); padding-inline: 4px; }
+    .phone-topbar { display: flex; align-items: center; justify-content: space-between; padding-inline: 2px; }
+    .phone-title { font-size: var(--text-base); font-weight: 600; letter-spacing: -0.01em; }
+    .hz-badge { padding: 3px 9px; border-radius: var(--r-pill); background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent); font-size: var(--text-xs); font-weight: 500; }
 
-    .phone-screen {
-      position: relative;
-      border-radius: 34px;
-      overflow: hidden;
-      min-height: 556px;
-      display: flex;
-      flex-direction: column;
-      background:
-        radial-gradient(80% 42% at 50% 0%, oklch(68% 0.05 252 / 0.14) 0%, transparent 72%),
-        linear-gradient(180deg, oklch(12.2% 0.012 252) 0%, oklch(15.2% 0.014 252) 55%, oklch(11.8% 0.012 252) 100%);
-      border: 1px solid oklch(94% 0.012 252 / 0.08);
+    .studio-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 14px; background: var(--bg-surface); border: 1px solid var(--border-subtle); }
+    .studio-tab { min-height: 34px; border-radius: 10px; font-size: var(--text-xs); font-weight: 500; color: var(--ink-secondary); transition: background-color 140ms ease, color 140ms ease; }
+    .studio-tab[aria-selected="true"] { background: var(--bg-elevated); color: var(--ink-primary); box-shadow: 0 1px 0 var(--specular-top) inset; }
+
+    .phone-cards { display: grid; gap: 8px; min-height: 236px; transition: opacity 150ms ease, transform 180ms var(--ease-out-expo); }
+    .phone-cards.is-switching { opacity: 0; transform: translateY(4px); }
+    .mini-card { padding: 12px 13px; border-radius: 15px; border: 1px solid var(--border-subtle); background: var(--bg-surface); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .mini-card-title { font-size: var(--text-sm); font-weight: 500; color: var(--ink-primary); }
+    .mini-card-sub { font-size: var(--text-xs); color: var(--ink-muted); margin-top: 2px; }
+
+    .tag-rust { padding: 3px 8px; border-radius: var(--r-pill); background: oklch(70.5% 0.092 48 / 0.14); color: var(--accent); font-size: var(--text-xs); font-weight: 500; white-space: nowrap; }
+    .tag-ai { padding: 3px 8px; border-radius: var(--r-pill); background: oklch(92% 0.015 52 / 0.08); color: var(--ink-secondary); font-size: var(--text-xs); font-weight: 500; white-space: nowrap; }
+    .tag-good { padding: 3px 9px; border-radius: var(--r-pill); background: var(--status-good-soft); color: var(--status-good); font-size: var(--text-xs); font-weight: 500; white-space: nowrap; }
+    .phone-dock { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-radius: 16px; border: 1px solid var(--border-subtle); background: var(--bg-glass); font-size: var(--text-xs); color: var(--ink-secondary); }
+
+    /* Side-by-Side Main vs Pure-Rust Preview Hub (Warm Obsidian Editorial) */
+    .preview-hub { padding: 18px 0 36px; }
+    .preview-hub-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .preview-card {
+      position: relative; display: flex; flex-direction: column; gap: 14px; padding: 24px;
+      border-radius: var(--r-outer); background: linear-gradient(165deg, var(--bg-surface), var(--bg-canvas));
+      border: 1px solid var(--border-subtle); box-shadow: var(--shadow-card);
+      transition: border-color 180ms ease, transform 200ms var(--ease-out-expo); min-width: 0;
     }
+    .preview-card:hover { border-color: var(--border-strong); transform: translateY(-2px); }
+    .preview-card--rust { border-color: var(--accent-border); background: linear-gradient(165deg, oklch(21.2% 0.018 48), var(--bg-canvas)); }
+    .preview-card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .preview-card h3 { margin: 0; font-family: var(--font-display); font-size: 1.65rem; font-weight: 400; letter-spacing: -0.01em; line-height: 1.1; }
+    .preview-card p { margin: 0; font-size: var(--text-sm); color: var(--ink-secondary); flex: 1; }
+    .preview-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 4px; }
 
-    .phone-statusbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 14px 22px 10px;
-      font-size: var(--text-xs);
-      font-weight: 500;
-      color: var(--ink-secondary);
+    /* Metrics strip */
+    .metrics-strip { padding: 16px 0 72px; }
+    .metrics-shell { padding: var(--pad-shell); border-radius: var(--r-outer); border: var(--b-width) solid var(--border-subtle); background: var(--bg-surface); box-shadow: var(--shadow-card); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--pad-shell); }
+    .metric-cell { padding: 20px; border-radius: var(--r-inner); background: var(--bg-canvas); border: 1px solid var(--border-subtle); }
+    .metric-value { font-size: var(--text-h2); font-weight: 500; letter-spacing: -0.03em; line-height: 1.1; color: var(--ink-primary); margin-bottom: 6px; }
+    .metric-label { font-size: var(--text-sm); color: var(--ink-secondary); }
+
+    section.block { padding: 72px 0; }
+    .section-eyebrow { font-size: var(--text-xs); font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); margin-bottom: 12px; }
+    h2 { margin: 0 0 14px; font-family: var(--font-display); font-size: var(--text-h2); font-weight: 400; line-height: 1.1; letter-spacing: -0.015em; color: var(--ink-primary); text-wrap: balance; }
+    .section-desc { margin: 0 0 36px; max-width: 58ch; font-size: var(--text-base); color: var(--ink-secondary); text-wrap: pretty; }
+
+    /* 18 Workspaces */
+    .workspace-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .studio-column { padding: var(--pad-shell); border-radius: var(--r-outer); border: var(--b-width) solid var(--border-subtle); background: var(--bg-surface); box-shadow: var(--shadow-card); display: flex; flex-direction: column; gap: var(--pad-shell); }
+    .studio-col-head { padding: 16px 16px 10px; display: flex; align-items: baseline; justify-content: space-between; }
+    .studio-col-head h3 { margin: 0; font-size: var(--text-base); font-weight: 600; letter-spacing: -0.01em; }
+    .studio-col-count { font-size: var(--text-xs); color: var(--ink-muted); }
+    .workspace-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+    .workspace-item {
+      padding: 12px 14px; border-radius: var(--r-inner); background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle); display: flex; align-items: center;
+      justify-content: space-between; gap: 10px; font-size: var(--text-sm);
+      transition: background-color 140ms ease, border-color 140ms ease;
     }
+    .workspace-item:hover { background: var(--bg-elevated); border-color: var(--border-strong); }
 
-    .phone-cutout {
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      background: oklch(7% 0.008 252);
-      border: 1px solid oklch(28% 0.014 252);
+    /* Comparison Matrix (Cloud AI vs Box v1.5.0) */
+    .compare-shell {
+      padding: var(--pad-shell); border-radius: var(--r-outer);
+      border: var(--b-width) solid var(--border-subtle); background: var(--bg-surface);
+      box-shadow: var(--shadow-card);
     }
+    .compare-table { width: 100%; border-collapse: separate; border-spacing: 0 6px; font-size: var(--text-sm); }
+    .compare-table th { text-align: left; padding: 12px 16px 8px; font-size: var(--text-xs); font-weight: 500; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-muted); }
+    .compare-table td { padding: 14px 16px; background: var(--bg-canvas); border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); }
+    .compare-table td:first-child { border-left: 1px solid var(--border-subtle); border-radius: var(--r-inner) 0 0 var(--r-inner); font-weight: 500; color: var(--ink-primary); }
+    .compare-table td:last-child { border-right: 1px solid var(--border-subtle); border-radius: 0 var(--r-inner) var(--r-inner) 0; }
+    .compare-muted { color: var(--ink-muted); }
 
-    .phone-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 6px 18px 12px;
+    /* Tuning grid */
+    .tuning-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .tuning-card { padding: 24px; border-radius: var(--r-outer); border: 1px solid var(--border-subtle); background: var(--bg-surface); box-shadow: var(--shadow-card); }
+    .tuning-card h3 { margin: 0 0 8px; font-size: var(--text-base); font-weight: 600; color: var(--ink-primary); }
+    .tuning-card p { margin: 0; font-size: var(--text-sm); color: var(--ink-secondary); text-wrap: pretty; }
+    .tuning-stat { display: inline-block; margin-bottom: 14px; padding: 4px 10px; border-radius: var(--r-pill); background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent); font-size: var(--text-xs); font-weight: 500; }
+
+    /* Manifesto (hanging quote punctuation) */
+    .manifesto {
+      padding: 44px; border-radius: var(--r-outer); border: 1px solid var(--border-subtle);
+      background: linear-gradient(180deg, oklch(22% 0.012 52 / 0.85) 0%, oklch(19.4% 0.009 52 / 0.92) 55%, oklch(17.5% 0.008 52) 100%);
+      box-shadow: var(--shadow-card);
     }
-
-    .phone-title {
-      font-size: 1.125rem;
-      font-weight: 700;
-      letter-spacing: -0.02em;
+    .manifesto blockquote {
+      margin: 0 0 18px; font-family: var(--font-display); font-size: var(--text-h2); line-height: 1.22;
+      color: var(--ink-primary); hanging-punctuation: first; text-indent: -0.36em; padding-left: 0.36em; max-width: 34ch;
     }
+    .manifesto figcaption { font-size: var(--text-sm); color: var(--ink-muted); }
 
-    .hz-badge {
-      padding: 4px 10px;
-      border-radius: var(--r-pill);
-      font-size: var(--text-xs);
-      font-weight: 600;
-      background: var(--accent-soft);
-      border: 1px solid var(--accent-border);
-      color: oklch(82% 0.12 254);
+    footer { padding: 48px 0 64px; border-top: 1px solid var(--border-subtle); margin-top: 40px; }
+    .footer-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; font-size: var(--text-sm); color: var(--ink-muted); }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 20px; }
+    .footer-links a:hover { color: var(--ink-primary); }
+
+    /* Staged-Focus Install Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 80;
+      display: grid; place-items: center; padding: 20px;
+      background: oklch(8% 0.015 48 / 0.65);
+      opacity: 0; pointer-events: none;
+      transition: opacity 220ms ease;
     }
-
-    /* Interactive 3-Tab Studio Switcher inside Phone */
-    .studio-tabs {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 4px;
-      margin: 0 16px 12px;
-      padding: 4px;
-      border-radius: var(--r-pill);
-      background: oklch(16% 0.014 252 / 0.85);
-      border: 1px solid var(--border-subtle);
+    .modal-backdrop.is-open { opacity: 1; pointer-events: auto; }
+    .modal-card {
+      width: min(520px, 100%); padding: 24px;
+      border-radius: var(--r-outer); border: 1px solid var(--border-strong);
+      background: var(--bg-surface); box-shadow: var(--shadow-phone);
+      transform: translateY(10px) scale(0.97);
+      transition: transform 280ms var(--ease-out-expo);
     }
+    .modal-backdrop.is-open .modal-card { transform: translateY(0) scale(1); }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+    .modal-head h3 { margin: 0; font-size: var(--text-base); font-weight: 600; }
+    .modal-close { width: 34px; height: 34px; border-radius: var(--r-pill); border: 1px solid var(--border-subtle); background: var(--bg-elevated); display: grid; place-items: center; }
+    .modal-steps { margin: 0 0 20px; padding-left: 20px; display: grid; gap: 10px; font-size: var(--text-sm); color: var(--ink-secondary); }
+    .modal-steps strong { color: var(--ink-primary); }
 
-    .studio-tab {
-      min-height: 34px;
-      border: 0;
-      border-radius: var(--r-pill);
-      background: transparent;
-      color: var(--ink-secondary);
-      font-size: var(--text-xs);
-      font-weight: 600;
-      white-space: nowrap;
-      transition: background-color 140ms ease, color 140ms ease;
-    }
+    /* Signature Effect #1: Editorial Clip-Path Reveal */
+    .reveal { clip-path: inset(0 0 14% 0 round var(--r-outer)); opacity: 0; transform: translateY(18px); transition: clip-path 720ms var(--ease-out-expo), opacity 640ms var(--ease-out-expo), transform 720ms var(--ease-out-expo); }
+    .reveal.is-visible { clip-path: inset(0 0 0% 0 round var(--r-outer)); opacity: 1; transform: translateY(0); }
 
-    .studio-tab[aria-selected="true"] {
-      background: oklch(93% 0.01 252);
-      color: oklch(15% 0.015 252);
-    }
-
-    .phone-cards {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
-      padding: 0 16px 84px;
-      flex: 1;
-      align-content: start;
-    }
-
-    .ws-card {
-      padding: 13px;
-      border-radius: 18px;
-      background: linear-gradient(160deg, oklch(20.5% 0.015 252), oklch(16.2% 0.013 252));
-      border: 1px solid var(--border-subtle);
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      min-width: 0;
-    }
-
-    .ws-tag {
-      font-size: 0.6875rem;
-      font-weight: 600;
-      color: var(--accent);
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-    }
-
-    .ws-name {
-      font-size: var(--text-sm);
-      font-weight: 600;
-      color: var(--ink-primary);
-      line-height: 1.25;
-    }
-
-    .ws-sub {
-      font-size: var(--text-xs);
-      color: var(--ink-muted);
-      line-height: 1.3;
-    }
-
-    /* Floating Artefact Liquid Glass Dock inside Phone (reacts to Glass Preset) */
-    .phone-dock-wrap {
-      position: absolute;
-      left: 14px;
-      right: 14px;
-      bottom: 14px;
-      z-index: 4;
-    }
-
-    .phone-dock {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      padding: 6px;
-      border-radius: var(--r-pill);
-      border: 1px solid oklch(98% 0.008 252 / 0.22);
-      box-shadow: inset 0 1px 0 oklch(98% 0.008 252 / 0.26), 0 14px 32px oklch(6% 0.02 252 / 0.65);
-      transition: background-color 180ms ease, backdrop-filter 180ms ease, border-color 180ms ease;
-    }
-
-    .phone-dock[data-glass="crystal"] {
-      background: oklch(22% 0.02 252 / 0.44);
-      backdrop-filter: blur(8px) saturate(185%);
-      -webkit-backdrop-filter: blur(8px) saturate(185%);
-    }
-
-    .phone-dock[data-glass="clear"] {
-      background: oklch(20% 0.016 252 / 0.58);
-      backdrop-filter: blur(16px) saturate(160%);
-      -webkit-backdrop-filter: blur(16px) saturate(160%);
-    }
-
-    .phone-dock[data-glass="frosted"] {
-      background: oklch(22% 0.016 252 / 0.78);
-      backdrop-filter: blur(28px) saturate(135%);
-      -webkit-backdrop-filter: blur(28px) saturate(135%);
-    }
-
-    .phone-dock[data-glass="lite"] {
-      background: oklch(18% 0.014 252 / 0.96);
-      backdrop-filter: none;
-      -webkit-backdrop-filter: none;
-    }
-
-    .glass-pill-btn {
-      flex: 1;
-      min-height: 34px;
-      border: 0;
-      border-radius: var(--r-pill);
-      background: transparent;
-      color: var(--ink-secondary);
-      font-size: var(--text-xs);
-      font-weight: 600;
-      white-space: nowrap;
-      transition: background-color 140ms ease, color 140ms ease;
-    }
-
-    .glass-pill-btn[aria-pressed="true"] {
-      background: var(--accent);
-      color: oklch(99% 0.004 252);
-    }
-
-    .phone-caption {
-      margin-top: 14px;
-      font-size: var(--text-xs);
-      color: var(--ink-muted);
-      text-align: center;
-    }
-
-    /* Sections */
-    .section {
-      padding-block: clamp(48px, 7vw, 84px);
-    }
-
-    .section-eyebrow {
-      font-size: var(--text-xs);
-      font-weight: 600;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--accent);
-      margin-bottom: 10px;
-    }
-
-    h2 {
-      margin: 0 0 14px;
-      font-size: var(--text-lg);
-      font-weight: 700;
-      letter-spacing: -0.025em;
-      line-height: 1.15;
-    }
-
-    .section-lead {
-      margin: 0 0 32px;
-      max-width: 62ch;
-      font-size: var(--text-base);
-      color: var(--ink-secondary);
-      text-wrap: pretty;
-    }
-
-    /* One-Place Command Hub (Stable v1.5.0 + Pure-Rust UI + Launch Kit) */
-    .hub-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 18px;
-    }
-
-    .hub-card {
-      padding: 24px;
-      border-radius: var(--r-outer);
-      background: linear-gradient(165deg, oklch(18.8% 0.015 252), oklch(15.2% 0.013 252));
-      border: 1px solid var(--border-subtle);
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      min-width: 0;
-      transition: border-color 160ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    .hub-card:hover {
-      border-color: var(--border-strong);
-      transform: translateY(-2px);
-    }
-
-    .hub-card-featured {
-      border-color: var(--accent-border);
-      background: linear-gradient(165deg, oklch(20.5% 0.026 254), oklch(15.5% 0.014 252));
-    }
-
-    .badge-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    .tag-pill {
-      display: inline-flex;
-      align-items: center;
-      padding: 4px 10px;
-      border-radius: var(--r-pill);
-      font-size: var(--text-xs);
-      font-weight: 600;
-      white-space: nowrap;
-    }
-
-    .tag-live {
-      background: var(--status-live-soft);
-      color: var(--status-live);
-    }
-
-    .tag-rust {
-      background: var(--status-rust-soft);
-      color: var(--status-rust);
-    }
-
-    .tag-accent {
-      background: var(--accent-soft);
-      color: oklch(82% 0.12 254);
-    }
-
-    .hub-card h3 {
-      margin: 0;
-      font-size: 1.18rem;
-      font-weight: 600;
-      letter-spacing: -0.015em;
-    }
-
-    .hub-card p {
-      margin: 0;
-      font-size: var(--text-sm);
-      color: var(--ink-secondary);
-      flex: 1;
-    }
-
-    /* Metrics Strip */
-    .metrics-grid {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 14px;
-    }
-
-    .metric-card {
-      padding: 20px;
-      border-radius: var(--r-card);
-      background: oklch(17.2% 0.014 252 / 0.8);
-      border: 1px solid var(--border-subtle);
-    }
-
-    .metric-val {
-      font-size: var(--text-lg);
-      font-weight: 700;
-      letter-spacing: -0.03em;
-      color: var(--ink-primary);
-      line-height: 1.1;
-      margin-bottom: 6px;
-    }
-
-    .metric-label {
-      font-size: var(--text-xs);
-      color: var(--ink-muted);
-      font-weight: 500;
-    }
-
-    /* Architecture & Install Row List (Rule 10: outward highlight bleed) */
-    .split-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 24px;
-    }
-
-    .panel {
-      padding: 26px;
-      border-radius: var(--r-outer);
-      background: oklch(16.8% 0.014 252 / 0.85);
-      border: 1px solid var(--border-subtle);
-      min-width: 0;
-    }
-
-    .panel h3 {
-      margin: 0 0 14px;
-      font-size: 1.15rem;
-      font-weight: 600;
-    }
-
-    .spec-list {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .spec-row {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 14px;
-      padding: 10px 12px;
-      margin-inline: -12px;
-      border-radius: 12px;
-      font-size: var(--text-sm);
-      transition: background-color 140ms ease;
-    }
-
-    .spec-row:hover {
-      background: oklch(95% 0.01 252 / 0.045);
-    }
-
-    .spec-key {
-      color: var(--ink-secondary);
-      flex-shrink: 0;
-    }
-
-    .spec-val {
-      color: var(--ink-primary);
-      font-weight: 500;
-      text-align: right;
-      overflow-wrap: anywhere;
-    }
-
-    /* Pull Quote with Hanging Punctuation (Rule 20) */
-    .quote-block {
-      margin: 32px 0 0;
-      padding: 24px 28px;
-      border-radius: var(--r-card);
-      background: oklch(17.8% 0.015 252 / 0.72);
-      border: 1px solid var(--border-subtle);
-    }
-
-    .quote-text {
-      margin: 0;
-      font-size: var(--text-base);
-      font-weight: 500;
-      color: var(--ink-primary);
-      max-width: 65ch;
-      hanging-punctuation: first last;
-      text-indent: -0.45em;
-    }
-
-    .quote-attr {
-      margin: 10px 0 0;
-      font-size: var(--text-xs);
-      color: var(--ink-muted);
-    }
-
-    /* Footer */
-    footer {
-      padding: 36px 0 max(44px, env(safe-area-inset-bottom));
-      border-top: 1px solid var(--border-subtle);
-    }
-
-    .footer-inner {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      font-size: var(--text-xs);
-      color: var(--ink-muted);
-    }
-
-    .footer-links {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 18px;
-    }
-
-    .footer-links a:hover {
-      color: var(--ink-primary);
-    }
-
-    /* Responsive Breakpoints (320px -> 1440px, zero horizontal scroll) */
-    @media (max-width: 960px) {
-      .hero-grid,
-      .hub-grid,
-      .split-grid {
-        grid-template-columns: 1fr;
-      }
-
-      .metrics-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-
-      .nav-links {
-        display: none;
+    /* Real Optical Liquid Glass (Chromium @supports guard; Safari/Firefox keep frosted blur) */
+    @supports (backdrop-filter: url(#lg-refract)) and (not (-moz-appearance: none)) {
+      .nav-shell {
+        backdrop-filter: url(#lg-refract) blur(10px) saturate(165%);
       }
     }
 
-    @media (max-width: 480px) {
-      .metrics-grid {
-        grid-template-columns: 1fr;
-      }
+    @media (max-width: 920px) {
+      .hero-grid, .workspace-grid, .tuning-grid { grid-template-columns: 1fr; }
+      .metrics-shell { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .nav-links, .star-pill { display: none; }
+      .manifesto { padding: 28px 24px; }
+    }
 
-      .apk-strip {
-        flex-direction: column;
-        align-items: stretch;
-        padding: 12px;
-      }
-
-      .apk-meta {
-        justify-content: space-between;
-      }
+    @media (max-width: 760px) {
+      .preview-hub-grid { grid-template-columns: 1fr; }
     }
 
     @media (prefers-reduced-motion: reduce) {
-      html {
-        scroll-behavior: auto;
-      }
-      .phone-tilt,
-      .hub-card,
-      .btn {
-        transition: none;
-      }
+      html { scroll-behavior: auto; }
+      .reveal { clip-path: none; opacity: 1; transform: none; transition: none; }
+      .phone-frame, .btn, .copy-btn, .page-stage, .modal-card, .preview-card { transition: none; animation: none; }
     }
   </style>
 </head>
 <body>
-  <!-- Real Optical Liquid Glass SVG Refraction Filter (Chromium live backdrop refraction) -->
   <svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">
     <defs>
-      <filter id="artefact-liquid-lens" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
-        <feTurbulence type="fractalNoise" baseFrequency="0.012 0.012" numOctaves="2" seed="7" result="noise" />
-        <feGaussianBlur in="noise" stdDeviation="2.2" result="smoothNoise" />
-        <feDisplacementMap in="SourceGraphic" in2="smoothNoise" scale="10" xChannelSelector="R" yChannelSelector="G" />
+      <filter id="lg-refract" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+        <feImage id="lg-disp-map" result="dispMap" preserveAspectRatio="none" />
+        <feDisplacementMap in="SourceGraphic" in2="dispMap" scale="12" xChannelSelector="R" yChannelSelector="G" />
       </filter>
     </defs>
   </svg>
 
-  <canvas id="studio-grid" aria-hidden="true"></canvas>
+  <div class="page-stage" id="pageStage">
+    <header class="site-header">
+      <nav class="nav-shell" aria-label="Primary">
+        <a href="#top" class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+              <path d="M12 2.5L20.5 7.4V16.6L12 21.5L3.5 16.6V7.4L12 2.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+              <path d="M12 12L20.5 7.4M12 12L3.5 7.4M12 12V21.5" stroke="#C48A6A" stroke-width="1.7" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <span>Box</span>
+        </a>
 
-  <div class="page-shell">
-    <header class="top-chrome">
-      <div class="container">
-        <nav class="nav-bar liquid-glass liquid-glass-refract" aria-label="Primary">
-          <a href="#top" class="brand">
-            <span class="brand-mark" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-                <path d="M12 3L20 7.5V16.5L12 21L4 16.5V7.5L12 3Z" stroke="#F1F5F9" stroke-width="1.8" stroke-linejoin="round" />
-                <path d="M12 12L20 7.5M12 12L4 7.5M12 12V21" stroke="#0A84FF" stroke-width="1.8" stroke-linecap="round" />
-              </svg>
-            </span>
-            <span>Box</span>
+        <div class="nav-links">
+          <a class="nav-link" href="#compare-apps">Main vs Rust</a>
+          <a class="nav-link" href="#workspaces">Workspaces</a>
+          <a class="nav-link" href="#compare">Why Offline</a>
+          <a class="nav-link" href="#performance">Performance</a>
+          <a class="nav-link" href="https://github.com/kernel-tester-x/Box" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </div>
+
+        <div class="nav-right">
+          <a class="star-pill mono-num" id="starBadge" href="https://github.com/kernel-tester-x/Box" target="_blank" rel="noopener noreferrer">
+            ★ <span id="starCount">Star</span>
           </a>
-
-          <div class="nav-links">
-            <a href="#hub" class="nav-link">Everything Hub</a>
-            <a href="#architecture" class="nav-link">Rust Engine</a>
-            <a href="#install" class="nav-link">Install &amp; Upgrade</a>
-            <a href="https://github.com/kernel-tester-x/Box" class="nav-link" target="_blank" rel="noopener">GitHub</a>
-          </div>
-
-          <a id="nav-download" href="https://github.com/kernel-tester-x/Box/releases/latest" class="btn btn-primary btn-sm">
-            Download <span class="js-ver num">v1.5.0</span>
+          <a class="btn btn-primary btn-compact" id="navDownload" href="https://github.com/kernel-tester-x/Box/releases/latest">
+            Download <span class="js-main-ver">v1.5.0</span>
           </a>
-        </nav>
-      </div>
+        </div>
+      </nav>
     </header>
 
     <main id="top">
-      <!-- HERO -->
       <section class="hero">
         <div class="container hero-grid">
           <div>
-            <div class="status-pill">
-              <span class="status-dot" aria-hidden="true"></span>
-              <span>Public Release · <span class="js-ver mono">v1.5.0</span> · arm64-v8a</span>
+            <div class="release-pill mono-num">
+              <span class="release-dot" aria-hidden="true"></span>
+              <span id="releaseTag">PUBLIC RELEASE · v1.5.0 · arm64-v8a</span>
             </div>
 
-            <h1>Private intelligence,<br /><span class="headline-accent">forged in Rust.</span></h1>
+            <h1>Private intelligence, <em>forged in Rust.</em></h1>
 
-            <p class="hero-copy">
-              Box turns Android 15+ into a 100% offline AI and creative workstation. Eighteen local workspaces across Core, Image, and Sound — backed by a zero-warning 16 KB Rust + UniFFI core, SQLCipher AES-256 encryption, and 120 Hz Artefact Liquid Glass.
+            <p class="hero-lead">
+              Box turns Android into a completely offline AI and creative workstation. Eighteen local workspaces across Core, Image, and Sound — backed by a 16 KB Rust core, SQLCipher encryption, and 120 Hz Minimal Studio Liquid Glass.
             </p>
 
             <div class="hero-actions">
-              <a id="hero-download" href="https://github.com/kernel-tester-x/Box/releases/latest" class="btn btn-primary">
+              <a class="btn btn-primary" id="heroDownload" href="https://github.com/kernel-tester-x/Box/releases/latest">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <path d="M12 4V15M12 15L7 10M12 15L17 10M4 19H20" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M12 4V15M12 15L7.5 10.5M12 15L16.5 10.5M4 19.5H20" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
-                <span>Download APK</span>
+                Download APK (Direct)
               </a>
-              <a href="#hub" class="btn btn-glass">Explore Pure-Rust UI</a>
+              <button type="button" class="btn btn-glass" id="openInstallModal">
+                Install Guide
+              </button>
             </div>
 
-            <div class="apk-strip">
-              <div class="apk-file mono" title="Box-v1.5.0-arm64-v8a.apk">
-                <span class="apk-head js-apk-head">Box-v1.5.0-</span>
-                <span class="apk-tail js-apk-tail">arm64-v8a.apk</span>
-              </div>
-              <div class="apk-meta">
-                <span class="apk-size mono js-apk-size">411.6 MB</span>
-                <button type="button" class="copy-btn" id="copy-apk-btn">Copy link</button>
-              </div>
+            <div class="apk-meta mono-num" aria-label="Release artifact details">
+              <span class="apk-filename" id="apkNameWrap" title="Box-v1.5.0-arm64-v8a.apk">
+                <span class="start">Box-v1.5.0-</span><span class="end">arm64-v8a.apk</span>
+              </span>
+              <span class="apk-size" id="apkSize">411.6 MB</span>
+              <button type="button" class="copy-btn" id="copyReleaseUrl" aria-label="Copy direct APK download link">
+                <span class="icon-swap" aria-hidden="true">
+                  <svg class="icon-copy" viewBox="0 0 16 16" fill="none">
+                    <rect x="5.5" y="5.5" width="8" height="8" rx="1.8" stroke="currentColor" stroke-width="1.4"/>
+                    <path d="M10.5 5.5V4.3C10.5 3.3 9.7 2.5 8.7 2.5H4.3C3.3 2.5 2.5 3.3 2.5 4.3V8.7C2.5 9.7 3.3 10.5 4.3 10.5H5.5" stroke="currentColor" stroke-width="1.4"/>
+                  </svg>
+                  <svg class="icon-check" viewBox="0 0 16 16" fill="none">
+                    <path d="M3.5 8.4L6.6 11.5L12.8 4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </span>
+                <span id="copyLabel">Copy link</span>
+              </button>
             </div>
-
-            <p class="upgrade-note">
-              Direct in-place upgrade over Box v1.4.0 and v1.3.0 — signed with a persistent release keystore so your local chats and models stay intact.
-            </p>
           </div>
 
-          <!-- INTERACTIVE 3D PHONE PREVIEW -->
           <div class="phone-stage">
-            <div class="phone-tilt" id="phone-tilt">
-              <div class="phone-frame">
-                <div class="phone-sheen" id="phone-sheen"></div>
-                <div class="phone-screen">
-                  <div class="phone-statusbar mono">
-                    <span>09:41</span>
-                    <span class="phone-cutout" aria-hidden="true"></span>
-                    <span>5G · 100%</span>
-                  </div>
+            <div class="phone-frame" id="phoneFrame">
+              <div class="phone-sheen" aria-hidden="true"></div>
+              <div class="phone-screen">
+                <div class="phone-statusbar mono-num">
+                  <span>09:41</span>
+                  <span>5G · 100%</span>
+                </div>
 
-                  <div class="phone-header">
-                    <span class="phone-title">Box Studio</span>
-                    <span class="hz-badge mono">120 Hz</span>
-                  </div>
+                <div class="phone-topbar">
+                  <span class="phone-title">Box Studio</span>
+                  <span class="hz-badge mono-num">120 Hz</span>
+                </div>
 
-                  <div class="studio-tabs" role="tablist" aria-label="Box Studio categories">
-                    <button type="button" class="studio-tab" role="tab" aria-selected="true" data-tab="core">Core</button>
-                    <button type="button" class="studio-tab" role="tab" aria-selected="false" data-tab="image">Image</button>
-                    <button type="button" class="studio-tab" role="tab" aria-selected="false" data-tab="sound">Sound</button>
-                  </div>
+                <div class="studio-tabs" role="tablist" aria-label="Studio workspace categories">
+                  <button class="studio-tab" role="tab" aria-selected="true" data-tab="core">Core</button>
+                  <button class="studio-tab" role="tab" aria-selected="false" data-tab="image">Image</button>
+                  <button class="studio-tab" role="tab" aria-selected="false" data-tab="sound">Sound</button>
+                </div>
 
-                  <div class="phone-cards" id="phone-cards" aria-live="polite"></div>
-
-                  <div class="phone-dock-wrap">
-                    <div class="phone-dock" id="phone-dock" data-glass="crystal" role="group" aria-label="Artefact Liquid Glass preset">
-                      <button type="button" class="glass-pill-btn" aria-pressed="true" data-glass-btn="crystal">Crystal</button>
-                      <button type="button" class="glass-pill-btn" aria-pressed="false" data-glass-btn="clear">Clear</button>
-                      <button type="button" class="glass-pill-btn" aria-pressed="false" data-glass-btn="frosted">Frosted</button>
-                      <button type="button" class="glass-pill-btn" aria-pressed="false" data-glass-btn="lite">Lite</button>
+                <div class="phone-cards" id="phoneCards" aria-live="polite">
+                  <div class="mini-card">
+                    <div>
+                      <div class="mini-card-title">AI Chat</div>
+                      <div class="mini-card-sub">LiteRT-LM &amp; llama.cpp GGUF</div>
                     </div>
+                    <span class="tag-ai">On-Device</span>
                   </div>
+                  <div class="mini-card">
+                    <div>
+                      <div class="mini-card-title">Document Q&amp;A</div>
+                      <div class="mini-card-sub">Local Rust BM25 RAG search</div>
+                    </div>
+                    <span class="tag-rust">Rust Core</span>
+                  </div>
+                  <div class="mini-card">
+                    <div>
+                      <div class="mini-card-title">Agent Skills</div>
+                      <div class="mini-card-sub">Offline tool &amp; action runner</div>
+                    </div>
+                    <span class="tag-ai">On-Device</span>
+                  </div>
+                </div>
+
+                <div class="phone-dock mono-num">
+                  <span>libbox_engine.so · 16 KB</span>
+                  <span style="color: var(--status-good);">Offline</span>
                 </div>
               </div>
             </div>
-            <p class="phone-caption">Interactive 3D preview · Switch Studio tabs &amp; Artefact Liquid Glass presets live</p>
           </div>
         </div>
       </section>
 
-      <!-- KEY METRICS -->
-      <section class="section" aria-label="Engineering metrics">
+      <section class="preview-hub reveal" id="compare-apps" aria-label="Compare Main App and Pure-Rust Preview">
         <div class="container">
-          <div class="metrics-grid">
-            <div class="metric-card">
-              <div class="metric-val mono">16 KB</div>
-              <div class="metric-label">Android 15+ ELF page-aligned Rust core</div>
+          <div class="preview-hub-grid">
+            <article class="preview-card">
+              <div class="preview-card-top">
+                <span class="tag-good mono-num">MAIN APP · LIVE</span>
+                <span class="mono-num" style="font-size:var(--text-xs);color:var(--ink-muted)">com.box.gallery · <span class="js-main-ver">v1.5.0</span></span>
+              </div>
+              <h3>Box Stable (Daily Driver)</h3>
+              <p>
+                Full 18-workspace offline AI studio with LiteRT-LM, llama.cpp GGUF, SQLCipher AES-256 vault, 120 Hz Artefact Liquid Glass, and zero-warning Rust core. Installs directly over v1.4.0.
+              </p>
+              <div class="preview-card-actions">
+                <a id="mainApkBtn" href="https://github.com/kernel-tester-x/Box/releases/latest" class="btn btn-primary">Download Main APK</a>
+                <a href="https://github.com/kernel-tester-x/Box/releases/latest" class="btn btn-glass" target="_blank" rel="noopener noreferrer">Release Notes</a>
+              </div>
+            </article>
+
+            <article class="preview-card preview-card--rust">
+              <div class="preview-card-top">
+                <span class="tag-rust mono-num">PURE-RUST PREVIEW · SIDE-BY-SIDE</span>
+                <span class="mono-num" style="font-size:var(--text-xs);color:var(--ink-muted)">com.box.pureui · 15/15 tests</span>
+              </div>
+              <h3>Box Pure (100% Rust UI)</h3>
+              <p>
+                Zero-Compose native Rust Minimal Studio (libbox_pure_ui.so) with 120 Hz spring scroll, direct-buffer blitting, and WGSL Liquid Glass. Separate package ID so you can compare it next to Main.
+              </p>
+              <div class="preview-card-actions">
+                <a id="pureApkBtn" href="https://github.com/kernel-tester-x/Box/releases/tag/pure-preview" class="btn btn-primary">Download Rust Preview</a>
+                <a href="https://github.com/kernel-tester-x/Box/tree/feat/pure-rust-ui/engine/pure-ui" class="btn btn-glass" target="_blank" rel="noopener noreferrer">Inspect Rust Code</a>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="metrics-strip reveal">
+        <div class="container">
+          <div class="metrics-shell">
+            <div class="metric-cell">
+              <div class="metric-value mono-num">18</div>
+              <div class="metric-label">Local workspaces across Core, Image &amp; Sound</div>
             </div>
-            <div class="metric-card">
-              <div class="metric-val mono">120 Hz</div>
-              <div class="metric-label">Preferred display mode + spring physics</div>
+            <div class="metric-cell">
+              <div class="metric-value mono-num">16 KB</div>
+              <div class="metric-label">ELF page-aligned Rust UniFFI native engine</div>
             </div>
-            <div class="metric-card">
-              <div class="metric-val mono">18</div>
-              <div class="metric-label">Offline workspaces across Core, Image, Sound</div>
+            <div class="metric-cell">
+              <div class="metric-value mono-num">-500 ms</div>
+              <div class="metric-label">Faster Time-To-First-Token on every prompt</div>
             </div>
-            <div class="metric-card">
-              <div class="metric-val mono">0</div>
-              <div class="metric-label">Compiler warnings · 51/51 Rust tests green</div>
+            <div class="metric-cell">
+              <div class="metric-value mono-num">120 Hz</div>
+              <div class="metric-label">Locked refresh rate with 28 ms token coalescing</div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- ONE-PLACE COMMAND HUB -->
-      <section id="hub" class="section">
+      <section class="block reveal" id="workspaces">
         <div class="container">
-          <div class="section-eyebrow">Everything in One Place</div>
-          <h2>Flagship App, Pure-Rust Lab &amp; Launch Hub</h2>
-          <p class="section-lead">
-            Track the stable Android release, inspect the 100% pure-Rust UI crate being built to 120 Hz parity, and grab public release assets from one unified hub.
+          <div class="section-eyebrow">Three Focused Tabs</div>
+          <h2>Ten instant Rust tools. Eight on-device neural models.</h2>
+          <p class="section-desc">
+            Start working immediately with zero downloads in the ten native Rust workspaces, or pull quantized GGUF and LiteRT-LM models straight to encrypted local storage.
           </p>
 
-          <div class="hub-grid">
-            <article class="hub-card hub-card-featured">
-              <div class="badge-row">
-                <span class="tag-pill tag-live">Flagship · Live</span>
-                <span class="mono" style="font-size:var(--text-xs);color:var(--ink-muted)"><span class="js-ver">v1.5.0</span></span>
+          <div class="workspace-grid">
+            <article class="studio-column">
+              <div class="studio-col-head">
+                <h3>Core</h3>
+                <span class="studio-col-count mono-num">06 workspaces</span>
               </div>
-              <h3>Box Android (Stable)</h3>
-              <p>
-                Daily-driver offline AI studio with LiteRT-LM, llama.cpp GGUF, SQLCipher AES-256 vault, Artefact Liquid Glass, and zero-warning Rust UniFFI hardware tok/s estimation.
-              </p>
-              <a href="https://github.com/kernel-tester-x/Box/releases/latest" class="btn btn-primary btn-sm">Download Latest APK</a>
+              <ul class="workspace-list">
+                <li class="workspace-item"><span>AI Chat (LiteRT &amp; GGUF)</span><span class="tag-ai">Model</span></li>
+                <li class="workspace-item"><span>Prompt Lab</span><span class="tag-ai">Model</span></li>
+                <li class="workspace-item"><span>Document Q&amp;A (BM25 RAG)</span><span class="tag-rust">Rust</span></li>
+                <li class="workspace-item"><span>Agent Skills</span><span class="tag-ai">Model</span></li>
+                <li class="workspace-item"><span>Mobile Actions</span><span class="tag-ai">Model</span></li>
+                <li class="workspace-item"><span>Tiny Garden</span><span class="tag-ai">Model</span></li>
+              </ul>
             </article>
 
-            <article class="hub-card">
-              <div class="badge-row">
-                <span class="tag-pill tag-rust">Milestone 7 · 14/14 Tests</span>
-                <span class="mono" style="font-size:var(--text-xs);color:var(--ink-muted)">feat/pure-rust-ui</span>
+            <article class="studio-column">
+              <div class="studio-col-head">
+                <h3>Image</h3>
+                <span class="studio-col-count mono-num">08 workspaces</span>
               </div>
-              <h3>Pure-Rust UI Engine</h3>
-              <p>
-                Zero-Compose 4-screen Minimal Studio in pure Rust: Home 3-tab Studio, Workspace Chat, Offline Models Catalog, Settings, Android JNI 120 Hz host, and WGSL Liquid Glass shader.
-              </p>
-              <a href="https://github.com/kernel-tester-x/Box/tree/feat/pure-rust-ui/engine/pure-ui" class="btn btn-glass btn-sm" target="_blank" rel="noopener">Inspect pure-ui Crate</a>
+              <ul class="workspace-list">
+                <li class="workspace-item"><span>Ask Image (Vision VLM)</span><span class="tag-ai">Model</span></li>
+                <li class="workspace-item"><span>Image Generation (SD)</span><span class="tag-ai">Model</span></li>
+                <li class="workspace-item"><span>BG Removal &amp; Erase</span><span class="tag-rust">Rust</span></li>
+                <li class="workspace-item"><span>Flatten &amp; Restore</span><span class="tag-rust">Rust</span></li>
+                <li class="workspace-item"><span>Sketch &amp; Upscale</span><span class="tag-rust">Rust</span></li>
+              </ul>
             </article>
 
-            <article class="hub-card">
-              <div class="badge-row">
-                <span class="tag-pill tag-accent">Ready to Publish</span>
-                <span class="mono" style="font-size:var(--text-xs);color:var(--ink-muted)">LAUNCH_KIT.md</span>
+            <article class="studio-column">
+              <div class="studio-col-head">
+                <h3>Sound</h3>
+                <span class="studio-col-count mono-num">05 workspaces</span>
               </div>
-              <h3>Public Launch Kit &amp; Repo</h3>
-              <p>
-                Ready-to-paste announcements for r/LocalLLaMA, r/androidapps, r/rust, X, and Show HN alongside full source code and automated GitHub Actions CI builds.
-              </p>
-              <a href="https://github.com/kernel-tester-x/Box/blob/main/docs/LAUNCH_KIT.md" class="btn btn-glass btn-sm" target="_blank" rel="noopener">Open Launch Kit</a>
+              <ul class="workspace-list">
+                <li class="workspace-item"><span>Audio Scribe (Whisper)</span><span class="tag-ai">Model</span></li>
+                <li class="workspace-item"><span>Live Voice Session</span><span class="tag-ai">Model</span></li>
+                <li class="workspace-item"><span>Text to Speech</span><span class="tag-rust">Rust</span></li>
+                <li class="workspace-item"><span>SoundGen (PCM WAV)</span><span class="tag-rust">Rust</span></li>
+                <li class="workspace-item"><span>Live Translator</span><span class="tag-rust">Rust</span></li>
+              </ul>
             </article>
           </div>
         </div>
       </section>
 
-      <!-- ARCHITECTURE & INSTALL -->
-      <section id="architecture" class="section">
+      <section class="block reveal" id="compare">
         <div class="container">
-          <div class="section-eyebrow">Native Architecture</div>
-          <h2>Built for local AI throughput and smooth glass</h2>
-          <p class="section-lead">
-            Heavy tokenization, hardware memory budgeting, and encrypted vault indexing run natively in Rust so the UI thread stays locked to your display's highest refresh rate.
+          <div class="section-eyebrow">Local vs. Cloud</div>
+          <h2>Everything stays on your phone.</h2>
+          <p class="section-desc">
+            No subscriptions, no telemetry uploads, and no waiting on mobile signal when you need your tools offline.
           </p>
 
-          <div class="split-grid">
-            <div class="panel">
-              <h3>Native Rust + Android Stack</h3>
-              <ul class="spec-list">
-                <li class="spec-row"><span class="spec-key">Native Core</span><span class="spec-val mono">libbox_engine.so (UniFFI)</span></li>
-                <li class="spec-row"><span class="spec-key">Memory Alignment</span><span class="spec-val mono">16 KB ELF (Android 15+)</span></li>
-                <li class="spec-row"><span class="spec-key">Local Runtimes</span><span class="spec-val">LiteRT-LM + llama.cpp GGUF</span></li>
-                <li class="spec-row"><span class="spec-key">Hardware Estimator</span><span class="spec-val mono">hardware_estimate_toks_per_sec_x10</span></li>
-                <li class="spec-row"><span class="spec-key">Vault Security</span><span class="spec-val">SQLCipher AES-256 + Biometric</span></li>
-                <li class="spec-row"><span class="spec-key">Visual System</span><span class="spec-val">Artefact Liquid Glass (Crystal)</span></li>
-              </ul>
-            </div>
-
-            <div class="panel" id="install">
-              <h3>Install &amp; Seamless Upgrade Guide</h3>
-              <ul class="spec-list">
-                <li class="spec-row"><span class="spec-key">1. Download</span><span class="spec-val">Tap Download APK from GitHub Releases</span></li>
-                <li class="spec-row"><span class="spec-key">2. Upgrade</span><span class="spec-val">Installs directly over v1.4.0 &amp; v1.3.0</span></li>
-                <li class="spec-row"><span class="spec-key">3. Requirements</span><span class="spec-val mono">Android 15+ · arm64-v8a</span></li>
-                <li class="spec-row"><span class="spec-key">4. Permissions</span><span class="spec-val">100% offline — zero cloud telemetry</span></li>
-                <li class="spec-row"><span class="spec-key">5. Display Mode</span><span class="spec-val">Auto-selects 120 Hz on supported screens</span></li>
-                <li class="spec-row"><span class="spec-key">6. Verification</span><span class="spec-val">Built publicly via GitHub Actions CI</span></li>
-              </ul>
-            </div>
+          <div class="compare-shell">
+            <table class="compare-table">
+              <thead>
+                <tr>
+                  <th>Capability</th>
+                  <th>Cloud AI Apps</th>
+                  <th>Box v1.5.0</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Network Requirement</td>
+                  <td class="compare-muted">Always online required</td>
+                  <td><span class="tag-good">100% Offline</span></td>
+                </tr>
+                <tr>
+                  <td>Chat &amp; File Privacy</td>
+                  <td class="compare-muted">Synced to remote servers</td>
+                  <td><span class="tag-good">SQLCipher AES-256 + Biometric Lock</span></td>
+                </tr>
+                <tr>
+                  <td>Android 15+ Architecture</td>
+                  <td class="compare-muted">WebView / 4 KB legacy libs</td>
+                  <td><span class="tag-rust">16 KB Page-Aligned Rust + UniFFI</span></td>
+                </tr>
+                <tr>
+                  <td>Account &amp; Pricing</td>
+                  <td class="compare-muted">Login + monthly subscription</td>
+                  <td><span class="tag-good">Zero account · Open Source Apache 2.0</span></td>
+                </tr>
+              </tbody>
+            </table>
           </div>
+        </div>
+      </section>
 
-          <blockquote class="quote-block">
-            <p class="quote-text">“Your prompts, images, audio, and local models never leave your phone. Rust handles the math, Artefact handles the optics, and the cloud stays disconnected.”</p>
-            <p class="quote-attr">Box — Open-source offline Android AI workstation</p>
-          </blockquote>
+      <section class="block reveal" id="performance">
+        <div class="container">
+          <div class="section-eyebrow">Engineered for Real Hardware</div>
+          <h2>Tuned for 8 GB RAM &amp; 120 Hz Snapdragon silicon.</h2>
+          <p class="section-desc">
+            Profiled on a Moto G45 5G (Snapdragon 6s Gen 3, 2× Cortex-A78 + 6× Cortex-A55, Adreno 619, 8 GB RAM) so local inference feels immediate rather than sluggish.
+          </p>
+
+          <div class="tuning-grid">
+            <article class="tuning-card">
+              <span class="tuning-stat mono-num">4-Thread big.LITTLE</span>
+              <h3>Zero efficiency-core barrier stalls</h3>
+              <p>
+                GGUF inference via llama.cpp runs on 4 optimal threads with memory-mapped weights (<code class="mono-num">useMmap = true</code>, <code class="mono-num">useMlock = false</code>), avoiding Android Low Memory Killer evictions on 8 GB phones.
+              </p>
+            </article>
+
+            <article class="tuning-card">
+              <span class="tuning-stat mono-num">codeCacheDir · OpenCL</span>
+              <h3>Persistent Adreno shader caching</h3>
+              <p>
+                LiteRT-LM caches compiled GPU shaders and quantized buffers in <code class="mono-num">litert_lm_cache</code>, cutting repeat cold-load times dramatically after your first run.
+              </p>
+            </article>
+
+            <article class="tuning-card">
+              <span class="tuning-stat mono-num">28 ms UI Coalescing</span>
+              <h3>Butter-smooth 120 Hz token streaming</h3>
+              <p>
+                High-frequency tokens batch cleanly to a 28 ms UI commit rhythm while flushing immediately on first token and completion — keeping Markdown scrolling fluid at 120 Hz.
+              </p>
+            </article>
+
+            <article class="tuning-card">
+              <span class="tuning-stat mono-num">25 ms Init Poll</span>
+              <h3>Zero artificial pre-inference wait</h3>
+              <p>
+                Removed the legacy 500 ms startup delay before every inference call and tightened model-ready polling to 25 ms for noticeably snappier Time-To-First-Token.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="block reveal" id="architecture">
+        <div class="container">
+          <figure class="manifesto">
+            <blockquote>
+              “Your prompts, voice memos, and photos shouldn’t require a cloud account or a fiber connection to be useful.”
+            </blockquote>
+            <figcaption class="mono-num">
+              Box v1.5.0 · Android 15+ (API 35) · SQLCipher AES-256 · Apache 2.0
+            </figcaption>
+          </figure>
         </div>
       </section>
     </main>
 
     <footer>
       <div class="container footer-inner">
-        <span>Box · Built by kernel-tester-x · Apache 2.0</span>
+        <div class="mono-num">Box v1.5.0 · Built by kernel-tester-x</div>
         <div class="footer-links">
-          <a href="https://github.com/kernel-tester-x/Box/releases/latest" target="_blank" rel="noopener">Latest Release</a>
-          <a href="https://github.com/kernel-tester-x/Box/tree/feat/pure-rust-ui/engine/pure-ui" target="_blank" rel="noopener">Pure-Rust UI</a>
-          <a href="https://github.com/kernel-tester-x/Box/blob/main/docs/LAUNCH_KIT.md" target="_blank" rel="noopener">Launch Kit</a>
-          <a href="https://github.com/kernel-tester-x/Box" target="_blank" rel="noopener">Source Code</a>
+          <a href="https://github.com/kernel-tester-x/Box/releases/latest">GitHub Releases</a>
+          <a href="https://github.com/kernel-tester-x/Box/releases/tag/pure-preview">Pure-Rust Preview</a>
+          <a href="https://github.com/kernel-tester-x/Box/blob/main/docs/LAUNCH_KIT.md" target="_blank" rel="noopener noreferrer">Launch Kit</a>
+          <a href="https://github.com/kernel-tester-x/Box" target="_blank" rel="noopener noreferrer">Source Code</a>
+          <a href="https://github.com/kernel-tester-x/Box/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Apache 2.0</a>
         </div>
       </div>
     </footer>
   </div>
 
+  <!-- Staged-Focus Install Guide Modal -->
+  <div class="modal-backdrop" id="installModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modalTitle">Install Box v1.5.0 on Android 15+</h3>
+        <button type="button" class="modal-close" id="closeInstallModal" aria-label="Close install guide">✕</button>
+      </div>
+      <ol class="modal-steps">
+        <li>Tap <strong>Download APK (Direct)</strong> to grab <code class="mono-num">Box-v1.5.0-arm64-v8a.apk</code> straight from GitHub Releases — installs directly over v1.4.0 with your chats intact.</li>
+        <li>Want to compare the 100% Rust UI? Grab <strong>Box Pure</strong> (<code class="mono-num">com.box.pureui</code>) right below the hero — it installs side-by-side without replacing your main app.</li>
+        <li>Launch <strong>Box</strong> — all 10 Rust workspaces work instantly offline, and you can pull LiteRT-LM or GGUF models inside <strong>Models</strong>.</li>
+      </ol>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+        <a class="btn btn-primary" id="modalDownload" href="https://github.com/kernel-tester-x/Box/releases/latest">Download APK Now</a>
+        <a class="btn btn-glass" href="https://github.com/kernel-tester-x/Box/releases/latest" target="_blank" rel="noopener noreferrer">Open Releases Page</a>
+      </div>
+    </div>
+  </div>
+
   <script>
-    (() => {
-      const WORKSPACES = {
+    (function () {
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+      let directApkUrl = "https://github.com/kernel-tester-x/Box/releases/latest";
+
+      // Optical Liquid Glass bevel displacement map (anti-slop-web-master)
+      const dispEl = document.getElementById("lg-disp-map");
+      if (dispEl) {
+        const c = document.createElement("canvas");
+        c.width = 128; c.height = 128;
+        const ctx = c.getContext("2d");
+        if (ctx) {
+          const img = ctx.createImageData(128, 128);
+          const d = img.data, bevel = 16;
+          for (let y = 0; y < 128; y++) {
+            for (let x = 0; x < 128; x++) {
+              let nx = 0, ny = 0;
+              if (x < bevel) nx -= Math.sin((1 - x / bevel) * Math.PI * 0.5);
+              else if (127 - x < bevel) nx += Math.sin((1 - (127 - x) / bevel) * Math.PI * 0.5);
+              if (y < bevel) ny -= Math.sin((1 - y / bevel) * Math.PI * 0.5);
+              else if (127 - y < bevel) ny += Math.sin((1 - (127 - y) / bevel) * Math.PI * 0.5);
+              const i = (y * 128 + x) * 4;
+              d[i] = Math.round(128 + nx * 127);
+              d[i + 1] = Math.round(128 + ny * 127);
+              d[i + 2] = 128;
+              d[i + 3] = 255;
+            }
+          }
+          ctx.putImageData(img, 0, 0);
+          dispEl.setAttribute("href", c.toDataURL("image/png"));
+        }
+      }
+
+      // Live GitHub Releases + Star hydration (4s AbortController timeout, zero layout shift)
+      function fetchJsonTimeout(url, ms) {
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), ms);
+        return fetch(url, { signal: ctrl.signal })
+          .then((r) => (r.ok ? r.json() : null))
+          .finally(() => clearTimeout(tid))
+          .catch(() => null);
+      }
+
+      fetchJsonTimeout("https://api.github.com/repos/kernel-tester-x/Box", 4000).then((repo) => {
+        if (repo && typeof repo.stargazers_count === "number") {
+          const el = document.getElementById("starCount");
+          if (el) el.textContent = repo.stargazers_count > 0 ? String(repo.stargazers_count) : "Star";
+        }
+      });
+
+      fetchJsonTimeout("https://api.github.com/repos/kernel-tester-x/Box/releases/latest", 4000).then((rel) => {
+        if (!rel || !rel.tag_name) return;
+        const apk = (rel.assets || []).find((a) => a.name && a.name.endsWith(".apk"));
+        const tagEl = document.getElementById("releaseTag");
+        if (tagEl) tagEl.textContent = `PUBLIC RELEASE · ${rel.tag_name} · arm64-v8a`;
+        document.querySelectorAll(".js-main-ver").forEach((el) => { el.textContent = rel.tag_name; });
+        if (apk && apk.browser_download_url) {
+          directApkUrl = apk.browser_download_url;
+          ["heroDownload", "navDownload", "modalDownload", "mainApkBtn"].forEach((id) => {
+            const link = document.getElementById(id);
+            if (link) link.href = directApkUrl;
+          });
+          const sizeEl = document.getElementById("apkSize");
+          if (sizeEl && apk.size) sizeEl.textContent = `${(apk.size / 1024 / 1024).toFixed(1)} MB`;
+        }
+      });
+
+      fetchJsonTimeout("https://api.github.com/repos/kernel-tester-x/Box/releases/tags/pure-preview", 4000).then((rel) => {
+        if (!rel) return;
+        const apk = (rel.assets || []).find((a) => a.name && a.name.endsWith(".apk"));
+        if (apk && apk.browser_download_url) {
+          const btn = document.getElementById("pureApkBtn");
+          if (btn) btn.href = apk.browser_download_url;
+        }
+      });
+
+      // Signature Effect #1: Editorial Clip-Path Reveal
+      const reveals = document.querySelectorAll(".reveal");
+      if (!reducedMotion && "IntersectionObserver" in window) {
+        const io = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                entry.target.classList.add("is-visible");
+                io.unobserve(entry.target);
+              }
+            });
+          },
+          { threshold: 0.12, rootMargin: "0px 0px -40px 0px" }
+        );
+        reveals.forEach((el) => io.observe(el));
+      } else {
+        reveals.forEach((el) => el.classList.add("is-visible"));
+      }
+
+      // Signature Effect #2: 3D Tactile Phone Showcase Tilt + Liquid Specular Sheen
+      const phone = document.getElementById("phoneFrame");
+      if (phone && finePointer && !reducedMotion) {
+        let rafId = 0, rx = 0, ry = 0;
+        phone.addEventListener("pointermove", (e) => {
+          const rect = phone.getBoundingClientRect();
+          const x = (e.clientX - rect.left) / rect.width;
+          const y = (e.clientY - rect.top) / rect.height;
+          ry = (x - 0.5) * 10;
+          rx = (0.5 - y) * 10;
+          phone.style.setProperty("--mx", `${(x * 100).toFixed(1)}%`);
+          phone.style.setProperty("--my", `${(y * 100).toFixed(1)}%`);
+          if (!rafId) {
+            rafId = requestAnimationFrame(() => {
+              phone.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+              rafId = 0;
+            });
+          }
+        });
+        phone.addEventListener("pointerleave", () => {
+          phone.style.transform = "rotateX(0deg) rotateY(0deg)";
+        });
+      }
+
+      // Interactive Studio Tabs inside Phone
+      const tabData = {
         core: [
-          { tag: "LLM", name: "AI Chat", sub: "Streaming GGUF & LiteRT" },
-          { tag: "CODE", name: "Code Lab", sub: "Offline syntax & diff" },
-          { tag: "RAG", name: "Doc Vault", sub: "SQLCipher indexed PDFs" },
-          { tag: "AGENT", name: "Prompt Lab", sub: "System templates" },
-          { tag: "BENCH", name: "Rust Bench", sub: "Live tok/s estimator" },
-          { tag: "VAULT", name: "Private Notes", sub: "AES-256 encrypted" }
+          { title: "AI Chat", sub: "LiteRT-LM & llama.cpp GGUF", badge: "On-Device", cls: "tag-ai" },
+          { title: "Document Q&A", sub: "Local Rust BM25 RAG search", badge: "Rust Core", cls: "tag-rust" },
+          { title: "Agent Skills", sub: "Offline tool & action runner", badge: "On-Device", cls: "tag-ai" },
         ],
         image: [
-          { tag: "VISION", name: "Ask Image", sub: "Multimodal VLM local" },
-          { tag: "EDIT", name: "Pixel Studio", sub: "On-device retouch" },
-          { tag: "OCR", name: "Scan & OCR", sub: "Instant offline text" },
-          { tag: "UPSCL", name: "Detail Boost", sub: "Local super-res" },
-          { tag: "COLOR", name: "Palette Lab", sub: "Extract studio tones" },
-          { tag: "META", name: "EXIF Strip", sub: "Zero-trace share" }
+          { title: "BG Removal & Erase", sub: "Pure-Rust instant cutout & fill", badge: "Rust Core", cls: "tag-rust" },
+          { title: "Upscale & Restore", sub: "Native Rust sharpen & denoise", badge: "Rust Core", cls: "tag-rust" },
+          { title: "Ask Image & SD", sub: "Offline Vision VLM + generation", badge: "On-Device", cls: "tag-ai" },
         ],
         sound: [
-          { tag: "ASR", name: "Whisper Note", sub: "Offline speech-to-text" },
-          { tag: "LIVE", name: "Audio Scribe", sub: "Real-time captions" },
-          { tag: "VOICE", name: "Local TTS", sub: "Private voice synth" },
-          { tag: "DSP", name: "Noise Clean", sub: "Rust spectral filter" },
-          { tag: "CLIP", name: "Sound Memo", sub: "Encrypted voice vault" },
-          { tag: "SYNC", name: "Transcript", sub: "Searchable timestamps" }
-        ]
+          { title: "Text to Speech", sub: "Instant offline voice synthesis", badge: "Rust Core", cls: "tag-rust" },
+          { title: "SoundGen", sub: "Pure-Rust PCM WAV synthesizer", badge: "Rust Core", cls: "tag-rust" },
+          { title: "Live Translator", sub: "On-device audio & phrase engine", badge: "Rust Core", cls: "tag-rust" },
+        ],
       };
 
-      const cardsEl = document.getElementById("phone-cards");
-      const tabBtns = document.querySelectorAll(".studio-tab");
-      const dockEl = document.getElementById("phone-dock");
-      const glassBtns = document.querySelectorAll("[data-glass-btn]");
-
-      function renderTab(key) {
-        const items = WORKSPACES[key] || WORKSPACES.core;
-        cardsEl.innerHTML = items.map(item => (
-          `<div class="ws-card">` +
-            `<span class="ws-tag mono">${item.tag}</span>` +
-            `<span class="ws-name">${item.name}</span>` +
-            `<span class="ws-sub">${item.sub}</span>` +
-          `</div>`
-        )).join("");
-      }
-
-      tabBtns.forEach(btn => {
-        btn.addEventListener("click", () => {
-          tabBtns.forEach(b => b.setAttribute("aria-selected", String(b === btn)));
-          renderTab(btn.dataset.tab);
-        });
-      });
-      renderTab("core");
-
-      glassBtns.forEach(btn => {
-        btn.addEventListener("click", () => {
-          const preset = btn.dataset.glassBtn;
-          dockEl.setAttribute("data-glass", preset);
-          glassBtns.forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
-        });
-      });
-
-      // Signature Effect #1: Interactive 3D Phone Tilt (desktop fine pointer, reduced-motion safe)
-      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-      const phoneTilt = document.getElementById("phone-tilt");
-      const phoneSheen = document.getElementById("phone-sheen");
-
-      if (!reduceMotion && finePointer && phoneTilt) {
-        phoneTilt.addEventListener("pointermove", (e) => {
-          const rect = phoneTilt.getBoundingClientRect();
-          const px = (e.clientX - rect.left) / rect.width;
-          const py = (e.clientY - rect.top) / rect.height;
-          const rotY = (px - 0.5) * 14;
-          const rotX = (0.5 - py) * 11;
-          phoneTilt.style.transform = `rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg)`;
-          phoneSheen.style.setProperty("--sheen-x", `${(px * 100).toFixed(1)}%`);
-          phoneSheen.style.setProperty("--sheen-y", `${(py * 100).toFixed(1)}%`);
-        });
-        phoneTilt.addEventListener("pointerleave", () => {
-          phoneTilt.style.transform = "rotateX(0deg) rotateY(0deg)";
-        });
-      }
-
-      // Signature Effect #2: Subtle Warped Dot Grid (DPR capped at 2, pauses when hidden)
-      const canvas = document.getElementById("studio-grid");
-      if (!reduceMotion && finePointer && canvas && canvas.getContext) {
-        const ctx = canvas.getContext("2d");
-        let w = 0, h = 0, dpr = 1, raf = 0;
-        const mouse = { x: -9999, y: -9999, active: false };
-
-        function resize() {
-          dpr = Math.min(window.devicePixelRatio || 1, 2);
-          w = window.innerWidth;
-          h = window.innerHeight;
-          canvas.width = Math.floor(w * dpr);
-          canvas.height = Math.floor(h * dpr);
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        }
-
-        function draw() {
-          ctx.clearRect(0, 0, w, h);
-          const step = 44;
-          const radius = 170;
-          ctx.fillStyle = "rgba(148, 163, 184, 0.16)";
-          for (let y = step / 2; y < h; y += step) {
-            for (let x = step / 2; x < w; x += step) {
-              let dx = x - mouse.x;
-              let dy = y - mouse.y;
-              let dist = Math.hypot(dx, dy);
-              let ox = x, oy = y, r = 1.1;
-              if (mouse.active && dist < radius && dist > 0.1) {
-                const force = (1 - dist / radius) * 14;
-                ox += (dx / dist) * force;
-                oy += (dy / dist) * force;
-                r = 1.1 + (1 - dist / radius) * 1.2;
-              }
-              ctx.beginPath();
-              ctx.arc(ox, oy, r, 0, Math.PI * 2);
-              ctx.fill();
-            }
-          }
-          raf = requestAnimationFrame(draw);
-        }
-
-        resize();
-        window.addEventListener("resize", resize, { passive: true });
-        window.addEventListener("pointermove", (e) => {
-          mouse.x = e.clientX;
-          mouse.y = e.clientY;
-          mouse.active = true;
-        }, { passive: true });
-        document.addEventListener("visibilitychange", () => {
-          if (document.hidden) cancelAnimationFrame(raf);
-          else raf = requestAnimationFrame(draw);
-        });
-        raf = requestAnimationFrame(draw);
-      }
-
-      // Live GitHub Releases sync (AbortController 4s timeout, zero layout shift)
-      let currentApkUrl = "https://github.com/kernel-tester-x/Box/releases/latest";
-      const copyBtn = document.getElementById("copy-apk-btn");
-      copyBtn.addEventListener("click", async () => {
-        try {
-          await navigator.clipboard.writeText(currentApkUrl);
-          copyBtn.textContent = "Copied";
-          copyBtn.classList.add("copied");
+      const tabs = document.querySelectorAll(".studio-tab");
+      const cardsWrap = document.getElementById("phoneCards");
+      tabs.forEach((tab) => {
+        tab.addEventListener("click", () => {
+          const key = tab.dataset.tab;
+          tabs.forEach((t) => t.setAttribute("aria-selected", String(t === tab)));
+          cardsWrap.classList.add("is-switching");
           setTimeout(() => {
-            copyBtn.textContent = "Copy link";
-            copyBtn.classList.remove("copied");
-          }, 1800);
-        } catch (_) {
-          window.open(currentApkUrl, "_blank", "noopener");
-        }
+            cardsWrap.innerHTML = tabData[key]
+              .map(
+                (item) => `
+                <div class="mini-card">
+                  <div>
+                    <div class="mini-card-title">${item.title}</div>
+                    <div class="mini-card-sub">${item.sub}</div>
+                  </div>
+                  <span class="${item.cls}">${item.badge}</span>
+                </div>`
+              )
+              .join("");
+            cardsWrap.classList.remove("is-switching");
+          }, reducedMotion ? 0 : 100);
+        });
       });
 
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4000);
-      fetch("https://api.github.com/repos/kernel-tester-x/Box/releases/latest", {
-        signal: controller.signal,
-        headers: { "Accept": "application/vnd.github+json" }
-      })
-        .then(r => r.ok ? r.json() : null)
-        .then(rel => {
-          clearTimeout(timeoutId);
-          if (!rel || !rel.tag_name) return;
-          const ver = rel.tag_name;
-          document.querySelectorAll(".js-ver").forEach(el => { el.textContent = ver; });
-          const apk = (rel.assets || []).find(a => a.name && a.name.endsWith(".apk"));
-          if (apk && apk.browser_download_url) {
-            currentApkUrl = apk.browser_download_url;
-            document.getElementById("hero-download").href = currentApkUrl;
-            document.getElementById("nav-download").href = currentApkUrl;
-            const splitIdx = Math.max(0, apk.name.length - 13);
-            document.querySelector(".js-apk-head").textContent = apk.name.slice(0, splitIdx);
-            document.querySelector(".js-apk-tail").textContent = apk.name.slice(splitIdx);
-            if (apk.size) {
-              document.querySelector(".js-apk-size").textContent = `${(apk.size / 1048576).toFixed(1)} MB`;
-            }
-          }
-        })
-        .catch(() => clearTimeout(timeoutId));
+      // Copy direct APK link with pulse confirm + icon blur crossfade
+      const copyBtn = document.getElementById("copyReleaseUrl");
+      const copyLabel = document.getElementById("copyLabel");
+      copyBtn.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(directApkUrl); } catch (_) {}
+        copyBtn.classList.add("is-copied");
+        copyLabel.textContent = "Copied";
+        setTimeout(() => {
+          copyBtn.classList.remove("is-copied");
+          copyLabel.textContent = "Copy link";
+        }, 1800);
+      });
+
+      // Staged-Focus Install Modal
+      const modal = document.getElementById("installModal");
+      const openBtn = document.getElementById("openInstallModal");
+      const closeBtn = document.getElementById("closeInstallModal");
+
+      function setModal(open) {
+        document.body.classList.toggle("modal-open", open);
+        modal.classList.toggle("is-open", open);
+        modal.setAttribute("aria-hidden", String(!open));
+        if (open) closeBtn.focus(); else openBtn.focus();
+      }
+      openBtn.addEventListener("click", () => setModal(true));
+      closeBtn.addEventListener("click", () => setModal(false));
+      modal.addEventListener("click", (e) => { if (e.target === modal) setModal(false); });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && modal.classList.contains("is-open")) setModal(false);
+      });
     })();
   </script>
 </body>
