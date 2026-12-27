@@ -69,35 +69,42 @@ dependencies {
   implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
 }
 
-val buildPureUiRust by tasks.registering(Exec::class) {
-  workingDir = rootProject.file("../../engine/pure-ui")
-  environment(
-    "CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS",
-    "-C link-arg=-Wl,-z,max-page-size=16384",
-  )
-  val jniOutDir = file("src/main/jniLibs")
-  commandLine(
-    "cargo",
-    "ndk",
-    "-t",
-    "arm64-v8a",
-    "--platform",
-    "35",
-    "-o",
-    jniOutDir.absolutePath,
-    "build",
-    "--release",
-    "--locked",
-  )
-  doLast {
-    val engineSo = rootProject.file("app/src/main/jniLibs/arm64-v8a/libbox_engine.so")
-    if (engineSo.exists()) {
-      val dst = File(jniOutDir, "arm64-v8a/libbox_engine.so")
-      dst.parentFile.mkdirs()
-      engineSo.copyTo(dst, overwrite = true)
+val buildPureUiRust =
+  tasks.register<Exec>("buildPureUiRust") {
+    workingDir = rootProject.file("../../engine/pure-ui")
+    environment(
+      "CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS",
+      "-C link-arg=-Wl,-z,max-page-size=16384",
+    )
+    val androidHome = System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT") ?: ""
+    if (androidHome.isNotEmpty()) {
+      val ndkDir = "$androidHome/ndk/27.2.12479018"
+      environment("ANDROID_NDK_HOME", ndkDir)
+      environment("ANDROID_NDK_ROOT", ndkDir)
+    }
+    val jniOutDir = file("src/main/jniLibs")
+    commandLine(
+      "cargo",
+      "ndk",
+      "-t",
+      "arm64-v8a",
+      "--platform",
+      "35",
+      "-o",
+      jniOutDir.absolutePath,
+      "build",
+      "--release",
+      "--locked",
+    )
+    doLast {
+      val engineSo = rootProject.file("app/src/main/jniLibs/arm64-v8a/libbox_engine.so")
+      if (engineSo.exists()) {
+        val dst = File(jniOutDir, "arm64-v8a/libbox_engine.so")
+        dst.parentFile.mkdirs()
+        engineSo.copyTo(dst, overwrite = true)
+      }
     }
   }
-}
 
 tasks.matching { it.name == "preBuild" }.configureEach {
   dependsOn(buildPureUiRust)
