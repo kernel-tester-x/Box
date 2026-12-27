@@ -1,9 +1,22 @@
 mod audio;
+mod hardware;
 mod imaging;
 mod inference;
+mod markdown;
+mod models;
+mod prompts;
 mod rag;
 mod security;
+mod sessions;
 mod stack;
+mod telemetry;
+
+pub use hardware::{DeviceHardwareProfile, InferenceTuningPlan, MemoryBudget, RuntimeBackend, ThermalState};
+pub use markdown::{CodeSnippet, MarkdownBlock, MarkdownBlockKind, MarkdownStats};
+pub use models::{GgufHeaderInfo, ModelCompatibility};
+pub use prompts::{BuiltInPromptTemplate, ChatMessage, ChatRole, ChatTemplateFamily, PromptBudgetReport};
+pub use sessions::{ExportFormat, SessionAnalytics, SessionRecord, SessionSearchHit, SessionTurn};
+pub use telemetry::{BenchmarkSummary, GenerationSample};
 
 uniffi::setup_scaffolding!();
 
@@ -172,6 +185,149 @@ pub fn audio_synthesize_wav(preset: String, duration_secs: f32, sample_rate: u32
 #[uniffi::export]
 pub fn tts_normalize_chunks(text: String, max_chars: u32) -> Vec<String> {
     audio::tts_normalize_chunks(&text, max_chars)
+}
+// ============================================================================
+// Hardware Profiler & Inference Tuner (Moto G45 5G / Android big.LITTLE)
+// ============================================================================
+
+#[uniffi::export]
+pub fn hardware_moto_g45_profile() -> DeviceHardwareProfile {
+    hardware::moto_g45_profile()
+}
+
+#[uniffi::export]
+pub fn hardware_build_tuning_plan(
+    profile: DeviceHardwareProfile,
+    backend: RuntimeBackend,
+    thermal: ThermalState,
+    requested_context: u32,
+) -> InferenceTuningPlan {
+    hardware::build_tuning_plan(&profile, backend, thermal, requested_context)
+}
+
+#[uniffi::export]
+pub fn hardware_compute_memory_budget(profile: DeviceHardwareProfile, model_size_mb: u32, context_length: u32) -> MemoryBudget {
+    hardware::compute_memory_budget(&profile, model_size_mb, context_length)
+}
+
+// ============================================================================
+// Prompt Engineering, Multi-Family Chat Templates & Context Budget
+// ============================================================================
+
+#[uniffi::export]
+pub fn prompt_detect_family(model_name: String) -> ChatTemplateFamily {
+    prompts::detect_template_family(&model_name)
+}
+
+#[uniffi::export]
+pub fn prompt_estimate_tokens(text: String) -> u32 {
+    prompts::estimate_token_count(&text)
+}
+
+#[uniffi::export]
+pub fn prompt_fit_conversation(
+    family: ChatTemplateFamily,
+    messages: Vec<ChatMessage>,
+    max_tokens: u32,
+    reserve_output_tokens: u32,
+) -> PromptBudgetReport {
+    prompts::fit_conversation_to_budget(family, &messages, max_tokens, reserve_output_tokens)
+}
+
+#[uniffi::export]
+pub fn prompt_builtin_templates() -> Vec<BuiltInPromptTemplate> {
+    prompts::builtin_prompt_templates()
+}
+
+#[uniffi::export]
+pub fn prompt_interpolate(template: String, vars_json: String) -> String {
+    prompts::interpolate_template(&template, &vars_json)
+}
+
+// ============================================================================
+// Streaming Markdown Parser, Code Extractor & Sanitizer
+// ============================================================================
+
+#[uniffi::export]
+pub fn markdown_parse_blocks(input: String) -> Vec<MarkdownBlock> {
+    markdown::parse_markdown_blocks(&input)
+}
+
+#[uniffi::export]
+pub fn markdown_extract_code(input: String) -> Vec<CodeSnippet> {
+    markdown::extract_code_snippets(&input)
+}
+
+#[uniffi::export]
+pub fn markdown_plain_text(input: String, max_chars: u32) -> String {
+    markdown::markdown_to_plain_text(&input, max_chars)
+}
+
+#[uniffi::export]
+pub fn markdown_stats(input: String) -> MarkdownStats {
+    markdown::markdown_stats(&input)
+}
+
+// ============================================================================
+// Local Chat Session BM25 Search, Analytics & Export
+// ============================================================================
+
+#[uniffi::export]
+pub fn session_derive_title(first_user_message: String, max_chars: u32) -> String {
+    sessions::derive_session_title(&first_user_message, max_chars)
+}
+
+#[uniffi::export]
+pub fn session_search_bm25(sessions: Vec<SessionRecord>, query: String, limit: u32) -> Vec<SessionSearchHit> {
+    sessions::search_sessions_bm25(&sessions, &query, limit)
+}
+
+#[uniffi::export]
+pub fn session_analytics(session: SessionRecord) -> SessionAnalytics {
+    sessions::compute_session_analytics(&session)
+}
+
+#[uniffi::export]
+pub fn session_export(session: SessionRecord, format: ExportFormat) -> String {
+    sessions::export_session(&session, format)
+}
+
+// ============================================================================
+// GGUF Header Validator, Compatibility Advisor & SHA-256 Verifier
+// ============================================================================
+
+#[uniffi::export]
+pub fn model_inspect_gguf_file(path: String) -> GgufHeaderInfo {
+    models::inspect_gguf_file(std::path::Path::new(&path))
+}
+
+#[uniffi::export]
+pub fn model_evaluate_compatibility(filename: String, file_size_mb: u32, total_ram_mb: u32, context_length: u32) -> ModelCompatibility {
+    models::evaluate_model_compatibility(&filename, file_size_mb, total_ram_mb, context_length)
+}
+
+#[uniffi::export]
+pub fn model_sha256_bytes(data: Vec<u8>) -> String {
+    models::sha256_hex(&data)
+}
+
+#[uniffi::export]
+pub fn model_sha256_file(path: String) -> Result<String, EngineError> {
+    models::sha256_file_hex(std::path::Path::new(&path)).map_err(|e| EngineError::IoError { reason: e.to_string() })
+}
+
+// ============================================================================
+// Local Zero-Network Telemetry & Benchmarks
+// ============================================================================
+
+#[uniffi::export]
+pub fn telemetry_summarize(samples: Vec<GenerationSample>) -> BenchmarkSummary {
+    telemetry::summarize_benchmarks(&samples)
+}
+
+#[uniffi::export]
+pub fn telemetry_format_report(device_name: String, app_version: String, summary: BenchmarkSummary) -> String {
+    telemetry::format_diagnostic_report(&device_name, &app_version, &summary)
 }
 
 #[cfg(test)]
