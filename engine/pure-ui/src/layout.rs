@@ -142,19 +142,24 @@ pub fn layout_studio_home(
             ink: theme.ink_primary,
         });
 
+        let inner_w = (card_w - theme.card_padding_dp * 2.0).max(48.0);
+        let max_title_chars = (inner_w / (14.0 * 0.72)).floor().max(6.0) as usize;
+        let max_sub_chars = (inner_w / (10.0 * 0.72)).floor().max(8.0) as usize;
+        let title_str: String = ws.title.chars().take(max_title_chars).collect();
+        let sub_str: String = ws.subtitle.chars().take(max_sub_chars).collect();
         commands.push(DrawCommand::TextRun {
             x: x + theme.card_padding_dp,
-            y: y + 60.0,
-            text: ws.title.clone(),
-            size_dp: 16.0,
+            y: y + 54.0,
+            text: title_str,
+            size_dp: 14.0,
             color: theme.ink_primary,
             bold: true,
         });
         commands.push(DrawCommand::TextRun {
             x: x + theme.card_padding_dp,
-            y: y + 82.0,
-            text: ws.subtitle.clone(),
-            size_dp: 11.0,
+            y: y + 78.0,
+            text: sub_str,
+            size_dp: 10.0,
             color: theme.ink_secondary,
             bold: false,
         });

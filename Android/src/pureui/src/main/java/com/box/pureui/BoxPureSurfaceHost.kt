@@ -3,6 +3,8 @@ package com.box.pureui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
 import android.util.Log
 import android.view.Choreographer
 import android.view.GestureDetector
@@ -35,6 +37,19 @@ class BoxPureSurfaceHost(
   private var bufferWidth: Int = 0
   private var bufferHeight: Int = 0
   private var running: Boolean = false
+  private val destRect = Rect()
+  private val blitPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+  private fun mapX(viewX: Float): Float =
+    if (width > 0 && bufferWidth > 0) viewX * (bufferWidth.toFloat() / width.toFloat()) else viewX
+
+  private fun mapY(viewY: Float): Float =
+    if (height > 0 && bufferHeight > 0) viewY * (bufferHeight.toFloat() / height.toFloat()) else viewY
+
+  private fun computeRenderScale(): Float {
+    val density = resources.displayMetrics.density.coerceAtLeast(1.0f)
+    return (density * 0.65f).coerceIn(1.0f, 1.5f)
+  }
 
   private val gestureDetector =
     GestureDetector(
@@ -44,7 +59,7 @@ class BoxPureSurfaceHost(
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
           if (sessionPtr != 0L) {
-            nativeOnTap(sessionPtr, e.x, e.y)
+            nativeOnTap(sessionPtr, mapX(e.x), mapY(e.y))
             drainHostActions()
           }
           return true
@@ -57,7 +72,7 @@ class BoxPureSurfaceHost(
           distanceY: Float,
         ): Boolean {
           if (sessionPtr != 0L) {
-            nativeOnScroll(sessionPtr, distanceY)
+            nativeOnScroll(sessionPtr, mapY(distanceY))
           }
           return true
         }
@@ -69,7 +84,7 @@ class BoxPureSurfaceHost(
           velocityY: Float,
         ): Boolean {
           if (sessionPtr != 0L) {
-            nativeOnFling(sessionPtr, -velocityY)
+            nativeOnFling(sessionPtr, -mapY(velocityY))
           }
           return true
         }
@@ -140,10 +155,12 @@ class BoxPureSurfaceHost(
   }
 
   override fun surfaceCreated(holder: SurfaceHolder) {
-    val density = resources.displayMetrics.density.coerceAtLeast(0.5f)
-    val widthDp = width / density
-    val heightDp = height / density
-    sessionPtr = nativeCreate(widthDp, heightDp, density)
+    val dm = resources.displayMetrics
+    val density = dm.density.coerceAtLeast(1.0f)
+    val wPx = if (width > 0) width else dm.widthPixels.coerceAtLeast(360)
+    val hPx = if (height > 0) height else dm.heightPixels.coerceAtLeast(640)
+    val renderScale = computeRenderScale()
+    sessionPtr = nativeCreate(wPx / density, hPx / density, renderScale)
     ensureBlitBuffers(nativeFrameWidth(sessionPtr), nativeFrameHeight(sessionPtr))
     running = true
     lastFrameNanos = 0L
@@ -153,8 +170,9 @@ class BoxPureSurfaceHost(
 
   override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
     if (sessionPtr == 0L || width <= 0 || height <= 0) return
-    val density = resources.displayMetrics.density.coerceAtLeast(0.5f)
-    nativeResize(sessionPtr, width / density, height / density, density)
+    val density = resources.displayMetrics.density.coerceAtLeast(1.0f)
+    val renderScale = computeRenderScale()
+    nativeResize(sessionPtr, width / density, height / density, renderScale)
     ensureBlitBuffers(nativeFrameWidth(sessionPtr), nativeFrameHeight(sessionPtr))
   }
 
@@ -187,10 +205,12 @@ class BoxPureSurfaceHost(
       if (copied >= bufferWidth * bufferHeight * 4) {
         buf.rewind()
         bmp.copyPixelsFromBuffer(buf)
-        val canvas: Canvas? = holder.lockHardwareCanvas()
+        val canvas: Canvas? =
+          runCatching { holder.lockHardwareCanvas() }.getOrNull() ?: holder.lockCanvas()
         if (canvas != null) {
           try {
-            canvas.drawBitmap(bmp, 0f, 0f, null)
+            destRect.set(0, 0, canvas.width, canvas.height)
+            canvas.drawBitmap(bmp, null, destRect, blitPaint)
           } finally {
             holder.unlockCanvasAndPost(canvas)
           }

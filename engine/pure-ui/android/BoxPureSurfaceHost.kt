@@ -3,6 +3,8 @@ package com.box.pureui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
 import android.util.Log
 import android.view.Choreographer
 import android.view.GestureDetector
@@ -15,10 +17,15 @@ import java.nio.ByteBuffer
  * Zero-Compose Android SurfaceView host for `box-pure-ui` (`com.box.pureui`).
  *
  * Drives the Rust 120 Hz spring/scroll state machine on Choreographer VSYNC,
- * forwards taps/drags/flings into the JNI bridge, and blits the RGBA8888
+ * forwards taps/drags/flings/text/tokens into the JNI bridge, drains
+ * `HostAction` JSON commands back to `BoxPureActivity`, and blits the RGBA8888
  * Liquid Glass framebuffer via a reusable direct ByteBuffer (zero per-frame GC).
  */
-class BoxPureSurfaceHost(context: Context) :
+class BoxPureSurfaceHost(
+  context: Context,
+  private val onHostActionJson: (String) -> Unit = {},
+  private val onSurfaceReady: () -> Unit = {},
+) :
   SurfaceView(context),
   SurfaceHolder.Callback,
   Choreographer.FrameCallback {
@@ -30,6 +37,19 @@ class BoxPureSurfaceHost(context: Context) :
   private var bufferWidth: Int = 0
   private var bufferHeight: Int = 0
   private var running: Boolean = false
+  private val destRect = Rect()
+  private val blitPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+  private fun mapX(viewX: Float): Float =
+    if (width > 0 && bufferWidth > 0) viewX * (bufferWidth.toFloat() / width.toFloat()) else viewX
+
+  private fun mapY(viewY: Float): Float =
+    if (height > 0 && bufferHeight > 0) viewY * (bufferHeight.toFloat() / height.toFloat()) else viewY
+
+  private fun computeRenderScale(): Float {
+    val density = resources.displayMetrics.density.coerceAtLeast(1.0f)
+    return (density * 0.65f).coerceIn(1.0f, 1.5f)
+  }
 
   private val gestureDetector =
     GestureDetector(
@@ -39,7 +59,8 @@ class BoxPureSurfaceHost(context: Context) :
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
           if (sessionPtr != 0L) {
-            nativeOnTap(sessionPtr, e.x, e.y)
+            nativeOnTap(sessionPtr, mapX(e.x), mapY(e.y))
+            drainHostActions()
           }
           return true
         }
@@ -51,7 +72,7 @@ class BoxPureSurfaceHost(context: Context) :
           distanceY: Float,
         ): Boolean {
           if (sessionPtr != 0L) {
-            nativeOnScroll(sessionPtr, distanceY)
+            nativeOnScroll(sessionPtr, mapY(distanceY))
           }
           return true
         }
@@ -63,7 +84,7 @@ class BoxPureSurfaceHost(context: Context) :
           velocityY: Float,
         ): Boolean {
           if (sessionPtr != 0L) {
-            nativeOnFling(sessionPtr, -velocityY)
+            nativeOnFling(sessionPtr, -mapY(velocityY))
           }
           return true
         }
@@ -87,21 +108,71 @@ class BoxPureSurfaceHost(context: Context) :
     bufferHeight = safeH
   }
 
+  private fun drainHostActions() {
+    val ptr = sessionPtr
+    if (ptr == 0L) return
+    while (true) {
+      val json = nativePollHostActionJson(ptr) ?: break
+      onHostActionJson(json)
+    }
+  }
+
+  fun setDraft(draft: String) {
+    if (sessionPtr != 0L) {
+      nativeSetDraft(sessionPtr, draft)
+    }
+  }
+
+  fun submitPrompt(prompt: String) {
+    if (sessionPtr != 0L) {
+      nativeSubmitPrompt(sessionPtr, prompt)
+      drainHostActions()
+    }
+  }
+
+  fun appendToken(token: String) {
+    post {
+      if (sessionPtr != 0L) {
+        nativeAppendToken(sessionPtr, token)
+      }
+    }
+  }
+
+  fun finishReply() {
+    post {
+      if (sessionPtr != 0L) {
+        nativeFinishReply(sessionPtr)
+      }
+    }
+  }
+
+  fun registerLocalModel(name: String, filePath: String, sizeMb: Int) {
+    post {
+      if (sessionPtr != 0L) {
+        nativeRegisterLocalModel(sessionPtr, name, filePath, sizeMb)
+      }
+    }
+  }
+
   override fun surfaceCreated(holder: SurfaceHolder) {
-    val density = resources.displayMetrics.density.coerceAtLeast(0.5f)
-    val widthDp = width / density
-    val heightDp = height / density
-    sessionPtr = nativeCreate(widthDp, heightDp, density)
+    val dm = resources.displayMetrics
+    val density = dm.density.coerceAtLeast(1.0f)
+    val wPx = if (width > 0) width else dm.widthPixels.coerceAtLeast(360)
+    val hPx = if (height > 0) height else dm.heightPixels.coerceAtLeast(640)
+    val renderScale = computeRenderScale()
+    sessionPtr = nativeCreate(wPx / density, hPx / density, renderScale)
     ensureBlitBuffers(nativeFrameWidth(sessionPtr), nativeFrameHeight(sessionPtr))
     running = true
     lastFrameNanos = 0L
+    onSurfaceReady()
     Choreographer.getInstance().postFrameCallback(this)
   }
 
   override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
     if (sessionPtr == 0L || width <= 0 || height <= 0) return
-    val density = resources.displayMetrics.density.coerceAtLeast(0.5f)
-    nativeResize(sessionPtr, width / density, height / density, density)
+    val density = resources.displayMetrics.density.coerceAtLeast(1.0f)
+    val renderScale = computeRenderScale()
+    nativeResize(sessionPtr, width / density, height / density, renderScale)
     ensureBlitBuffers(nativeFrameWidth(sessionPtr), nativeFrameHeight(sessionPtr))
   }
 
@@ -134,10 +205,12 @@ class BoxPureSurfaceHost(context: Context) :
       if (copied >= bufferWidth * bufferHeight * 4) {
         buf.rewind()
         bmp.copyPixelsFromBuffer(buf)
-        val canvas: Canvas? = holder.lockHardwareCanvas()
+        val canvas: Canvas? =
+          runCatching { holder.lockHardwareCanvas() }.getOrNull() ?: holder.lockCanvas()
         if (canvas != null) {
           try {
-            canvas.drawBitmap(bmp, 0f, 0f, null)
+            destRect.set(0, 0, canvas.width, canvas.height)
+            canvas.drawBitmap(bmp, null, destRect, blitPaint)
           } finally {
             holder.unlockCanvasAndPost(canvas)
           }
@@ -170,6 +243,12 @@ class BoxPureSurfaceHost(context: Context) :
     @JvmStatic private external fun nativeOnScroll(ptr: Long, deltaYPx: Float)
     @JvmStatic private external fun nativeOnFling(ptr: Long, velocityYPxSec: Float)
     @JvmStatic private external fun nativeOnBack(ptr: Long): Boolean
+    @JvmStatic private external fun nativeSetDraft(ptr: Long, draft: String)
+    @JvmStatic private external fun nativeSubmitPrompt(ptr: Long, prompt: String)
+    @JvmStatic private external fun nativeAppendToken(ptr: Long, token: String)
+    @JvmStatic private external fun nativeFinishReply(ptr: Long)
+    @JvmStatic private external fun nativeRegisterLocalModel(ptr: Long, name: String, path: String, sizeMb: Int)
+    @JvmStatic private external fun nativePollHostActionJson(ptr: Long): String?
     @JvmStatic private external fun nativeFrameWidth(ptr: Long): Int
     @JvmStatic private external fun nativeFrameHeight(ptr: Long): Int
     @JvmStatic private external fun nativeCopyFrameInto(ptr: Long, directBuffer: ByteBuffer): Int

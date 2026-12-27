@@ -88,13 +88,13 @@ impl LiquidGlassRenderer {
                     let rim = RgbaColor { a: 0.28, ..*ink };
                     draw_rounded_rect_sdf(surface, *rect, radius, *fill, rim);
                     if !label.is_empty() {
-                        let size_dp = (rect.h * 0.44).clamp(10.0, 14.0);
-                        let est_char_w = size_dp * 0.58;
-                        let max_chars = ((rect.w - 12.0) / est_char_w).floor().max(1.0) as usize;
+                        let size_dp = (rect.h * 0.40).clamp(9.0, 13.0);
+                        let est_char_w = size_dp * 0.72;
+                        let max_chars = ((rect.w - 10.0) / est_char_w).floor().max(1.0) as usize;
                         let clipped: String = label.chars().take(max_chars).collect();
                         let text_w = clipped.chars().count() as f32 * est_char_w;
-                        let tx = rect.x + ((rect.w - text_w) * 0.5).max(6.0);
-                        let ty = rect.y + (rect.h + size_dp * 0.65) * 0.5;
+                        let tx = rect.x + ((rect.w - text_w) * 0.5).max(5.0);
+                        let ty = rect.y + ((rect.h - size_dp * 0.85) * 0.5).max(2.0);
                         draw_text_run_glyphs(surface, tx, ty, &clipped, size_dp, *ink, true);
                     }
                 }
@@ -143,8 +143,7 @@ fn draw_liquid_glass_rect(surface: &mut PixelSurface, rect: RectDp, radius_dp: f
         return;
     }
 
-    let blur_rad = ((blur_dp * scale * 0.25).round() as i32).clamp(1, 6);
-    blur_region_separable_masked(surface, rect, radius_dp, x0 as u32, y0 as u32, x1 as u32, y1 as u32, blur_rad);
+    let _ = (blur_dp, x0, y0, x1, y1);
 
     // Slight top-specular boost proportional to refraction intensity.
     let boosted_rim = RgbaColor {
@@ -158,6 +157,7 @@ fn draw_liquid_glass_rect(surface: &mut PixelSurface, rect: RectDp, radius_dp: f
 
 /// Applies separable blur strictly inside the rounded SDF shape so no rectangular
 /// blur halo ever bleeds outside circular or pill-shaped buttons.
+#[allow(dead_code)]
 fn blur_region_separable_masked(surface: &mut PixelSurface, rect: RectDp, radius_dp: f32, x0: u32, y0: u32, x1: u32, y1: u32, radius: i32) {
     let rw = (x1 - x0) as usize;
     let rh = (y1 - y0) as usize;
