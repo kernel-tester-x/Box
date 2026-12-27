@@ -227,6 +227,25 @@ mod tests {
     }
 
     #[test]
+    fn jni_resize_and_bounds_checked_copy_work() {
+        unsafe {
+            let handle = jni_bridge::jni_create_session(360.0, 640.0, 0.5);
+            assert_eq!(jni_bridge::jni_surface_dims(handle), (180, 320));
+            jni_bridge::jni_resize_session(handle, 400.0, 800.0, 0.5);
+            assert_eq!(jni_bridge::jni_surface_dims(handle), (200, 400));
+            assert!(jni_bridge::jni_tick_session(handle, 1.0 / 120.0) > 5);
+
+            let mut small = vec![0u8; 64];
+            assert_eq!(jni_bridge::jni_copy_frame_into(handle, &mut small), 64);
+
+            let mut full = vec![0u8; 200 * 400 * 4];
+            assert_eq!(jni_bridge::jni_copy_frame_into(handle, &mut full), full.len());
+            assert!(full.iter().any(|&b| b != 0));
+            jni_bridge::jni_destroy_session(handle);
+        }
+    }
+
+    #[test]
     fn bitmap_font_renders_legible_pixels() {
         let mut surface = PixelSurface::new(120, 32, 1.0);
         let plotted = font::draw_text(&mut surface, 4.0, 6.0, "BOX 120HZ", 14.0, RgbaColor { r: 0.9, g: 0.85, b: 0.82, a: 1.0 }, true);

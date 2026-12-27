@@ -8,7 +8,7 @@ description = "Pure-Rust Minimal Studio Liquid Glass UI engine for Box (zero Jet
 
 [lib]
 name = "box_pure_ui"
-crate-type = ["lib"]
+crate-type = ["lib", "cdylib"]
 
 [dependencies]
 box-engine = { path = "../mobile" }

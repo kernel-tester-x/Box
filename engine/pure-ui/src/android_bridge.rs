@@ -1,9 +1,9 @@
 //! Thin `#[repr(C)]` Android native surface bridge for `box-pure-ui`.
 //!
 //! Exposes a zero-Compose lifecycle so an Android `SurfaceView` or
-//! `NativeActivity` can step the 120 Hz spring/scroll loop, dispatch touch
-//! taps, drags, flings, and hardware back events, and blit the RGBA8888 pixel
-//! buffer straight to an `ANativeWindow`.
+//! `NativeActivity` can step the 120 Hz spring/scroll loop, handle viewport
+//! resizes, dispatch touch taps, drags, flings, and hardware back events, and
+//! copy the RGBA8888 pixel buffer safely into a direct Android buffer.
 
 use crate::app::BoxPureApp;
 use crate::renderer::{LiquidGlassRenderer, PixelSurface};
@@ -29,6 +29,19 @@ impl PureUiSession {
         }
     }
 
+    pub fn resize(&mut self, viewport_w_dp: f32, viewport_h_dp: f32, density: f32) {
+        let scale = density.clamp(0.25, 4.0);
+        let w_dp = viewport_w_dp.max(64.0);
+        let h_dp = viewport_h_dp.max(64.0);
+        let px_w = (w_dp * scale).round() as u32;
+        let px_h = (h_dp * scale).round() as u32;
+        self.app.viewport_w = w_dp;
+        self.app.viewport_h = h_dp;
+        if self.surface.width != px_w || self.surface.height != px_h || (self.surface.scale_dp - scale).abs() > f32::EPSILON {
+            self.surface = PixelSurface::new(px_w, px_h, scale);
+        }
+    }
+
     pub fn tick_and_render(&mut self, dt_sec: f32) -> usize {
         let scene = self.app.tick_frame(dt_sec);
         let cmd_count = scene.commands.len();
@@ -50,12 +63,27 @@ impl PureUiSession {
     pub fn on_fling_px(&mut self, velocity_y_px_sec: f32) {
         self.app.on_fling(velocity_y_px_sec / self.surface.scale_dp);
     }
+
+    /// Copies the latest RGBA8888 pixels into `dst`, returning bytes copied.
+    pub fn copy_pixels_into(&self, dst: &mut [u8]) -> usize {
+        let n = self.surface.pixels.len().min(dst.len());
+        dst[..n].copy_from_slice(&self.surface.pixels[..n]);
+        n
+    }
 }
 
 /// Allocates a new `PureUiSession` for an Android native surface.
 #[no_mangle]
 pub extern "C" fn box_pure_ui_create(viewport_w_dp: f32, viewport_h_dp: f32, density: f32) -> *mut PureUiSession {
     Box::into_raw(Box::new(PureUiSession::new(viewport_w_dp, viewport_h_dp, density)))
+}
+
+/// Updates the session viewport and pixel surface dimensions on rotation or resize.
+#[no_mangle]
+pub unsafe extern "C" fn box_pure_ui_resize(session: *mut PureUiSession, viewport_w_dp: f32, viewport_h_dp: f32, density: f32) {
+    if let Some(s) = session.as_mut() {
+        s.resize(viewport_w_dp, viewport_h_dp, density);
+    }
 }
 
 /// Advances animations and scroll physics by `dt_sec` and rasterizes the frame.
@@ -104,6 +132,18 @@ pub unsafe extern "C" fn box_pure_ui_on_back(session: *mut PureUiSession) -> u8 
     }
 }
 
+/// Returns the current framebuffer width in physical pixels.
+#[no_mangle]
+pub unsafe extern "C" fn box_pure_ui_surface_width(session: *const PureUiSession) -> u32 {
+    session.as_ref().map(|s| s.surface.width).unwrap_or(0)
+}
+
+/// Returns the current framebuffer height in physical pixels.
+#[no_mangle]
+pub unsafe extern "C" fn box_pure_ui_surface_height(session: *const PureUiSession) -> u32 {
+    session.as_ref().map(|s| s.surface.height).unwrap_or(0)
+}
+
 /// Returns a read-only pointer to the latest RGBA8888 pixel buffer.
 #[no_mangle]
 pub unsafe extern "C" fn box_pure_ui_frame_ptr(session: *const PureUiSession) -> *const u8 {
@@ -119,6 +159,20 @@ pub unsafe extern "C" fn box_pure_ui_frame_ptr(session: *const PureUiSession) ->
 pub unsafe extern "C" fn box_pure_ui_frame_len(session: *const PureUiSession) -> usize {
     if let Some(s) = session.as_ref() {
         s.surface.pixels.len()
+    } else {
+        0
+    }
+}
+
+/// Bounds-checked copy of the RGBA8888 framebuffer into a caller-owned buffer.
+#[no_mangle]
+pub unsafe extern "C" fn box_pure_ui_copy_frame_rgba(session: *const PureUiSession, dst: *mut u8, dst_cap: usize) -> usize {
+    if dst.is_null() || dst_cap == 0 {
+        return 0;
+    }
+    if let Some(s) = session.as_ref() {
+        let out = std::slice::from_raw_parts_mut(dst, dst_cap);
+        s.copy_pixels_into(out)
     } else {
         0
     }
