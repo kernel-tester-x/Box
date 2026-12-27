@@ -104,7 +104,7 @@ fun Aurora(mood: AuroraMood, modifier: Modifier = Modifier) {
       modifier.fillMaxSize().drawWithCache {
         val bg = Brush.verticalGradient(colors.wall)
         val topCenter = Offset(size.width * 0.5f, -size.height * 0.08f)
-        val glowColor = if (colors.dark) Color(0xFF94A3B8) else Color(0xFFFFFFFF)
+        val glowColor = if (colors.dark) Color(0xFFD97757) else Color(0xFFFFFFFF)
         val glowAlpha = if (colors.dark) 0.06f else 0.48f
         val rad = (size.maxDimension * 0.72f).coerceAtLeast(1f)
         val ambient = Brush.radialGradient(
