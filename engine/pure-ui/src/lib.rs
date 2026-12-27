@@ -1,21 +1,24 @@
 //! `box-pure-ui`: Experimental pure-Rust Minimal Studio Liquid Glass UI crate.
 //!
 //! Renders Box's identical 3-tab studio (`Core`, `Image`, `Sound`), all 18
-//! workspaces, concentric glass geometry, 120 Hz spring physics, and an
-//! RGBA8888 Liquid Glass SDF renderer directly from Rust — ready for Android
-//! `SurfaceView` / `ANativeWindow` binding with zero Jetpack Compose.
+//! workspaces, interactive Workspace Chat view, concentric glass geometry,
+//! 120 Hz spring + inertial scroll physics, and an RGBA8888 Liquid Glass SDF
+//! renderer directly from Rust — ready for Android `SurfaceView` /
+//! `ANativeWindow` binding with zero Jetpack Compose.
 
 pub mod android_bridge;
 pub mod app;
 pub mod font;
 pub mod layout;
 pub mod renderer;
+pub mod scroll;
 pub mod theme;
 
 pub use android_bridge::PureUiSession;
 pub use app::{BoxPureApp, PureRoute};
-pub use layout::{DrawCommand, FrameScene, HitBox, HitTarget, RectDp};
+pub use layout::{ChatBubble, DrawCommand, FrameScene, HitBox, HitTarget, RectDp};
 pub use renderer::{LiquidGlassRenderer, PixelSurface};
+pub use scroll::ScrollPhysics;
 pub use theme::{RgbaColor, Spring1D, StudioTheme};
 
 #[cfg(test)]
@@ -49,6 +52,44 @@ mod tests {
         let toggle_hb = scene.hit_boxes.iter().find(|h| h.target == HitTarget::ThemeToggle).unwrap();
         assert!(app.on_tap(toggle_hb.rect.x + 5.0, toggle_hb.rect.y + 5.0));
         assert!(!app.theme.dark_mode);
+    }
+
+    #[test]
+    fn tapping_workspace_card_opens_chat_and_back_returns_home() {
+        let mut app = BoxPureApp::new(412.0, 915.0);
+        let home = app.tick_frame(1.0 / 120.0);
+        let ws_hb = home.hit_boxes.iter().find(|h| matches!(h.target, HitTarget::Workspace(_))).unwrap();
+        assert!(app.on_tap(ws_hb.rect.x + 12.0, ws_hb.rect.y + 12.0));
+        assert!(matches!(app.route, PureRoute::Workspace { .. }));
+        assert_eq!(app.messages.len(), 1);
+
+        let chat = app.tick_frame(1.0 / 120.0);
+        let send_hb = chat.hit_boxes.iter().find(|h| h.target == HitTarget::SendPrompt).unwrap();
+        assert!(app.on_tap(send_hb.rect.x + 8.0, send_hb.rect.y + 8.0));
+        assert_eq!(app.messages.len(), 2);
+
+        let back_hb = chat.hit_boxes.iter().find(|h| h.target == HitTarget::BackButton).unwrap();
+        assert!(app.on_tap(back_hb.rect.x + 8.0, back_hb.rect.y + 8.0));
+        assert_eq!(app.route, PureRoute::Home);
+    }
+
+    #[test]
+    fn scroll_physics_flings_and_clamps_overscroll_at_120hz() {
+        let mut sp = ScrollPhysics::new();
+        sp.max_scroll_dp = 240.0;
+        sp.fling(1200.0);
+        for _ in 0..180 {
+            sp.step(1.0 / 120.0);
+        }
+        assert!(sp.offset_dp > 0.0 && sp.offset_dp <= 240.0);
+        assert!(sp.velocity_dp_sec.abs() < 5.0);
+
+        // Overscroll past top snaps smoothly back to 0.0
+        sp.apply_drag(-500.0);
+        for _ in 0..120 {
+            sp.step(1.0 / 120.0);
+        }
+        assert_eq!(sp.offset_dp, 0.0);
     }
 
     #[test]
@@ -87,12 +128,17 @@ mod tests {
     }
 
     #[test]
-    fn android_c_abi_lifecycle_handles_tap_and_renders_rgba() {
+    fn android_c_abi_lifecycle_handles_scroll_and_back() {
         unsafe {
             let session = android_bridge::box_pure_ui_create(360.0, 640.0, 0.5);
             assert!(!session.is_null());
             let cmds = android_bridge::box_pure_ui_tick_frame(session, 1.0 / 120.0);
             assert!(cmds > 5);
+            android_bridge::box_pure_ui_on_scroll(session, 40.0);
+            android_bridge::box_pure_ui_on_fling(session, 300.0);
+            let _ = android_bridge::box_pure_ui_tick_frame(session, 1.0 / 120.0);
+            // Back on Home returns 0
+            assert_eq!(android_bridge::box_pure_ui_on_back(session), 0);
             let len = android_bridge::box_pure_ui_frame_len(session);
             assert_eq!(len, 180 * 320 * 4);
             let ptr = android_bridge::box_pure_ui_frame_ptr(session);
@@ -104,15 +150,7 @@ mod tests {
     #[test]
     fn bitmap_font_renders_legible_pixels() {
         let mut surface = PixelSurface::new(120, 32, 1.0);
-        let plotted = font::draw_text(
-            &mut surface,
-            4.0,
-            6.0,
-            "BOX 120HZ",
-            14.0,
-            RgbaColor { r: 0.9, g: 0.85, b: 0.82, a: 1.0 },
-            true,
-        );
+        let plotted = font::draw_text(&mut surface, 4.0, 6.0, "BOX 120HZ", 14.0, RgbaColor { r: 0.9, g: 0.85, b: 0.82, a: 1.0 }, true);
         assert!(plotted > 80);
     }
 }

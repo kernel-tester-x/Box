@@ -1,8 +1,9 @@
 //! Thin `#[repr(C)]` Android native surface bridge for `box-pure-ui`.
 //!
 //! Exposes a zero-Compose lifecycle so an Android `SurfaceView` or
-//! `NativeActivity` can step the 120 Hz spring loop, dispatch touch taps, and
-//! blit the RGBA8888 pixel buffer straight to an `ANativeWindow`.
+//! `NativeActivity` can step the 120 Hz spring/scroll loop, dispatch touch
+//! taps, drags, flings, and hardware back events, and blit the RGBA8888 pixel
+//! buffer straight to an `ANativeWindow`.
 
 use crate::app::BoxPureApp;
 use crate::renderer::{LiquidGlassRenderer, PixelSurface};
@@ -41,6 +42,14 @@ impl PureUiSession {
         let y_dp = y_px / self.surface.scale_dp;
         self.app.on_tap(x_dp, y_dp)
     }
+
+    pub fn on_scroll_px(&mut self, delta_y_px: f32) {
+        self.app.on_scroll(delta_y_px / self.surface.scale_dp);
+    }
+
+    pub fn on_fling_px(&mut self, velocity_y_px_sec: f32) {
+        self.app.on_fling(velocity_y_px_sec / self.surface.scale_dp);
+    }
 }
 
 /// Allocates a new `PureUiSession` for an Android native surface.
@@ -49,7 +58,7 @@ pub extern "C" fn box_pure_ui_create(viewport_w_dp: f32, viewport_h_dp: f32, den
     Box::into_raw(Box::new(PureUiSession::new(viewport_w_dp, viewport_h_dp, density)))
 }
 
-/// Advances animations by `dt_sec` and rasterizes the Liquid Glass frame.
+/// Advances animations and scroll physics by `dt_sec` and rasterizes the frame.
 #[no_mangle]
 pub unsafe extern "C" fn box_pure_ui_tick_frame(session: *mut PureUiSession, dt_sec: f32) -> u32 {
     if let Some(s) = session.as_mut() {
@@ -64,6 +73,32 @@ pub unsafe extern "C" fn box_pure_ui_tick_frame(session: *mut PureUiSession, dt_
 pub unsafe extern "C" fn box_pure_ui_on_tap(session: *mut PureUiSession, x_px: f32, y_px: f32) -> u8 {
     if let Some(s) = session.as_mut() {
         u8::from(s.on_tap_px(x_px, y_px))
+    } else {
+        0
+    }
+}
+
+/// Dispatches a vertical scroll drag in physical pixels.
+#[no_mangle]
+pub unsafe extern "C" fn box_pure_ui_on_scroll(session: *mut PureUiSession, delta_y_px: f32) {
+    if let Some(s) = session.as_mut() {
+        s.on_scroll_px(delta_y_px);
+    }
+}
+
+/// Dispatches a vertical fling gesture velocity in physical pixels per second.
+#[no_mangle]
+pub unsafe extern "C" fn box_pure_ui_on_fling(session: *mut PureUiSession, velocity_y_px_sec: f32) {
+    if let Some(s) = session.as_mut() {
+        s.on_fling_px(velocity_y_px_sec);
+    }
+}
+
+/// Dispatches an Android back press; returns `1` if consumed by the UI.
+#[no_mangle]
+pub unsafe extern "C" fn box_pure_ui_on_back(session: *mut PureUiSession) -> u8 {
+    if let Some(s) = session.as_mut() {
+        u8::from(s.app.on_back())
     } else {
         0
     }

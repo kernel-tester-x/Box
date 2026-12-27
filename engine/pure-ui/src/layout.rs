@@ -1,5 +1,6 @@
 //! Pixel-accurate layout engine and GPU draw-command list for Box's identical
-//! 3-tab Minimal Studio Liquid Glass interface (Core / Image / Sound).
+//! 3-tab Minimal Studio Liquid Glass interface (Core / Image / Sound) and
+//! interactive Workspace / Chat screen.
 
 use crate::theme::{RgbaColor, StudioTheme};
 use box_engine::{StudioTab, WorkspaceDescriptor};
@@ -20,6 +21,13 @@ impl RectDp {
     }
 }
 
+/// A single message bubble rendered inside a pure-Rust Workspace Chat view.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatBubble {
+    pub is_user: bool,
+    pub text: String,
+}
+
 /// Low-level GPU draw command emitted each 120 Hz frame for `wgpu` / Skia /
 /// Android `ANativeWindow` backends.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -38,6 +46,7 @@ pub enum HitTarget {
     Workspace(String),
     BackButton,
     ThemeToggle,
+    SendPrompt,
 }
 
 /// Bound hit-box + action pair for touch dispatch.
@@ -52,6 +61,7 @@ pub struct HitBox {
 pub struct FrameScene {
     pub commands: Vec<DrawCommand>,
     pub hit_boxes: Vec<HitBox>,
+    pub max_scroll_dp: f32,
 }
 
 /// Computes the 2-column studio grid + floating 3-tab Liquid Glass dock for a
@@ -62,6 +72,7 @@ pub fn layout_studio_home(
     theme: &StudioTheme,
     active_tab: StudioTab,
     dock_indicator_x: f32,
+    scroll_y_dp: f32,
     workspaces: &[WorkspaceDescriptor],
 ) -> FrameScene {
     let mut commands = Vec::new();
@@ -70,45 +81,24 @@ pub fn layout_studio_home(
     commands.push(DrawCommand::ClearCanvas { color: theme.canvas });
 
     let pad = 16.0;
-    commands.push(DrawCommand::TextRun {
-        x: pad,
-        y: 52.0,
-        text: "Box".to_string(),
-        size_dp: 28.0,
-        color: theme.ink_primary,
-        bold: true,
-    });
-    commands.push(DrawCommand::TextRun {
-        x: pad,
-        y: 78.0,
-        text: "Pure-Rust Liquid Glass Preview · 100% Offline".to_string(),
-        size_dp: 12.0,
-        color: theme.ink_secondary,
-        bold: false,
-    });
-
-    let toggle_rect = RectDp { x: viewport_w - pad - 44.0, y: 40.0, w: 44.0, h: 44.0 };
-    commands.push(DrawCommand::LiquidGlassCard {
-        rect: toggle_rect,
-        radius_dp: 22.0,
-        fill: theme.surface_glass,
-        rim: theme.hairline_rim,
-        blur_dp: theme.blur_radius_dp,
-        refraction: theme.refraction_index,
-    });
-    hit_boxes.push(HitBox { rect: toggle_rect, target: HitTarget::ThemeToggle });
-
     let cols = if viewport_w >= 640.0 { 3 } else { 2 };
     let gap = 12.0;
     let card_w = ((viewport_w - pad * 2.0) - gap * ((cols - 1) as f32)) / (cols as f32);
     let card_h = 132.0;
     let grid_top = 104.0;
+    let rows = workspaces.len().div_ceil(cols);
+    let content_bottom = grid_top + (rows as f32) * (card_h + gap) + 110.0;
+    let max_scroll_dp = (content_bottom - viewport_h).max(0.0);
 
+    // 2-column concentric Liquid Glass workspace cards (scrolled by scroll_y_dp)
     for (idx, ws) in workspaces.iter().enumerate() {
         let col = idx % cols;
         let row = idx / cols;
         let x = pad + (col as f32) * (card_w + gap);
-        let y = grid_top + (row as f32) * (card_h + gap);
+        let y = grid_top + (row as f32) * (card_h + gap) - scroll_y_dp;
+        if y + card_h < 0.0 || y > viewport_h {
+            continue;
+        }
         let rect = RectDp { x, y, w: card_w, h: card_h };
 
         commands.push(DrawCommand::LiquidGlassCard {
@@ -149,6 +139,29 @@ pub fn layout_studio_home(
         hit_boxes.push(HitBox { rect, target: HitTarget::Workspace(ws.id.clone()) });
     }
 
+    // Top studio header + theme toggle pill (rendered above scrolled cards)
+    commands.push(DrawCommand::TextRun { x: pad, y: 52.0, text: "Box".to_string(), size_dp: 28.0, color: theme.ink_primary, bold: true });
+    commands.push(DrawCommand::TextRun {
+        x: pad,
+        y: 78.0,
+        text: "Pure-Rust Liquid Glass · 120 Hz Offline".to_string(),
+        size_dp: 12.0,
+        color: theme.ink_secondary,
+        bold: false,
+    });
+
+    let toggle_rect = RectDp { x: viewport_w - pad - 44.0, y: 40.0, w: 44.0, h: 44.0 };
+    commands.push(DrawCommand::LiquidGlassCard {
+        rect: toggle_rect,
+        radius_dp: 22.0,
+        fill: theme.surface_glass,
+        rim: theme.hairline_rim,
+        blur_dp: theme.blur_radius_dp,
+        refraction: theme.refraction_index,
+    });
+    hit_boxes.push(HitBox { rect: toggle_rect, target: HitTarget::ThemeToggle });
+
+    // Floating bottom 3-tab Liquid Glass dock (Core / Image / Sound)
     let dock_w = (viewport_w - 48.0).clamp(240.0, 360.0);
     let dock_h = 62.0;
     let dock_rect = RectDp { x: (viewport_w - dock_w) * 0.5, y: viewport_h - dock_h - 24.0, w: dock_w, h: dock_h };
@@ -177,5 +190,119 @@ pub fn layout_studio_home(
         hit_boxes.push(HitBox { rect: trect, target: HitTarget::Tab(*tab) });
     }
 
-    FrameScene { commands, hit_boxes }
+    FrameScene { commands, hit_boxes, max_scroll_dp }
+}
+
+/// Computes the pure-Rust Liquid Glass Workspace & Chat screen with top back
+/// pill, scrollable obsidian/copper message bubbles, and bottom prompt bar.
+pub fn layout_workspace_chat(
+    viewport_w: f32,
+    viewport_h: f32,
+    theme: &StudioTheme,
+    workspace_title: &str,
+    scroll_y_dp: f32,
+    messages: &[ChatBubble],
+) -> FrameScene {
+    let mut commands = Vec::new();
+    let mut hit_boxes = Vec::new();
+
+    commands.push(DrawCommand::ClearCanvas { color: theme.canvas });
+
+    let pad = 16.0;
+    let bubble_max_w = (viewport_w - pad * 2.0) * 0.82;
+    let mut cursor_y = 104.0;
+
+    for msg in messages {
+        let line_count = (msg.text.len() / 34).max(1) as f32;
+        let bubble_h = (44.0 + line_count * 16.0).clamp(56.0, 220.0);
+        let y = cursor_y - scroll_y_dp;
+        cursor_y += bubble_h + 12.0;
+
+        if y + bubble_h < 0.0 || y > viewport_h {
+            continue;
+        }
+
+        let x = if msg.is_user { viewport_w - pad - bubble_max_w } else { pad };
+        let rect = RectDp { x, y, w: bubble_max_w, h: bubble_h };
+        commands.push(DrawCommand::LiquidGlassCard {
+            rect,
+            radius_dp: 20.0,
+            fill: if msg.is_user { theme.surface_elevated } else { theme.surface_glass },
+            rim: if msg.is_user { theme.accent_terracotta } else { theme.hairline_rim },
+            blur_dp: theme.blur_radius_dp,
+            refraction: theme.refraction_index,
+        });
+        commands.push(DrawCommand::TextRun {
+            x: x + 14.0,
+            y: y + 26.0,
+            text: msg.text.clone(),
+            size_dp: 13.0,
+            color: theme.ink_primary,
+            bold: false,
+        });
+    }
+
+    let max_scroll_dp = (cursor_y + 96.0 - viewport_h).max(0.0);
+
+    // Top frosted header with Back pill + workspace title
+    let back_rect = RectDp { x: pad, y: 40.0, w: 72.0, h: 38.0 };
+    commands.push(DrawCommand::LiquidGlassCard {
+        rect: back_rect,
+        radius_dp: 19.0,
+        fill: theme.surface_elevated,
+        rim: theme.hairline_rim,
+        blur_dp: theme.blur_radius_dp,
+        refraction: theme.refraction_index,
+    });
+    commands.push(DrawCommand::TextRun {
+        x: back_rect.x + 16.0,
+        y: back_rect.y + 24.0,
+        text: "Back".to_string(),
+        size_dp: 13.0,
+        color: theme.ink_primary,
+        bold: true,
+    });
+    hit_boxes.push(HitBox { rect: back_rect, target: HitTarget::BackButton });
+
+    commands.push(DrawCommand::TextRun {
+        x: pad + 86.0,
+        y: 65.0,
+        text: workspace_title.to_string(),
+        size_dp: 18.0,
+        color: theme.ink_primary,
+        bold: true,
+    });
+
+    // Bottom floating prompt composer bar + Send button
+    let bar_h = 54.0;
+    let bar_y = viewport_h - bar_h - 20.0;
+    let send_w = 72.0;
+    let input_rect = RectDp { x: pad, y: bar_y, w: viewport_w - pad * 2.0 - send_w - 10.0, h: bar_h };
+    commands.push(DrawCommand::LiquidGlassCard {
+        rect: input_rect,
+        radius_dp: 27.0,
+        fill: theme.surface_glass,
+        rim: theme.hairline_rim,
+        blur_dp: theme.blur_radius_dp,
+        refraction: theme.refraction_index,
+    });
+    commands.push(DrawCommand::TextRun {
+        x: input_rect.x + 16.0,
+        y: input_rect.y + 32.0,
+        text: "Ask Box locally...".to_string(),
+        size_dp: 13.0,
+        color: theme.ink_secondary,
+        bold: false,
+    });
+
+    let send_rect = RectDp { x: viewport_w - pad - send_w, y: bar_y, w: send_w, h: bar_h };
+    commands.push(DrawCommand::BadgePill {
+        rect: send_rect,
+        label: "Send".to_string(),
+        fill: theme.accent_terracotta,
+        ink: theme.ink_primary,
+    });
+    hit_boxes.push(HitBox { rect: send_rect, target: HitTarget::SendPrompt });
+
+    FrameScene { commands, hit_boxes, max_scroll_dp }
 }
