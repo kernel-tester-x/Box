@@ -2,18 +2,22 @@
 //!
 //! Renders Box's identical 3-tab studio (`Core`, `Image`, `Sound`), all 18
 //! workspaces, interactive Workspace Chat view, concentric glass geometry,
-//! 120 Hz spring + inertial scroll physics, 120 Hz frame-pacer telemetry, and
-//! an RGBA8888 Liquid Glass SDF renderer directly from Rust — ready for Android
-//! `SurfaceView` / `ANativeWindow` binding with zero Jetpack Compose.
+//! 120 Hz spring + inertial scroll physics, 120 Hz frame-pacer telemetry,
+//! Android JNI/C-ABI surface bridge, and both an RGBA8888 SDF rasterizer and
+//! WGSL `wgpu` shader path directly from Rust — zero Jetpack Compose.
 
 pub mod android_bridge;
 pub mod app;
 pub mod font;
+pub mod jni_bridge;
 pub mod layout;
 pub mod renderer;
 pub mod scroll;
 pub mod telemetry;
 pub mod theme;
+
+/// Embedded WGSL Liquid Glass SDF shader source for `wgpu` / Vulkan backends.
+pub const LIQUID_GLASS_WGSL: &str = include_str!("shaders/liquid_glass.wgsl");
 
 pub use android_bridge::PureUiSession;
 pub use app::{BoxPureApp, PureRoute};
@@ -68,7 +72,6 @@ mod tests {
         let chat = app.tick_frame(1.0 / 120.0);
         let send_hb = chat.hit_boxes.iter().find(|h| h.target == HitTarget::SendPrompt).unwrap();
         assert!(app.on_tap(send_hb.rect.x + 8.0, send_hb.rect.y + 8.0));
-        // Welcome + user prompt + live Rust engine reply
         assert_eq!(app.messages.len(), 3);
         assert!(app.messages[2].text.contains("Rust engine"));
 
@@ -161,6 +164,24 @@ mod tests {
             assert!(!ptr.is_null());
             android_bridge::box_pure_ui_destroy(session);
         }
+    }
+
+    #[test]
+    fn jni_handle_round_trips_and_ticks_cleanly() {
+        unsafe {
+            let handle = jni_bridge::jni_create_session(360.0, 640.0, 0.5);
+            assert!(handle > 0);
+            let cmds = jni_bridge::jni_tick_session(handle, 1.0 / 120.0);
+            assert!(cmds > 5);
+            jni_bridge::jni_destroy_session(handle);
+        }
+    }
+
+    #[test]
+    fn wgsl_liquid_glass_shader_contains_sdf_and_entrypoints() {
+        assert!(LIQUID_GLASS_WGSL.contains("fn vs_main"));
+        assert!(LIQUID_GLASS_WGSL.contains("fn fs_main"));
+        assert!(LIQUID_GLASS_WGSL.contains("sdf_rounded_box"));
     }
 
     #[test]
