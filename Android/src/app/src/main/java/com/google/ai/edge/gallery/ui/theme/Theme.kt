@@ -19,6 +19,7 @@ package com.google.ai.edge.gallery.ui.theme
 import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -304,59 +305,39 @@ fun GalleryTheme(content: @Composable () -> Unit) {
 
   StatusBarColorController(useDarkTheme = darkTheme)
 
-  val context = view.context
-  val dynamicScheme = if (darkTheme) {
-    androidx.compose.material3.dynamicDarkColorScheme(context)
-  } else {
-    androidx.compose.material3.dynamicLightColorScheme(context)
-  }
-  val colorScheme = if (darkTheme) {
-    dynamicScheme.copy(
-      background = backgroundDark,
-      onBackground = onBackgroundDark,
-      surface = surfaceDark,
-      onSurface = onSurfaceDark,
-      surfaceVariant = surfaceVariantDark,
-      onSurfaceVariant = onSurfaceVariantDark,
-      surfaceContainerLowest = surfaceContainerLowestDark,
-      surfaceContainerLow = surfaceContainerLowDark,
-      surfaceContainer = surfaceContainerDark,
-      surfaceContainerHigh = surfaceContainerHighDark,
-      surfaceContainerHighest = surfaceContainerHighestDark,
-      outlineVariant = outlineVariantDark,
-    )
-  } else {
-    dynamicScheme.copy(
-      background = backgroundLight,
-      onBackground = onBackgroundLight,
-      surface = surfaceLight,
-      onSurface = onSurfaceLight,
-      surfaceVariant = surfaceVariantLight,
-      onSurfaceVariant = onSurfaceVariantLight,
-      surfaceContainerLowest = surfaceContainerLowestLight,
-      surfaceContainerLow = surfaceContainerLowLight,
-      surfaceContainer = surfaceContainerLight,
-      surfaceContainerHigh = surfaceContainerHighLight,
-      surfaceContainerHighest = surfaceContainerHighestLight,
-      outlineVariant = outlineVariantLight,
-    )
-  }
+  val colorScheme = if (darkTheme) darkScheme else lightScheme
 
   val customColorsPalette = if (darkTheme) {
     darkCustomColors.copy(
-      userBubbleBgColor = colorScheme.primaryContainer,
-      agentBubbleBgColor = colorScheme.surfaceContainer,
-      linkColor = colorScheme.primary,
-      tabHeaderBgColor = colorScheme.primary,
-      taskCardBgColor = colorScheme.surfaceContainerLow,
+      taskCardBgColor = Color(0xFF21201E),
+      taskBgColors = listOf(Color(0xFF141413), Color(0xFF141413), Color(0xFF141413), Color(0xFF141413)),
+      taskBgGradientColors = listOf(
+        listOf(Color(0xFFD97757), Color(0xFFC96442)),
+        listOf(Color(0xFFE09172), Color(0xFFC96442)),
+        listOf(Color(0xFFD4976C), Color(0xFFB8764C)),
+        listOf(Color(0xFFD97757), Color(0xFFA85438)),
+      ),
+      taskIconColors = listOf(Color(0xFFD97757), Color(0xFFE09172), Color(0xFFD4976C), Color(0xFFF4F3EE)),
+      userBubbleBgColor = Color(0xFF2E2A26),
+      agentBubbleBgColor = Color(0xFF1F1E1C),
+      linkColor = Color(0xFFD97757),
+      tabHeaderBgColor = Color(0xFFD97757),
     )
   } else {
     lightCustomColors.copy(
-      userBubbleBgColor = colorScheme.primaryContainer,
-      agentBubbleBgColor = colorScheme.surfaceContainerLowest,
-      linkColor = colorScheme.primary,
-      tabHeaderBgColor = colorScheme.primary,
-      taskCardBgColor = colorScheme.surfaceContainerLowest,
+      taskCardBgColor = Color(0xFFFFFFFF),
+      taskBgColors = listOf(Color(0xFFF8F6F2), Color(0xFFF8F6F2), Color(0xFFF8F6F2), Color(0xFFF8F6F2)),
+      taskBgGradientColors = listOf(
+        listOf(Color(0xFFC96442), Color(0xFFA85134)),
+        listOf(Color(0xFFB86B43), Color(0xFF945230)),
+        listOf(Color(0xFF8C5339), Color(0xFF6B3E2A)),
+        listOf(Color(0xFFC96442), Color(0xFF9E4B2E)),
+      ),
+      taskIconColors = listOf(Color(0xFFC96442), Color(0xFFA85134), Color(0xFF8C5339), Color(0xFF191816)),
+      userBubbleBgColor = Color(0xFFEFE6DD),
+      agentBubbleBgColor = Color(0xFFFFFFFF),
+      linkColor = Color(0xFFC96442),
+      tabHeaderBgColor = Color(0xFFC96442),
     )
   }
 
@@ -365,8 +346,15 @@ fun GalleryTheme(content: @Composable () -> Unit) {
   ClearTheme(dark = darkTheme) {
     ProvideGlassHaptics {
       ProvideScreenInk(enabled = GlassSettings.adaptive) {
-        CompositionLocalProvider(LocalCustomColors provides customColorsPalette) {
-          MaterialTheme(colorScheme = colorScheme, typography = typography, content = content)
+        CompositionLocalProvider(
+          LocalCustomColors provides customColorsPalette,
+          LocalContentColor provides colorScheme.onSurface,
+        ) {
+          MaterialTheme(colorScheme = colorScheme, typography = typography) {
+            CompositionLocalProvider(LocalContentColor provides colorScheme.onSurface) {
+              content()
+            }
+          }
         }
       }
     }
