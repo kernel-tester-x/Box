@@ -49,7 +49,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "AI Edge Gallery"
 
-include(":app")
+include(":pureui")
 include(":smollm")
-include(":stablediffusion")
-include(":whisper")

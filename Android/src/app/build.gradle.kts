@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import java.util.Base64
+
 plugins {
   alias(libs.plugins.android.application)
   // Note: set apply to true to enable google-services (requires google-services.json).
@@ -36,8 +38,8 @@ android {
     applicationId = "com.box.gallery"
     minSdk = 35
     targetSdk = 37
-    versionCode = 120
-    versionName = "1.2.0"
+    versionCode = 200
+    versionName = "2.0.0-pure.1"
 
     // Needed for HuggingFace auth workflows.
     // Use the scheme of the "Redirect URLs" in HuggingFace app.
@@ -49,6 +51,21 @@ android {
 
     ndk {
       abiFilters += "arm64-v8a"
+    }
+  }
+
+  signingConfigs {
+    getByName("debug") {
+      val b64File = file("box-debug.keystore.b64")
+      if (b64File.exists()) {
+        val ksFile = layout.buildDirectory.file("box-debug.keystore").get().asFile
+        ksFile.parentFile.mkdirs()
+        ksFile.writeBytes(Base64.getMimeDecoder().decode(b64File.readText()))
+        storeFile = ksFile
+        storePassword = "android"
+        keyAlias = "androiddebugkey"
+        keyPassword = "android"
+      }
     }
   }
 
