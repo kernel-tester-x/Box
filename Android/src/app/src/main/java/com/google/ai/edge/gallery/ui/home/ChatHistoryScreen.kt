@@ -105,7 +105,8 @@ fun ChatHistoryScreen(
   var conversationToRename by remember { mutableStateOf<Conversation?>(null) }
 
   Scaffold(
-    containerColor = Color.Transparent,
+    modifier = Modifier.fillMaxSize().background(c.desk),
+    containerColor = c.desk,
     topBar = {
       TopAppBar(
         modifier = Modifier.padding(horizontal = 8.dp),

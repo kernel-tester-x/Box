@@ -216,8 +216,6 @@ fun HomeScreen(
     }
 
     if (!loadingModelAllowlistDelayed && !uiState.loadingModelAllowlist) {
-      val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-
       val requestPermissionLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
 
@@ -233,75 +231,16 @@ fun HomeScreen(
         }
       }
 
-      BackHandler(drawerState.isOpen) { scope.launch { drawerState.close() } }
-
-      ModalNavigationDrawer(
-        drawerState = drawerState,
-        drawerContent = {
-          ModalDrawerSheet(
-            drawerContainerColor = if (c.dark) Color(0xFF1A1917) else Color(0xFFF6F4EE),
-          ) {
-            Column(
-              modifier = Modifier.padding(20.dp),
-              verticalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-              Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                  text = "Box",
-                  style = ClearType.Headline,
-                  color = c.ink,
-                )
-                Text(
-                  text = "Private on-device AI studio",
-                  style = ClearType.Caption,
-                  color = c.inkSoft,
-                )
-              }
-              Row(modifier = Modifier.fillMaxWidth()) {
-                SquareDrawerItem(
-                  label = "History",
-                  description = "Saved local chats",
-                  icon = Icons.Rounded.Forum,
-                  onClick = {
-                    scope.launch { drawerState.close() }
-                    scope.launch {
-                      delay(50)
-                      navigateToChatHistory()
-                    }
-                  },
-                  modifier = Modifier.weight(1f),
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                SquareDrawerItem(
-                  label = stringResource(R.string.drawer_models_label),
-                  description = stringResource(R.string.drawer_models_description),
-                  icon = Icons.AutoMirrored.Rounded.ListAlt,
-                  onClick = {
-                    scope.launch { drawerState.close() }
-                    scope.launch {
-                      delay(50)
-                      onModelsClicked()
-                    }
-                  },
-                  modifier = Modifier.weight(1f),
-                )
-              }
-            }
-          }
-        },
-        gesturesEnabled = drawerState.isOpen,
-      ) {
-        // Transparent Desk stage floating directly over Artefact's Aurora / Liquid sky.
-        Box(modifier = modifier.fillMaxSize()) {
+      // Transparent Desk stage floating directly over Artefact's warm-obsidian studio sky.
+      Box(modifier = modifier.fillMaxSize()) {
           Column(
             modifier = Modifier
               .fillMaxSize()
               .verticalScroll(rememberScrollState())
               .statusBarsPadding(),
           ) {
-            // 1. Artefact Desk Header (FourDots menu circle + Rust pill + Settings circle)
+            // 1. Clean Desk Header (Rust pill + Settings circle — no redundant 4-dot drawer)
             ArtefactDeskHeader(
-              onMenuClick = { scope.launch { drawerState.apply { if (isClosed) open() else close() } } },
               onSettingsClick = { showSettingsDialog = true },
             )
 
@@ -365,18 +304,16 @@ fun HomeScreen(
             Spacer(modifier = Modifier.navigationBarsPadding().height(112.dp))
           }
 
-          // 5. Artefact Floating Bottom CreateDock Capsule
+          // 5. Artefact Floating Bottom CreateDock Capsule (3 clean actions: New Chat, History, Models)
           ArtefactCreateDock(
             onNewChatClicked = onNewChatClicked,
             navigateToChatHistory = navigateToChatHistory,
-            onImportModelClicked = onImportModelClicked,
             onModelsClicked = onModelsClicked,
             modifier = Modifier
               .align(Alignment.BottomCenter)
               .navigationBarsPadding()
               .padding(bottom = 14.dp),
           )
-        }
       }
     }
   }
@@ -424,7 +361,6 @@ fun HomeScreen(
 
 @Composable
 private fun ArtefactDeskHeader(
-  onMenuClick: () -> Unit,
   onSettingsClick: () -> Unit,
 ) {
   val c = clear
@@ -435,32 +371,24 @@ private fun ArtefactDeskHeader(
     horizontalArrangement = Arrangement.SpaceBetween,
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    HeaderGlassButton(onClick = onMenuClick, label = "Menu") {
-      FourDots()
-    }
-    Row(
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-      verticalAlignment = Alignment.CenterVertically,
+    Box(
+      modifier = Modifier
+        .glassBar(shape = ChromeCapsule, surface = c.capsule)
+        .padding(horizontal = 12.dp, vertical = 7.dp),
     ) {
-      Box(
-        modifier = Modifier
-          .glassBar(shape = ChromeCapsule, surface = c.capsule)
-          .padding(horizontal = 12.dp, vertical = 7.dp),
-      ) {
-        Text(
-          text = "RUST · UNIFFI",
-          style = telemetryPillStyle,
-          color = c.ink,
-        )
-      }
-      HeaderGlassButton(onClick = onSettingsClick, label = "Settings") {
-        Icon(
-          imageVector = Icons.Rounded.Settings,
-          contentDescription = null,
-          tint = c.ink,
-          modifier = Modifier.size(18.dp),
-        )
-      }
+      Text(
+        text = "RUST · UNIFFI",
+        style = telemetryPillStyle,
+        color = c.ink,
+      )
+    }
+    HeaderGlassButton(onClick = onSettingsClick, label = "Settings") {
+      Icon(
+        imageVector = Icons.Rounded.Settings,
+        contentDescription = null,
+        tint = c.ink,
+        modifier = Modifier.size(18.dp),
+      )
     }
   }
 }
@@ -708,7 +636,6 @@ private fun ArtefactTaskBentoCard(
 private fun ArtefactCreateDock(
   onNewChatClicked: () -> Unit,
   navigateToChatHistory: () -> Unit,
-  onImportModelClicked: () -> Unit,
   onModelsClicked: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -745,19 +672,6 @@ private fun ArtefactCreateDock(
     ) {
       Icon(
         imageVector = Icons.Rounded.Forum,
-        contentDescription = null,
-        tint = c.ink,
-        modifier = Modifier.size(20.dp),
-      )
-    }
-
-    BarGlyphButton(
-      onClick = onImportModelClicked,
-      label = "Import model",
-      size = 44.dp,
-    ) {
-      Icon(
-        imageVector = Icons.Rounded.FolderOpen,
         contentDescription = null,
         tint = c.ink,
         modifier = Modifier.size(20.dp),
