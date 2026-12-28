@@ -32,6 +32,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -98,11 +99,11 @@ private const val ROUTE_MODEL = "route_model"
 private const val ROUTE_BENCHMARK = "benchmark"
 private const val ROUTE_MODEL_MANAGER = "model_manager"
 private const val ROUTE_CHAT_HISTORY = "chat_history"
-private const val ENTER_ANIMATION_DURATION_MS = 500
+private const val ENTER_ANIMATION_DURATION_MS = 360
 private val ENTER_ANIMATION_EASING = EaseOutExpo
-private const val ENTER_ANIMATION_DELAY_MS = 100
+private const val ENTER_ANIMATION_DELAY_MS = 0
 
-private const val EXIT_ANIMATION_DURATION_MS = 500
+private const val EXIT_ANIMATION_DURATION_MS = 300
 private val EXIT_ANIMATION_EASING = EaseOutExpo
 
 private fun enterTween(): FiniteAnimationSpec<IntOffset> {
@@ -121,14 +122,34 @@ private fun AnimatedContentTransitionScope<*>.slideEnter(): EnterTransition {
   return slideIntoContainer(
     animationSpec = enterTween(),
     towards = AnimatedContentTransitionScope.SlideDirection.Left,
-  )
+    initialOffset = { (it * 0.28f).toInt() },
+  ) + fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing))
 }
 
 private fun AnimatedContentTransitionScope<*>.slideExit(): ExitTransition {
   return slideOutOfContainer(
     animationSpec = exitTween(),
     towards = AnimatedContentTransitionScope.SlideDirection.Right,
-  )
+    targetOffset = { (it * 0.28f).toInt() },
+  ) + fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing))
+}
+
+private fun AnimatedContentTransitionScope<*>.depthExit(): ExitTransition {
+  return slideOutOfContainer(
+    animationSpec = exitTween(),
+    towards = AnimatedContentTransitionScope.SlideDirection.Left,
+    targetOffset = { (it * 0.14f).toInt() },
+  ) + fadeOut(animationSpec = tween(200, easing = FastOutSlowInEasing)) +
+    scaleOut(targetScale = 0.96f, animationSpec = tween(260, easing = EaseOutExpo))
+}
+
+private fun AnimatedContentTransitionScope<*>.depthPopEnter(): EnterTransition {
+  return slideIntoContainer(
+    animationSpec = enterTween(),
+    towards = AnimatedContentTransitionScope.SlideDirection.Right,
+    initialOffset = { (it * 0.14f).toInt() },
+  ) + fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
+    scaleIn(initialScale = 0.96f, animationSpec = tween(280, easing = EaseOutExpo))
 }
 
 private fun AnimatedContentTransitionScope<*>.slideUpEnter(): EnterTransition {
@@ -207,11 +228,8 @@ fun GalleryNavHost(
     // Home screen.
     composable(
       route = ROUTE_HOMESCREEN,
-      exitTransition = { fadeOut(animationSpec = tween(200, easing = FastOutSlowInEasing)) },
-      popEnterTransition = {
-        fadeIn(animationSpec = tween(240, easing = FastOutSlowInEasing)) +
-          scaleIn(initialScale = 0.97f, animationSpec = tween(280, easing = EaseOutExpo))
-      },
+      exitTransition = { depthExit() },
+      popEnterTransition = { depthPopEnter() },
     ) {
       Box(modifier = modifier.fillMaxSize()) {
         HomeScreen(
@@ -261,20 +279,10 @@ fun GalleryNavHost(
     // Model list.
     composable(
       route = ROUTE_MODEL_LIST,
-      enterTransition = {
-        if (initialState.destination.route == ROUTE_HOMESCREEN) {
-          slideEnter()
-        } else {
-          EnterTransition.None
-        }
-      },
-      exitTransition = {
-        if (targetState.destination.route == ROUTE_HOMESCREEN) {
-          slideExit()
-        } else {
-          ExitTransition.None
-        }
-      },
+      enterTransition = { slideEnter() },
+      exitTransition = { depthExit() },
+      popEnterTransition = { depthPopEnter() },
+      popExitTransition = { slideExit() },
     ) {
       pickedTask?.let {
         ModelManager(
@@ -310,7 +318,9 @@ fun GalleryNavHost(
           },
         ),
       enterTransition = { slideEnter() },
-      exitTransition = { slideExit() },
+      exitTransition = { depthExit() },
+      popEnterTransition = { depthPopEnter() },
+      popExitTransition = { slideExit() },
     ) { backStackEntry ->
       val modelName = backStackEntry.arguments?.getString("modelName") ?: ""
       val taskId = backStackEntry.arguments?.getString("taskId") ?: ""
@@ -445,8 +455,14 @@ fun GalleryNavHost(
     composable(
       route = ROUTE_CHAT_HISTORY,
       enterTransition = { sheetEnter() },
-      exitTransition = { sheetExit() },
-      popEnterTransition = { fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) },
+      exitTransition = {
+        if (targetState.destination.route?.startsWith(ROUTE_MODEL) == true) {
+          depthExit()
+        } else {
+          sheetExit()
+        }
+      },
+      popEnterTransition = { depthPopEnter() },
       popExitTransition = { sheetExit() },
     ) {
       com.google.ai.edge.gallery.ui.home.ChatHistoryScreen(
@@ -464,7 +480,9 @@ fun GalleryNavHost(
       route = "$ROUTE_BENCHMARK/{modelName}",
       arguments = listOf(navArgument("modelName") { type = NavType.StringType }),
       enterTransition = { slideEnter() },
-      exitTransition = { slideExit() },
+      exitTransition = { depthExit() },
+      popEnterTransition = { depthPopEnter() },
+      popExitTransition = { slideExit() },
     ) { backStackEntry ->
       val modelName = backStackEntry.arguments?.getString("modelName") ?: ""
 
