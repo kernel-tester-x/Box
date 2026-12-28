@@ -249,7 +249,7 @@ fun SettingsDialog(
                   modifier = Modifier.weight(1f),
                 )
                 var previewOn by remember { mutableStateOf(true) }
-                GlassToggle(checked = previewOn, onChange = { previewOn = it })
+                GlassToggle(checked = previewOn, onChange = { previewOn = it }, accent = Candy.Terracotta)
               }
             }
           }
@@ -346,7 +346,7 @@ fun SettingsDialog(
               title = "Adaptive luminance",
               subtitle = "Samples the screen behind glass to adjust frost and contrast live.",
               checked = GlassSettings.adaptive,
-              accent = Candy.Lemon,
+              accent = Candy.Terracotta,
               onChange = { GlassSettings.updateAdaptive(context, it) },
             )
 
@@ -364,7 +364,7 @@ fun SettingsDialog(
               title = "System font",
               subtitle = "Switch between Artefact's Outfit font and your device font.",
               checked = AppFont.system,
-              accent = Candy.Grape,
+              accent = Candy.Terracotta,
               onChange = { AppFont.update(context, it) },
             )
 
@@ -373,7 +373,7 @@ fun SettingsDialog(
               title = "Haptic feedback",
               subtitle = "Crisp tactile pulses on glass presses, switches, and blooms.",
               checked = GlassSettings.haptics,
-              accent = Candy.Mint,
+              accent = Candy.Terracotta,
               onChange = { GlassSettings.updateHaptics(context, it) },
             )
 
@@ -544,7 +544,7 @@ fun SettingsDialog(
               "Require biometric authentication to access the app."
             },
             checked = biometricLockEnabled.value,
-            accent = Candy.Mint,
+            accent = Candy.Terracotta,
             onChange = {
               if (!dbEncEnabled) {
                 AppLockManager.setBiometricLockEnabled(context, it)
@@ -575,7 +575,7 @@ fun SettingsDialog(
             title = "Offline mode",
             subtitle = "Block all network requests. Models must be pre-downloaded.",
             checked = offlineEnabled.value,
-            accent = Candy.Tangerine,
+            accent = Candy.Terracotta,
             onChange = { OfflineMode.setEnabled(context, it) },
           )
 
@@ -621,23 +621,23 @@ fun SettingsDialog(
               style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
             )
             Text(
-              "Developed by Jegly",
+              "Box · Private on-device AI studio",
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-              "Box fork version: v1.0.1",
+              "Version: v${BuildConfig.VERSION_NAME}",
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             ClickableLink(
-              url = "https://github.com/jegly",
-              linkText = "github.com/jegly",
+              url = "https://github.com/kernel-tester-x/Box",
+              linkText = "github.com/kernel-tester-x/Box",
               modifier = Modifier.padding(top = 2.dp),
             )
             ClickableLink(
-              url = "https://www.jegly.xyz",
-              linkText = "www.jegly.xyz",
+              url = "https://kernel-tester-x.github.io/Box/",
+              linkText = "kernel-tester-x.github.io/Box",
               modifier = Modifier.padding(top = 2.dp),
             )
           }
@@ -723,7 +723,7 @@ private fun BiometricEncryptionSection(context: Context) {
       title = "Biometric database encryption",
       subtitle = "Protect the database key with biometrics. If your biometrics change, you may lose access to chat history.",
       checked = isEnabled,
-      accent = Candy.Mint,
+      accent = Candy.Terracotta,
       onChange = {
         statusText = ""
         if (it) showEnableDialog = true else showDisableDialog = true
@@ -735,7 +735,7 @@ private fun BiometricEncryptionSection(context: Context) {
         Icon(
           if (hardwareLevel == "StrongBox") Icons.Rounded.Security else Icons.Rounded.Shield,
           contentDescription = null,
-          tint = Candy.Mint,
+          tint = Candy.Terracotta,
           modifier = Modifier.padding(end = 4.dp).size(16.dp),
         )
         Text(
