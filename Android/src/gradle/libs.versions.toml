@@ -40,6 +40,8 @@ kotlinReflect = "2.5.0"
 moshi = "1.15.2"
 ksp = "2.3.16"
 mlkit-genai-prompt = "1.0.0"  # Ref: https://developers.google.com/ml-kit/genai/prompt/android/get-started#configure-project
+mlkitSubjectSegmentation = "16.0.0-beta1"
+mlkitTranslate = "17.0.3"
 # Box: Security & persistence
 biometric = "1.4.0"
 room = "2.8.5"
@@ -106,6 +108,8 @@ androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterfa
 moshi-kotlin = { group = "com.squareup.moshi", name = "moshi-kotlin", version.ref = "moshi" }
 moshi-kotlin-codegen = { group = "com.squareup.moshi", name = "moshi-kotlin-codegen", version.ref = "moshi" }
 mlkit-genai-prompt = { group = "com.google.mlkit", name = "genai-prompt", version.ref = "mlkit-genai-prompt" }
+mlkit-subject-segmentation = { group = "com.google.android.gms", name = "play-services-mlkit-subject-segmentation", version.ref = "mlkitSubjectSegmentation" }
+mlkit-translate = { group = "com.google.mlkit", name = "translate", version.ref = "mlkitTranslate" }
 # Box: Biometric authentication
 androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
 # Box: Encrypted Room database

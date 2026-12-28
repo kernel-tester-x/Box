@@ -40,7 +40,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -350,14 +349,9 @@ fun Modifier.riseIn(index: Int, active: Boolean = true): Modifier {
   }
 }
 
-/** Artefact's eased horizontal edge fade for chip rows. */
+/** Artefact's eased horizontal edge fade for chip rows (preserves natural vertical bounds). */
 fun Modifier.chipRowFade(): Modifier =
   this
-    .layout { m, c ->
-      val r = 14.dp.roundToPx()
-      val p = m.measure(c.copy(minHeight = c.minHeight + 2 * r, maxHeight = if (c.hasBoundedHeight) c.maxHeight + 2 * r else c.maxHeight))
-      layout(p.width, (p.height - 2 * r).coerceAtLeast(0)) { p.place(0, -r) }
-    }
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
       drawContent()

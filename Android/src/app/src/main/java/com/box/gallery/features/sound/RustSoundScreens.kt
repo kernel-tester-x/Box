@@ -13,6 +13,8 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,7 +42,9 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -73,18 +77,78 @@ import com.box.gallery.ui.glass.RoundedRectangle
 import com.box.gallery.ui.glass.rememberFeel
 import com.box.gallery.ui.theme.ClearType
 import com.box.gallery.ui.theme.clear
+import com.google.android.gms.tasks.Task
+import com.google.mlkit.common.model.DownloadConditions
+import com.google.mlkit.nl.translate.TranslateLanguage
+import com.google.mlkit.nl.translate.Translation
+import com.google.mlkit.nl.translate.Translator
+import com.google.mlkit.nl.translate.TranslatorOptions
 import java.io.File
 import java.util.Locale
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
-// ── 1. Text to Speech ────────────────────────────────────────────────────────
+// ── 1. Text to Speech (Voice Studio) ─────────────────────────────────────────
+
+private data class TtsLangOption(val label: String, val locale: Locale)
+
+private val TTS_LANG_OPTIONS = listOf(
+  TtsLangOption("English (US)", Locale.US),
+  TtsLangOption("English (UK)", Locale.UK),
+  TtsLangOption("English (IN)", Locale.forLanguageTag("en-IN")),
+  TtsLangOption("Hindi", Locale.forLanguageTag("hi-IN")),
+  TtsLangOption("Bengali", Locale.forLanguageTag("bn-IN")),
+  TtsLangOption("Spanish", Locale.forLanguageTag("es-ES")),
+  TtsLangOption("French", Locale.FRANCE),
+  TtsLangOption("German", Locale.GERMANY),
+  TtsLangOption("Japanese", Locale.JAPAN),
+  TtsLangOption("Korean", Locale.KOREA),
+)
+
+private fun rankOfflineVoices(allVoices: Collection<Voice>, locale: Locale): List<Voice> {
+  val offline = allVoices.filter { !it.isNetworkConnectionRequired }
+  val exactRegion = offline.filter {
+    it.locale.language.equals(locale.language, ignoreCase = true) &&
+      it.locale.country.equals(locale.country, ignoreCase = true)
+  }
+  val sameLang = if (exactRegion.isNotEmpty()) {
+    exactRegion
+  } else {
+    offline.filter { it.locale.language.equals(locale.language, ignoreCase = true) }
+  }
+  return sameLang
+    .sortedWith(
+      compareByDescending<Voice> { it.quality }
+        .thenByDescending {
+          val n = it.name.lowercase(Locale.ROOT)
+          if ("neural" in n || "wavenet" in n || "local" in n) 1 else 0
+        }
+        .thenBy { it.latency }
+        .thenBy { it.name },
+    )
+    .take(8)
+}
+
+private fun formatVoiceChipLabel(voice: Voice, index: Int): String {
+  val tier = when {
+    voice.quality >= Voice.QUALITY_VERY_HIGH -> "HD+"
+    voice.quality >= Voice.QUALITY_HIGH -> "HD"
+    else -> "Std"
+  }
+  val country = voice.locale.country.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+  return "$tier Voice ${index + 1}$country"
+}
 
 @Composable
 fun TextToSpeechScreen(modifier: Modifier = Modifier) {
   val c = clear
   val context = LocalContext.current
+  val scope = rememberCoroutineScope()
   val feel = rememberFeel()
 
   var inputText by remember {
@@ -97,16 +161,75 @@ fun TextToSpeechScreen(modifier: Modifier = Modifier) {
   var isSpeaking by remember { mutableStateOf(false) }
   var chunkCount by remember { mutableStateOf(0) }
   var ttsReady by remember { mutableStateOf(false) }
+  var selectedLang by remember { mutableStateOf(TTS_LANG_OPTIONS.first()) }
+  var availableVoices by remember { mutableStateOf<List<Voice>>(emptyList()) }
+  var selectedVoice by remember { mutableStateOf<Voice?>(null) }
 
   val ttsRef = remember { arrayOfNulls<TextToSpeech>(1) }
+  val lastUtteranceIdRef = remember { arrayOfNulls<String>(1) }
+  val pendingExportFileRef = remember { arrayOfNulls<File>(1) }
+
+  fun applyLanguageAndBestVoice(engine: TextToSpeech, lang: TtsLangOption) {
+    engine.language = lang.locale
+    val ranked = runCatching { rankOfflineVoices(engine.voices.orEmpty(), lang.locale) }.getOrDefault(emptyList())
+    availableVoices = ranked
+    val best = ranked.firstOrNull()
+    selectedVoice = best
+    if (best != null) {
+      runCatching { engine.voice = best }
+    }
+  }
 
   DisposableEffect(context) {
     val engine = TextToSpeech(context) { status ->
-      ttsReady = (status == TextToSpeech.SUCCESS)
-      if (ttsReady) {
-        ttsRef[0]?.language = Locale.getDefault()
+      val ok = (status == TextToSpeech.SUCCESS)
+      scope.launch(Dispatchers.Main) {
+        ttsReady = ok
+        val e = ttsRef[0]
+        if (ok && e != null) {
+          applyLanguageAndBestVoice(e, selectedLang)
+        }
       }
     }
+    engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+      override fun onStart(utteranceId: String?) {
+        if (utteranceId != "box_tts_export") {
+          scope.launch(Dispatchers.Main) { isSpeaking = true }
+        }
+      }
+
+      override fun onDone(utteranceId: String?) {
+        if (utteranceId == "box_tts_export") {
+          val file = pendingExportFileRef[0]
+          pendingExportFileRef[0] = null
+          if (file != null && file.exists()) {
+            scope.launch {
+              val saved = withContext(Dispatchers.IO) {
+                val bytes = runCatching { file.readBytes() }.getOrNull()
+                runCatching { file.delete() }
+                bytes != null && saveWavToMusic(context, bytes, "box_tts_${selectedLang.locale.language}")
+              }
+              Toast.makeText(
+                context,
+                if (saved) "Saved WAV to Music/Box Studio" else "Could not save WAV",
+                Toast.LENGTH_SHORT,
+              ).show()
+            }
+          }
+        } else if (utteranceId == lastUtteranceIdRef[0]) {
+          scope.launch(Dispatchers.Main) { isSpeaking = false }
+        }
+      }
+
+      @Deprecated("Deprecated in Java")
+      override fun onError(utteranceId: String?) {
+        scope.launch(Dispatchers.Main) { isSpeaking = false }
+      }
+
+      override fun onError(utteranceId: String?, errorCode: Int) {
+        scope.launch(Dispatchers.Main) { isSpeaking = false }
+      }
+    })
     ttsRef[0] = engine
     onDispose {
       engine.stop()
@@ -138,7 +261,12 @@ fun TextToSpeechScreen(modifier: Modifier = Modifier) {
               .padding(horizontal = 10.dp, vertical = 4.dp),
           ) {
             Text(
-              text = if (chunkCount > 0) "$chunkCount chunks · Rust" else "On-device TTS",
+              text = when {
+                isSpeaking -> "Speaking · HD"
+                selectedVoice != null -> "${selectedLang.label} · Offline"
+                chunkCount > 0 -> "$chunkCount chunks · Rust"
+                else -> "Voice Studio"
+              },
               style = ClearType.Label,
               color = c.inkSoft,
               maxLines = 1,
@@ -147,7 +275,7 @@ fun TextToSpeechScreen(modifier: Modifier = Modifier) {
           }
         }
         Text(
-          text = "Rust sentence chunker + Android neural offline speech synthesis.",
+          text = "Offline HD neural voice studio with Rust sentence chunking and WAV export.",
           style = ClearType.Caption,
           color = c.inkSoft,
         )
@@ -156,13 +284,55 @@ fun TextToSpeechScreen(modifier: Modifier = Modifier) {
 
     GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedRectangle(24.dp)) {
       Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Language", style = ClearType.BodyStrong, color = c.ink)
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          TTS_LANG_OPTIONS.forEach { lang ->
+            DeskChip(
+              label = lang.label,
+              selected = selectedLang.label == lang.label,
+              onClick = {
+                selectedLang = lang
+                ttsRef[0]?.let { applyLanguageAndBestVoice(it, lang) }
+                feel(Feel.Tick)
+              },
+            )
+          }
+        }
+
+        if (availableVoices.isNotEmpty()) {
+          Text("Offline Voice", style = ClearType.BodyStrong, color = c.ink)
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            availableVoices.forEachIndexed { idx, voice ->
+              DeskChip(
+                label = formatVoiceChipLabel(voice, idx),
+                selected = selectedVoice?.name == voice.name,
+                onClick = {
+                  selectedVoice = voice
+                  runCatching { ttsRef[0]?.voice = voice }
+                  feel(Feel.Tick)
+                },
+              )
+            }
+          }
+        }
+
         OutlinedTextField(
           value = inputText,
           onValueChange = { inputText = it },
           label = { Text("Text to speak", style = ClearType.Label) },
           modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 130.dp),
+            .heightIn(min = 124.dp),
           colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = c.ink,
             unfocusedBorderColor = c.ink.copy(alpha = 0.22f),
@@ -230,11 +400,16 @@ fun TextToSpeechScreen(modifier: Modifier = Modifier) {
                 Toast.makeText(context, "Initializing TTS engine...", Toast.LENGTH_SHORT).show()
                 return@GlassPill
               }
+              if (inputText.isBlank()) return@GlassPill
               val chunks = BoxEngineBridge.ttsNormalizeChunks(inputText, 240)
               chunkCount = chunks.size
+              selectedVoice?.let { runCatching { engine.voice = it } }
+                ?: run { engine.language = selectedLang.locale }
               engine.setSpeechRate(speechRate)
               engine.setPitch(pitch)
               engine.stop()
+              val lastId = "box_tts_${chunks.lastIndex}"
+              lastUtteranceIdRef[0] = lastId
               chunks.forEachIndexed { idx, chunk ->
                 val mode = if (idx == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
                 engine.speak(chunk, mode, null, "box_tts_$idx")
@@ -247,7 +422,7 @@ fun TextToSpeechScreen(modifier: Modifier = Modifier) {
           ) {
             Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            Text("Speak", style = ClearType.Label, maxLines = 1, softWrap = false)
+            Text(if (isSpeaking) "Restart" else "Speak", style = ClearType.Label, maxLines = 1, softWrap = false)
           }
 
           GlassPill(
@@ -267,15 +442,17 @@ fun TextToSpeechScreen(modifier: Modifier = Modifier) {
             onClick = {
               val engine = ttsRef[0]
               if (!ttsReady || engine == null || inputText.isBlank()) return@GlassPill
+              selectedVoice?.let { runCatching { engine.voice = it } }
+                ?: run { engine.language = selectedLang.locale }
               engine.setSpeechRate(speechRate)
               engine.setPitch(pitch)
-              val outFile = File(context.cacheDir, "box_tts_${System.currentTimeMillis()}.wav")
-              val res = engine.synthesizeToFile(inputText, Bundle(), outFile, "box_tts_export")
-              Toast.makeText(
-                context,
-                if (res == TextToSpeech.SUCCESS) "Exported WAV to cache" else "Export failed",
-                Toast.LENGTH_SHORT,
-              ).show()
+              val tempOut = File(context.cacheDir, "box_tts_${System.currentTimeMillis()}.wav")
+              pendingExportFileRef[0] = tempOut
+              val res = engine.synthesizeToFile(inputText, Bundle(), tempOut, "box_tts_export")
+              if (res != TextToSpeech.SUCCESS) {
+                pendingExportFileRef[0] = null
+                Toast.makeText(context, "WAV export failed", Toast.LENGTH_SHORT).show()
+              }
               feel(Feel.Confirm)
             },
             modifier = Modifier.weight(0.9f),
@@ -290,17 +467,19 @@ fun TextToSpeechScreen(modifier: Modifier = Modifier) {
   }
 }
 
-// ── 2. SoundGen (Pure-Rust Procedural Synthesizer) ───────────────────────────
+// ── 2. SoundGen (Prompt-Driven 44.1 kHz Stereo Rust Synthesizer) ─────────────
 
-private data class SoundPreset(val id: String, val label: String, val caption: String)
+private data class SoundInspiration(val label: String, val prompt: String)
 
-private val SOUND_PRESETS = listOf(
-  SoundPreset("rain", "Rain", "Pink-filtered rainfall ambience"),
-  SoundPreset("ocean", "Ocean", "Slow rolling coastal surf"),
-  SoundPreset("lofi", "Lo-Fi Pad", "Warm major-7th harmonic pad"),
-  SoundPreset("drone", "Focus Drone", "Deep grounding binaural fifth"),
-  SoundPreset("chimes", "Warm Chimes", "Pentatonic bell overtones"),
-  SoundPreset("campfire", "Campfire", "Low hearth rumble & crackle"),
+private val SOUND_INSPIRATIONS = listOf(
+  SoundInspiration("Thunderstorm", "Heavy midnight thunderstorm with rain, rolling thunder, and wind"),
+  SoundInspiration("Lo-Fi Piano", "Warm slow lofi piano chords with soft vinyl crackle and gentle rain"),
+  SoundInspiration("Cyberpunk Bass", "Dark fast cyberpunk synth bass with punchy drums and wide reverb"),
+  SoundInspiration("Forest Dawn", "Peaceful morning forest with singing birds, gentle breeze, and chimes"),
+  SoundInspiration("Sci-Fi Laser", "Futuristic sci-fi laser beam and deep space drone"),
+  SoundInspiration("Campfire", "Cozy crackling campfire at night with crickets and distant wind"),
+  SoundInspiration("Ocean Waves", "Calm rolling ocean waves on a quiet beach with soft drone"),
+  SoundInspiration("Heartbeat", "Tense slow cinematic heartbeat with dark ambient wind"),
 )
 
 @Composable
@@ -310,8 +489,8 @@ fun SoundGenScreen(modifier: Modifier = Modifier) {
   val scope = rememberCoroutineScope()
   val feel = rememberFeel()
 
-  var selectedPreset by remember { mutableStateOf(SOUND_PRESETS.first()) }
-  var durationSecs by remember { mutableFloatStateOf(6f) }
+  var promptText by remember { mutableStateOf(SOUND_INSPIRATIONS.first().prompt) }
+  var durationSecs by remember { mutableFloatStateOf(8f) }
   var generating by remember { mutableStateOf(false) }
   var playing by remember { mutableStateOf(false) }
   var elapsedMs by remember { mutableLongStateOf(0L) }
@@ -323,8 +502,8 @@ fun SoundGenScreen(modifier: Modifier = Modifier) {
   DisposableEffect(Unit) {
     onDispose {
       playerRef[0]?.run {
-        if (isPlaying) stop()
-        release()
+        runCatching { if (isPlaying) stop() }
+        runCatching { release() }
       }
       playerRef[0] = null
     }
@@ -362,7 +541,7 @@ fun SoundGenScreen(modifier: Modifier = Modifier) {
               .padding(horizontal = 10.dp, vertical = 4.dp),
           ) {
             Text(
-              text = if (elapsedMs > 0L) "$elapsedMs ms · Rust DSP" else "16-bit PCM · Rust",
+              text = if (elapsedMs > 0L) "$elapsedMs ms · Stereo" else "44.1 kHz · Rust",
               style = ClearType.Label,
               color = c.inkSoft,
               maxLines = 1,
@@ -371,7 +550,7 @@ fun SoundGenScreen(modifier: Modifier = Modifier) {
           }
         }
         Text(
-          text = "Pure-Rust procedural audio synthesis with zero downloads.",
+          text = "Describe any soundscape, SFX, or music loop — synthesized locally in 44.1 kHz stereo Rust with zero downloads.",
           style = ClearType.Caption,
           color = c.inkSoft,
         )
@@ -380,25 +559,45 @@ fun SoundGenScreen(modifier: Modifier = Modifier) {
 
     GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedRectangle(24.dp)) {
       Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Soundscape Preset", style = ClearType.BodyStrong, color = c.ink)
+        OutlinedTextField(
+          value = promptText,
+          onValueChange = { promptText = it },
+          label = { Text("Describe any sound or music...", style = ClearType.Label) },
+          placeholder = {
+            Text(
+              "e.g. heavy rain with thunder, lofi piano, laser, sirens, ocean...",
+              style = ClearType.Caption,
+            )
+          },
+          modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 96.dp),
+          colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = c.ink,
+            unfocusedBorderColor = c.ink.copy(alpha = 0.22f),
+            focusedTextColor = c.ink,
+            unfocusedTextColor = c.ink,
+          ),
+        )
+
+        Text("Quick Ideas", style = ClearType.BodyStrong, color = c.ink)
         Row(
           modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState()),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          SOUND_PRESETS.forEach { preset ->
+          SOUND_INSPIRATIONS.forEach { idea ->
             DeskChip(
-              label = preset.label,
-              selected = selectedPreset.id == preset.id,
+              label = idea.label,
+              selected = promptText == idea.prompt,
               onClick = {
-                selectedPreset = preset
+                promptText = idea.prompt
                 feel(Feel.Tick)
               },
             )
           }
         }
-        Text(text = selectedPreset.caption, style = ClearType.Caption, color = c.inkSoft)
 
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -406,7 +605,7 @@ fun SoundGenScreen(modifier: Modifier = Modifier) {
         ) {
           Text("Duration", style = ClearType.BodyStrong, color = c.ink)
           Text(
-            text = "${durationSecs.toInt()}s · 22.05 kHz",
+            text = "${durationSecs.toInt()}s · 44.1 kHz Stereo",
             style = ClearType.Label,
             color = c.inkSoft,
             maxLines = 1,
@@ -431,17 +630,17 @@ fun SoundGenScreen(modifier: Modifier = Modifier) {
         ) {
           GlassPill(
             onClick = {
-              if (generating) return@GlassPill
+              if (generating || promptText.isBlank()) return@GlassPill
               stopPlayback()
               generating = true
               feel(Feel.Confirm)
               scope.launch {
                 val started = System.nanoTime()
                 val wav = withContext(Dispatchers.Default) {
-                  BoxEngineBridge.audioSynthesizeWav(selectedPreset.id, durationSecs, 22050)
+                  BoxEngineBridge.audioSynthesizeWav(promptText.trim(), durationSecs, 44100)
                 }
                 val file = withContext(Dispatchers.IO) {
-                  val f = File(context.cacheDir, "box_soundgen_${selectedPreset.id}.wav")
+                  val f = File(context.cacheDir, "box_soundgen_preview.wav")
                   f.writeBytes(wav)
                   f
                 }
@@ -502,8 +701,14 @@ fun SoundGenScreen(modifier: Modifier = Modifier) {
               onClick = {
                 val bytes = generatedWav ?: return@GlassPill
                 scope.launch {
+                  val slug = promptText
+                    .lowercase(Locale.ROOT)
+                    .replace(Regex("[^a-z0-9]+"), "_")
+                    .trim('_')
+                    .take(24)
+                    .ifBlank { "sound" }
                   val ok = withContext(Dispatchers.IO) {
-                    saveWavToMusic(context, bytes, "box_${selectedPreset.id}")
+                    saveWavToMusic(context, bytes, "box_$slug")
                   }
                   Toast.makeText(
                     context,
@@ -525,34 +730,53 @@ fun SoundGenScreen(modifier: Modifier = Modifier) {
   }
 }
 
-// ── 3. Live Translator ───────────────────────────────────────────────────────
+// ── 3. Live Translator (Offline ML Kit Neural Translation) ───────────────────
 
-private data class TranslatorLang(val code: String, val label: String, val locale: Locale)
+private data class TranslatorLang(
+  val bcp47: String,
+  val mlKitCode: String,
+  val label: String,
+  val locale: Locale,
+)
 
 private val TRANSLATOR_LANGS = listOf(
-  TranslatorLang("en-US", "English", Locale.US),
-  TranslatorLang("hi-IN", "Hindi", Locale.forLanguageTag("hi-IN")),
-  TranslatorLang("bn-IN", "Bengali", Locale.forLanguageTag("bn-IN")),
-  TranslatorLang("es-ES", "Spanish", Locale.forLanguageTag("es-ES")),
-  TranslatorLang("fr-FR", "French", Locale.FRANCE),
-  TranslatorLang("de-DE", "German", Locale.GERMANY),
-  TranslatorLang("ja-JP", "Japanese", Locale.JAPAN),
+  TranslatorLang("en-US", TranslateLanguage.ENGLISH, "English", Locale.US),
+  TranslatorLang("hi-IN", TranslateLanguage.HINDI, "Hindi", Locale.forLanguageTag("hi-IN")),
+  TranslatorLang("bn-IN", TranslateLanguage.BENGALI, "Bengali", Locale.forLanguageTag("bn-IN")),
+  TranslatorLang("es-ES", TranslateLanguage.SPANISH, "Spanish", Locale.forLanguageTag("es-ES")),
+  TranslatorLang("fr-FR", TranslateLanguage.FRENCH, "French", Locale.FRANCE),
+  TranslatorLang("de-DE", TranslateLanguage.GERMAN, "German", Locale.GERMANY),
+  TranslatorLang("ja-JP", TranslateLanguage.JAPANESE, "Japanese", Locale.JAPAN),
+  TranslatorLang("ko-KR", TranslateLanguage.KOREAN, "Korean", Locale.KOREA),
+  TranslatorLang("zh-CN", TranslateLanguage.CHINESE, "Chinese", Locale.SIMPLIFIED_CHINESE),
+  TranslatorLang("ar-SA", TranslateLanguage.ARABIC, "Arabic", Locale.forLanguageTag("ar-SA")),
+  TranslatorLang("pt-BR", TranslateLanguage.PORTUGUESE, "Portuguese", Locale.forLanguageTag("pt-BR")),
+  TranslatorLang("ru-RU", TranslateLanguage.RUSSIAN, "Russian", Locale.forLanguageTag("ru-RU")),
+  TranslatorLang("it-IT", TranslateLanguage.ITALIAN, "Italian", Locale.ITALY),
+  TranslatorLang("ta-IN", TranslateLanguage.TAMIL, "Tamil", Locale.forLanguageTag("ta-IN")),
+  TranslatorLang("te-IN", TranslateLanguage.TELUGU, "Telugu", Locale.forLanguageTag("te-IN")),
+  TranslatorLang("mr-IN", TranslateLanguage.MARATHI, "Marathi", Locale.forLanguageTag("mr-IN")),
 )
 
 @Composable
 fun LiveTranslatorScreen(modifier: Modifier = Modifier) {
   val c = clear
   val context = LocalContext.current
+  val scope = rememberCoroutineScope()
   val feel = rememberFeel()
 
   var sourceLang by remember { mutableStateOf(TRANSLATOR_LANGS[0]) }
   var targetLang by remember { mutableStateOf(TRANSLATOR_LANGS[1]) }
   var listening by remember { mutableStateOf(false) }
-  var transcript by remember { mutableStateOf("") }
-  var statusNote by remember { mutableStateOf("Tap Listen and speak clearly") }
+  var translating by remember { mutableStateOf(false) }
+  var sourceText by remember { mutableStateOf("") }
+  var translatedText by remember { mutableStateOf("") }
+  var statusNote by remember { mutableStateOf("Tap Listen or type a phrase — translates offline via ML Kit") }
 
   val ttsRef = remember { arrayOfNulls<TextToSpeech>(1) }
   val recognizerRef = remember { arrayOfNulls<SpeechRecognizer>(1) }
+  val translatorRef = remember { arrayOfNulls<Translator>(1) }
+  val activePairRef = remember { arrayOfNulls<Pair<String, String>>(1) }
 
   DisposableEffect(context) {
     val tts = TextToSpeech(context) {}
@@ -560,9 +784,78 @@ fun LiveTranslatorScreen(modifier: Modifier = Modifier) {
     onDispose {
       recognizerRef[0]?.destroy()
       recognizerRef[0] = null
+      runCatching { translatorRef[0]?.close() }
+      translatorRef[0] = null
+      activePairRef[0] = null
       tts.stop()
       tts.shutdown()
       ttsRef[0] = null
+    }
+  }
+
+  fun speakTranslated(textToSpeak: String, lang: TranslatorLang) {
+    if (textToSpeak.isBlank()) return
+    val tts = ttsRef[0] ?: return
+    val bestVoice = runCatching { rankOfflineVoices(tts.voices.orEmpty(), lang.locale).firstOrNull() }.getOrNull()
+    if (bestVoice != null) {
+      runCatching { tts.voice = bestVoice }
+    } else {
+      tts.language = lang.locale
+    }
+    val chunks = BoxEngineBridge.ttsNormalizeChunks(textToSpeak, 240)
+    chunks.forEachIndexed { idx, chunk ->
+      val mode = if (idx == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+      tts.speak(chunk, mode, null, "box_tr_$idx")
+    }
+  }
+
+  fun performTranslation(text: String, speakAfter: Boolean) {
+    val cleaned = text.trim()
+    if (cleaned.isBlank()) return
+    if (sourceLang.mlKitCode == targetLang.mlKitCode) {
+      translatedText = cleaned
+      statusNote = "Source and target languages are the same"
+      if (speakAfter) speakTranslated(cleaned, targetLang)
+      return
+    }
+    if (translating) return
+    translating = true
+    val src = sourceLang
+    val dst = targetLang
+    statusNote = "Preparing ${src.label} → ${dst.label} offline model..."
+    scope.launch {
+      val result = runCatching {
+        val pair = src.mlKitCode to dst.mlKitCode
+        val client = if (activePairRef[0] == pair && translatorRef[0] != null) {
+          translatorRef[0]!!
+        } else {
+          runCatching { translatorRef[0]?.close() }
+          val opts = TranslatorOptions.Builder()
+            .setSourceLanguage(src.mlKitCode)
+            .setTargetLanguage(dst.mlKitCode)
+            .build()
+          Translation.getClient(opts).also {
+            translatorRef[0] = it
+            activePairRef[0] = pair
+          }
+        }
+        val conditions = DownloadConditions.Builder().build()
+        withTimeout(60_000L) {
+          client.downloadModelIfNeeded(conditions).awaitTask()
+        }
+        statusNote = "Translating to ${dst.label}..."
+        withTimeout(15_000L) {
+          client.translate(cleaned).awaitTask()
+        }
+      }
+      translating = false
+      result.onSuccess { out ->
+        translatedText = out
+        statusNote = "Translated ${src.label} → ${dst.label} (offline)"
+        if (speakAfter) speakTranslated(out, dst)
+      }.onFailure { err ->
+        statusNote = "Translation error: ${err.message ?: "check connection for first-time ~30 MB model download"}"
+      }
     }
   }
 
@@ -591,20 +884,20 @@ fun LiveTranslatorScreen(modifier: Modifier = Modifier) {
         val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
         val text = matches?.firstOrNull().orEmpty()
         if (text.isNotBlank()) {
-          transcript = text
-          statusNote = "Captured ${text.length} chars · Ready to speak in ${targetLang.label}"
+          sourceText = text
+          performTranslation(text, speakAfter = true)
         }
       }
       override fun onPartialResults(partialResults: Bundle?) {
         val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-        if (!partial.isNullOrBlank()) transcript = partial
+        if (!partial.isNullOrBlank()) sourceText = partial
       }
       override fun onEvent(eventType: Int, params: Bundle?) {}
     })
     recognizerRef[0] = sr
     val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
       putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-      putExtra(RecognizerIntent.EXTRA_LANGUAGE, sourceLang.code)
+      putExtra(RecognizerIntent.EXTRA_LANGUAGE, sourceLang.bcp47)
       putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
     }
     sr.startListening(intent)
@@ -633,16 +926,29 @@ fun LiveTranslatorScreen(modifier: Modifier = Modifier) {
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Text("Live Translator", style = ClearType.CardTitle, color = c.ink)
-          Box(
-            modifier = Modifier
-              .clip(CircleShape)
-              .background(c.ink.copy(alpha = 0.08f))
-              .padding(horizontal = 10.dp, vertical = 4.dp),
+          GlassPill(
+            onClick = {
+              val prevSrc = sourceLang
+              sourceLang = targetLang
+              targetLang = prevSrc
+              if (translatedText.isNotBlank()) {
+                val prevText = sourceText
+                sourceText = translatedText
+                translatedText = prevText
+              }
+              feel(Feel.Tick)
+            },
           ) {
             Text(
-              text = "${sourceLang.label} → ${targetLang.label}",
+              text = "${sourceLang.label} ",
               style = ClearType.Label,
-              color = c.inkSoft,
+              maxLines = 1,
+              softWrap = false,
+            )
+            Icon(Icons.Rounded.SwapHoriz, contentDescription = "Swap languages", modifier = Modifier.size(16.dp))
+            Text(
+              text = " ${targetLang.label}",
+              style = ClearType.Label,
               maxLines = 1,
               softWrap = false,
             )
@@ -654,7 +960,7 @@ fun LiveTranslatorScreen(modifier: Modifier = Modifier) {
 
     GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedRectangle(24.dp)) {
       Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Speak In", style = ClearType.BodyStrong, color = c.ink)
+        Text("From", style = ClearType.BodyStrong, color = c.ink)
         Row(
           modifier = Modifier
             .fillMaxWidth()
@@ -664,13 +970,13 @@ fun LiveTranslatorScreen(modifier: Modifier = Modifier) {
           TRANSLATOR_LANGS.forEach { lang ->
             DeskChip(
               label = lang.label,
-              selected = sourceLang.code == lang.code,
+              selected = sourceLang.mlKitCode == lang.mlKitCode,
               onClick = { sourceLang = lang; feel(Feel.Tick) },
             )
           }
         }
 
-        Text("Output Voice", style = ClearType.BodyStrong, color = c.ink)
+        Text("To", style = ClearType.BodyStrong, color = c.ink)
         Row(
           modifier = Modifier
             .fillMaxWidth()
@@ -680,19 +986,19 @@ fun LiveTranslatorScreen(modifier: Modifier = Modifier) {
           TRANSLATOR_LANGS.forEach { lang ->
             DeskChip(
               label = lang.label,
-              selected = targetLang.code == lang.code,
+              selected = targetLang.mlKitCode == lang.mlKitCode,
               onClick = { targetLang = lang; feel(Feel.Tick) },
             )
           }
         }
 
         OutlinedTextField(
-          value = transcript,
-          onValueChange = { transcript = it },
-          label = { Text("Captured speech / phrase", style = ClearType.Label) },
+          value = sourceText,
+          onValueChange = { sourceText = it },
+          label = { Text("Original (${sourceLang.label})", style = ClearType.Label) },
           modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 110.dp),
+            .heightIn(min = 96.dp),
           colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = c.ink,
             unfocusedBorderColor = c.ink.copy(alpha = 0.22f),
@@ -721,7 +1027,7 @@ fun LiveTranslatorScreen(modifier: Modifier = Modifier) {
               feel(Feel.Confirm)
             },
             tint = if (c.dark) Color(0xFFD97757) else Color(0xFF1A1A18),
-            modifier = Modifier.weight(1.1f),
+            modifier = Modifier.weight(1.05f),
           ) {
             Icon(
               imageVector = if (listening) Icons.Rounded.Stop else Icons.Rounded.Mic,
@@ -734,25 +1040,67 @@ fun LiveTranslatorScreen(modifier: Modifier = Modifier) {
 
           GlassPill(
             onClick = {
-              if (transcript.isBlank()) return@GlassPill
-              val tts = ttsRef[0] ?: return@GlassPill
-              tts.language = targetLang.locale
-              val chunks = BoxEngineBridge.ttsNormalizeChunks(transcript, 240)
-              chunks.forEachIndexed { idx, chunk ->
-                val mode = if (idx == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-                tts.speak(chunk, mode, null, "box_tr_$idx")
-              }
-              feel(Feel.Tap)
+              performTranslation(sourceText, speakAfter = false)
+              feel(Feel.Confirm)
             },
-            modifier = Modifier.weight(1.1f),
+            modifier = Modifier.weight(1.05f),
           ) {
-            Icon(Icons.Rounded.Translate, contentDescription = null, modifier = Modifier.size(18.dp))
+            if (translating) {
+              CircularProgressIndicator(
+                color = c.ink,
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(16.dp),
+              )
+            } else {
+              Icon(Icons.Rounded.Translate, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
             Spacer(Modifier.width(6.dp))
-            Text("Speak Output", style = ClearType.Label, maxLines = 1, softWrap = false)
+            Text("Translate", style = ClearType.Label, maxLines = 1, softWrap = false)
           }
         }
       }
     }
+
+    if (translatedText.isNotBlank()) {
+      GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedRectangle(24.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text("Translation (${targetLang.label})", style = ClearType.BodyStrong, color = c.ink)
+            GlassPill(
+              onClick = {
+                speakTranslated(translatedText, targetLang)
+                feel(Feel.Tap)
+              },
+            ) {
+              Icon(Icons.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(17.dp))
+              Spacer(Modifier.width(6.dp))
+              Text("Speak", style = ClearType.Label, maxLines = 1, softWrap = false)
+            }
+          }
+          Text(
+            text = translatedText,
+            style = ClearType.Body,
+            color = c.ink,
+          )
+        }
+      }
+    }
+  }
+}
+
+private suspend fun <T> Task<T>.awaitTask(): T = suspendCancellableCoroutine { cont ->
+  addOnSuccessListener { result ->
+    if (cont.isActive) cont.resume(result)
+  }
+  addOnFailureListener { exc ->
+    if (cont.isActive) cont.resumeWithException(exc)
+  }
+  addOnCanceledListener {
+    if (cont.isActive) cont.cancel()
   }
 }
 

@@ -409,7 +409,7 @@ private fun CategoryFilterChips(
     state = listState,
     modifier = Modifier
       .fillMaxWidth()
-      .padding(bottom = 16.dp)
+      .padding(top = 4.dp, bottom = 20.dp)
       .chipRowFade(),
     contentPadding = PaddingValues(horizontal = 20.dp),
     horizontalArrangement = Arrangement.spacedBy(10.dp),

@@ -78,11 +78,19 @@ import com.box.gallery.ui.glass.RoundedRectangle
 import com.box.gallery.ui.glass.rememberFeel
 import com.box.gallery.ui.theme.ClearType
 import com.box.gallery.ui.theme.clear
+import com.google.android.gms.tasks.Task
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
+import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
 import java.nio.ByteBuffer
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlin.math.hypot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 enum class RustImageTool(
   val title: String,
@@ -93,7 +101,7 @@ enum class RustImageTool(
 ) {
   BACKGROUND_REMOVAL(
     title = "Background Removal",
-    subtitle = "On-device border-sampled alpha cutout in Rust",
+    subtitle = "On-device AI subject cutout (ML Kit) with transparent PNG export",
     paramLabel = "Edge Tolerance",
     defaultParam = 0.36f,
     actionLabel = "Remove BG",
@@ -107,8 +115,8 @@ enum class RustImageTool(
   ),
   FLATTEN(
     title = "Flatten",
-    subtitle = "Remove uneven shadows and whiten photographed documents",
-    paramLabel = "Contrast",
+    subtitle = "Removes shadows & uneven lighting from photographed notes — safe on dark screenshots",
+    paramLabel = "Flatten Strength",
     defaultParam = 0.62f,
     actionLabel = "Flatten Doc",
   ),
@@ -128,7 +136,7 @@ enum class RustImageTool(
   ),
   UPSCALE(
     title = "Upscale",
-    subtitle = "Lanczos-3 separable super-resolution in native Rust",
+    subtitle = "Full-resolution 2×–4× Lanczos-3 super-resolution + adaptive sharpening in Rust",
     paramLabel = "Scale Factor",
     defaultParam = 0.5f,
     actionLabel = "Upscale",
@@ -152,6 +160,11 @@ fun RustImageStudioScreen(
   var showOriginal by remember { mutableStateOf(false) }
   var processing by remember { mutableStateOf(false) }
   var elapsedMs by remember { mutableLongStateOf(0L) }
+  var engineBadge by remember(tool) {
+    mutableStateOf(
+      if (tool == RustImageTool.BACKGROUND_REMOVAL) "AI · Offline" else "Rust · Offline",
+    )
+  }
   var param by remember(tool) { mutableFloatStateOf(tool.defaultParam) }
   var upscaleFactor by remember { mutableIntStateOf(2) }
   var canvasSize by remember { mutableStateOf(IntSize.Zero) }
@@ -159,12 +172,18 @@ fun RustImageStudioScreen(
   val strokes = remember { mutableStateListOf<BrushStroke>() }
   var activeStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
 
+  val decodeMaxDim = when (tool) {
+    RustImageTool.BACKGROUND_REMOVAL -> 1600
+    RustImageTool.UPSCALE -> 1440
+    else -> 1280
+  }
+
   val photoPicker = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.PickVisualMedia(),
   ) { uri: Uri? ->
     if (uri != null) {
       scope.launch {
-        val loaded = withContext(Dispatchers.IO) { decodeScaledBitmap(context, uri, maxDim = 960) }
+        val loaded = withContext(Dispatchers.IO) { decodeScaledBitmap(context, uri, maxDim = decodeMaxDim) }
         if (loaded != null) {
           sourceBitmap = loaded
           resultBitmap = null
@@ -185,37 +204,70 @@ fun RustImageStudioScreen(
     feel(Feel.Confirm)
     scope.launch {
       val started = System.nanoTime()
-      val out = withContext(Dispatchers.Default) {
+      var usedEngine = if (tool == RustImageTool.BACKGROUND_REMOVAL) "ML Kit AI" else "Rust"
+      val out = runCatching {
         when (tool) {
-          RustImageTool.BACKGROUND_REMOVAL -> runRgbaTransform(src) { buf, w, h ->
-            BoxEngineBridge.imageRemoveBgRgba(buf, w, h, param)
+          RustImageTool.BACKGROUND_REMOVAL -> {
+            val aiCutout = runCatching {
+              withTimeout(15_000L) {
+                runMlKitSubjectSegmentation(src)
+              }
+            }.getOrNull()
+            if (aiCutout != null) {
+              usedEngine = "ML Kit AI"
+              aiCutout
+            } else {
+              usedEngine = "Rust Fallback"
+              withContext(Dispatchers.Default) {
+                runRgbaTransform(src) { buf, w, h ->
+                  BoxEngineBridge.imageRemoveBgRgba(buf, w, h, param)
+                }
+              }
+            }
           }
-          RustImageTool.ERASE -> {
+          RustImageTool.ERASE -> withContext(Dispatchers.Default) {
             val mask = rasterizeMask(src.width, src.height, strokes)
             runRgbaTransform(src) { buf, w, h ->
               BoxEngineBridge.imageEraseRgba(buf, mask, w, h, iterations = 48)
             }
           }
-          RustImageTool.FLATTEN -> runRgbaTransform(src) { buf, w, h ->
-            BoxEngineBridge.imageFlattenDocRgba(buf, w, h, 0.8f + param * 1.1f)
+          RustImageTool.FLATTEN -> withContext(Dispatchers.Default) {
+            runRgbaTransform(src) { buf, w, h ->
+              BoxEngineBridge.imageFlattenDocRgba(buf, w, h, param.coerceIn(0.15f, 1.0f))
+            }
           }
-          RustImageTool.RESTORE -> runRgbaTransform(src) { buf, w, h ->
-            BoxEngineBridge.imageRestoreRgba(buf, w, h, param)
+          RustImageTool.RESTORE -> withContext(Dispatchers.Default) {
+            runRgbaTransform(src) { buf, w, h ->
+              BoxEngineBridge.imageRestoreRgba(buf, w, h, param)
+            }
           }
-          RustImageTool.SKETCH -> runRgbaTransform(src) { buf, w, h ->
-            BoxEngineBridge.imageSketchRgba(buf, w, h, param)
+          RustImageTool.SKETCH -> withContext(Dispatchers.Default) {
+            runRgbaTransform(src) { buf, w, h ->
+              BoxEngineBridge.imageSketchRgba(buf, w, h, param)
+            }
           }
-          RustImageTool.UPSCALE -> {
-            val capped = capBitmap(src, maxDim = 512)
-            val rgba = bitmapToRgba(capped)
-            val scaled = BoxEngineBridge.imageUpscaleRgba(rgba, capped.width, capped.height, upscaleFactor)
-            rgbaToBitmap(scaled, capped.width * upscaleFactor, capped.height * upscaleFactor)
+          RustImageTool.UPSCALE -> withContext(Dispatchers.Default) {
+            val maxInputDim = (2880 / upscaleFactor.coerceIn(2, 4)).coerceAtLeast(720)
+            val input = capBitmap(src, maxDim = maxInputDim)
+            val rgba = bitmapToRgba(input)
+            val scaled = BoxEngineBridge.imageUpscaleRgba(rgba, input.width, input.height, upscaleFactor)
+            rgbaToBitmap(scaled, input.width * upscaleFactor, input.height * upscaleFactor)
           }
         }
+      }.getOrElse { err ->
+        Toast.makeText(
+          context,
+          "Processing failed: ${err.message ?: "unknown error"}",
+          Toast.LENGTH_SHORT,
+        ).show()
+        null
       }
       elapsedMs = ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L)
-      resultBitmap = out
-      showOriginal = false
+      if (out != null) {
+        resultBitmap = out
+        showOriginal = false
+        engineBadge = "$elapsedMs ms · $usedEngine"
+      }
       processing = false
     }
   }
@@ -256,7 +308,7 @@ fun RustImageStudioScreen(
               .padding(horizontal = 10.dp, vertical = 4.dp),
           ) {
             Text(
-              text = if (elapsedMs > 0L) "$elapsedMs ms · Rust" else "Rust · Offline",
+              text = engineBadge,
               style = ClearType.Label,
               color = c.inkSoft,
               maxLines = 1,
@@ -302,7 +354,7 @@ fun RustImageStudioScreen(
               modifier = Modifier.size(44.dp),
             )
             Text(
-              text = "Choose a photo to process offline in Rust",
+              text = "Choose a photo to process privately on-device",
               style = ClearType.Body,
               color = c.inkSoft,
             )
@@ -423,6 +475,11 @@ fun RustImageStudioScreen(
           }
 
           // Resolution badge
+          val resLabel = if (tool == RustImageTool.UPSCALE && resultBitmap != null && !showOriginal && sourceBitmap != null) {
+            "${sourceBitmap!!.width}×${sourceBitmap!!.height} → ${displayBitmap.width}×${displayBitmap.height}"
+          } else {
+            "${displayBitmap.width}×${displayBitmap.height}"
+          }
           Box(
             modifier = Modifier
               .align(Alignment.BottomEnd)
@@ -432,7 +489,7 @@ fun RustImageStudioScreen(
               .padding(horizontal = 10.dp, vertical = 4.dp),
           ) {
             Text(
-              text = "${displayBitmap.width}×${displayBitmap.height}",
+              text = resLabel,
               style = ClearType.Label,
               color = Color.White,
               maxLines = 1,
@@ -453,51 +510,58 @@ fun RustImageStudioScreen(
           modifier = Modifier.padding(16.dp),
           verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          if (tool == RustImageTool.UPSCALE) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(text = "Super-Resolution Factor", style = ClearType.BodyStrong, color = c.ink)
-              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DeskChip(
-                  label = "2×",
-                  selected = upscaleFactor == 2,
-                  onClick = { upscaleFactor = 2; feel(Feel.Tick) },
-                )
-                DeskChip(
-                  label = "3×",
-                  selected = upscaleFactor == 3,
-                  onClick = { upscaleFactor = 3; feel(Feel.Tick) },
-                )
+          when (tool) {
+            RustImageTool.UPSCALE -> {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(text = "Super-Resolution Factor", style = ClearType.BodyStrong, color = c.ink)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  listOf(2, 3, 4).forEach { factor ->
+                    DeskChip(
+                      label = "${factor}×",
+                      selected = upscaleFactor == factor,
+                      onClick = { upscaleFactor = factor; feel(Feel.Tick) },
+                    )
+                  }
+                }
               }
             }
-          } else {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(text = tool.paramLabel, style = ClearType.BodyStrong, color = c.ink)
+            RustImageTool.BACKGROUND_REMOVAL -> {
               Text(
-                text = "${(param * 100).toInt()}%",
-                style = ClearType.Label,
+                text = "Tap Remove BG for automatic AI foreground segmentation (hair, portraits, products).",
+                style = ClearType.Caption,
                 color = c.inkSoft,
-                maxLines = 1,
-                softWrap = false,
               )
             }
-            Slider(
-              value = param,
-              onValueChange = { param = it },
-              valueRange = 0.1f..1.0f,
-              colors = SliderDefaults.colors(
-                thumbColor = c.ink,
-                activeTrackColor = c.ink,
-                inactiveTrackColor = c.ink.copy(alpha = 0.18f),
-              ),
-            )
+            else -> {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(text = tool.paramLabel, style = ClearType.BodyStrong, color = c.ink)
+                Text(
+                  text = "${(param * 100).toInt()}%",
+                  style = ClearType.Label,
+                  color = c.inkSoft,
+                  maxLines = 1,
+                  softWrap = false,
+                )
+              }
+              Slider(
+                value = param,
+                onValueChange = { param = it },
+                valueRange = 0.15f..1.0f,
+                colors = SliderDefaults.colors(
+                  thumbColor = c.ink,
+                  activeTrackColor = c.ink,
+                  inactiveTrackColor = c.ink.copy(alpha = 0.18f),
+                ),
+              )
+            }
           }
 
           // Primary action row
@@ -591,6 +655,32 @@ fun RustImageStudioScreen(
         }
       }
     }
+  }
+}
+
+private suspend fun runMlKitSubjectSegmentation(src: Bitmap): Bitmap? {
+  val options = SubjectSegmenterOptions.Builder()
+    .enableForegroundBitmap()
+    .build()
+  val segmenter = SubjectSegmentation.getClient(options)
+  return try {
+    val inputImage = InputImage.fromBitmap(src, 0)
+    val result = segmenter.process(inputImage).awaitTask()
+    result.foregroundBitmap
+  } finally {
+    runCatching { segmenter.close() }
+  }
+}
+
+private suspend fun <T> Task<T>.awaitTask(): T = suspendCancellableCoroutine { cont ->
+  addOnSuccessListener { result ->
+    if (cont.isActive) cont.resume(result)
+  }
+  addOnFailureListener { exc ->
+    if (cont.isActive) cont.resumeWithException(exc)
+  }
+  addOnCanceledListener {
+    if (cont.isActive) cont.cancel()
   }
 }
 

@@ -38,8 +38,8 @@ android {
     applicationId = "com.box.gallery"
     minSdk = 35
     targetSdk = 37
-    versionCode = 174
-    versionName = "1.6.0"
+    versionCode = 175
+    versionName = "1.7.0"
 
     // Needed for HuggingFace auth workflows.
     // Use the scheme of the "Redirect URLs" in HuggingFace app.
@@ -184,6 +184,9 @@ dependencies {
   debugImplementation(libs.androidx.ui.test.manifest)
   ksp(libs.moshi.kotlin.codegen)
   implementation(libs.mlkit.genai.prompt)
+  // Box v1.7.0: Real on-device AI Background Removal & Offline 59-Language Live Translator
+  implementation(libs.mlkit.subject.segmentation)
+  implementation(libs.mlkit.translate)
 }
 
 configurations.all {
