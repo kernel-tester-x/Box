@@ -73,16 +73,18 @@ object BoxAppUpdater {
   suspend fun checkForUpdate(currentVersion: String): UpdateCheckResult =
     withContext(Dispatchers.IO) {
       val currentTag = if (currentVersion.startsWith("v")) currentVersion else "v$currentVersion"
-      val apiResult = checkViaGitHubApi(currentTag)
-      if (apiResult !is UpdateCheckResult.Error) {
-        return@withContext apiResult
+      repeat(2) { attempt ->
+        val apiResult = checkViaGitHubApi(currentTag)
+        if (apiResult !is UpdateCheckResult.Error) {
+          return@withContext apiResult
+        }
+        val webResult = checkViaWebRedirect(currentTag)
+        if (webResult !is UpdateCheckResult.Error) {
+          return@withContext webResult
+        }
+        if (attempt == 0) Thread.sleep(800L)
       }
-      // Fallback when api.github.com is unreachable or rate-limited on mobile carriers
-      val webResult = checkViaWebRedirect(currentTag)
-      if (webResult !is UpdateCheckResult.Error) {
-        return@withContext webResult
-      }
-      UpdateCheckResult.Error("Couldn't reach GitHub — check connection and try again.")
+      UpdateCheckResult.Error("GitHub timed out on mobile data — tap Check again or switch to Wi-Fi.")
     }
 
   private fun checkViaGitHubApi(currentTag: String): UpdateCheckResult {
@@ -93,7 +95,9 @@ object BoxAppUpdater {
           connectTimeout = 8_000
           readTimeout = 8_000
           setRequestProperty("Accept", "application/vnd.github+json")
+          useCaches = false
           setRequestProperty("User-Agent", USER_AGENT)
+          setRequestProperty("Connection", "close")
         }
       val code = conn.responseCode
       if (code !in 200..299) {
@@ -164,7 +168,9 @@ object BoxAppUpdater {
           instanceFollowRedirects = false
           connectTimeout = 8_000
           readTimeout = 8_000
+          useCaches = false
           setRequestProperty("User-Agent", USER_AGENT)
+          setRequestProperty("Connection", "close")
         }
       val status = conn.responseCode
       val location = conn.getHeaderField("Location").orEmpty()
@@ -212,7 +218,9 @@ object BoxAppUpdater {
             instanceFollowRedirects = false
             connectTimeout = 8_000
             readTimeout = 8_000
+            useCaches = false
             setRequestProperty("User-Agent", USER_AGENT)
+            setRequestProperty("Connection", "close")
           }
         val status = c.responseCode
         if (status in 300..399) {
@@ -335,26 +343,56 @@ object BoxAppUpdater {
     expectedTotal: Long,
     onBytes: (downloaded: Long, total: Long) -> Unit,
   ) {
+    var lastError: Exception? = null
+    for (attempt in 1..3) {
+      try {
+        downloadFileOnce(urlString, dest, expectedTotal, onBytes)
+        return
+      } catch (e: Exception) {
+        lastError = e
+        if (attempt < 3) {
+          Thread.sleep(1_200L * attempt)
+        }
+      }
+    }
+    throw IllegalStateException(
+      "GitHub connection timed out after 3 tries. Tap Patch again or try Wi-Fi.",
+      lastError,
+    )
+  }
+
+  private fun downloadFileOnce(
+    urlString: String,
+    dest: File,
+    expectedTotal: Long,
+    onBytes: (downloaded: Long, total: Long) -> Unit,
+  ) {
+    val existingBytes = if (dest.exists()) dest.length() else 0L
     var currentUrl = urlString
     var conn: HttpURLConnection? = null
-    // Follow GitHub -> S3/CDN redirects cleanly
+    // Follow GitHub -> S3/CDN redirects cleanly with fresh non-pooled sockets (464XLAT safe)
     for (hop in 0 until 6) {
       val c =
         (URL(currentUrl).openConnection() as HttpURLConnection).apply {
-          instanceFollowRedirects = true
-          connectTimeout = 20_000
+          instanceFollowRedirects = false
+          useCaches = false
+          connectTimeout = 15_000
           readTimeout = 30_000
           setRequestProperty("User-Agent", USER_AGENT)
+          setRequestProperty("Connection", "close")
+          if (existingBytes > 0L) {
+            setRequestProperty("Range", "bytes=$existingBytes-")
+          }
         }
       val status = c.responseCode
       if (status in 300..399) {
         val loc = c.getHeaderField("Location")
         c.disconnect()
         if (loc.isNullOrBlank()) throw IllegalStateException("Redirect missing Location")
-        currentUrl = loc
+        currentUrl = URL(URL(currentUrl), loc).toString()
         continue
       }
-      if (status !in 200..299) {
+      if (status !in 200..299 && status != 206) {
         c.disconnect()
         throw IllegalStateException("Download failed (HTTP $status)")
       }
@@ -363,13 +401,20 @@ object BoxAppUpdater {
     }
     val activeConn = conn ?: throw IllegalStateException("Too many redirects")
     try {
+      val isPartial = activeConn.responseCode == 206 && existingBytes > 0L
+      val append = isPartial
+      var downloaded = if (isPartial) existingBytes else 0L
+      val contentLen = activeConn.contentLengthLong
       val total =
-        if (activeConn.contentLengthLong > 0L) activeConn.contentLengthLong else expectedTotal
+        when {
+          isPartial && contentLen > 0L -> existingBytes + contentLen
+          contentLen > 0L -> contentLen
+          else -> expectedTotal
+        }
       val buf = ByteArray(64 * 1024)
-      var downloaded = 0L
       var lastEmit = 0L
       BufferedInputStream(activeConn.inputStream, 64 * 1024).use { input ->
-        BufferedOutputStream(FileOutputStream(dest), 64 * 1024).use { output ->
+        BufferedOutputStream(FileOutputStream(dest, append), 64 * 1024).use { output ->
           while (true) {
             val n = input.read(buf)
             if (n < 0) break
