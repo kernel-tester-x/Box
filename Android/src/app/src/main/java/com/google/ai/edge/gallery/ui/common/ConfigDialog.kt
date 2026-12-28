@@ -21,6 +21,15 @@ package com.google.ai.edge.gallery.ui.common
 // import com.google.ai.edge.gallery.ui.theme.GalleryTheme
 import android.util.Log
 import androidx.annotation.StringRes
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -155,7 +164,9 @@ fun ConfigDialog(
       shape = RoundedCornerShape(16.dp),
     ) {
       Column(
-        modifier = Modifier.padding(20.dp),
+        modifier =
+          Modifier.padding(20.dp)
+            .animateContentSize(animationSpec = spring(dampingRatio = 0.84f, stiffness = 420f)),
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
         // Dialog title and subtitle.
@@ -199,21 +210,33 @@ fun ConfigDialog(
           }
         }
 
-        if (selectedTabIndex == 0) {
-          // List of config rows.
-          Column(
-            modifier = Modifier.verticalScroll(rememberScrollState()).weight(1f, fill = false),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-          ) {
-            ConfigEditorsPanel(configs = configs, values = values)
+        AnimatedContent(
+          targetState = selectedTabIndex,
+          modifier = Modifier.weight(1f, fill = false),
+          transitionSpec = {
+            val forward = targetState > initialState
+            (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { if (forward) it / 6 else -it / 6 }) togetherWith
+              (fadeOut(tween(150)) + slideOutHorizontally(tween(200)) { if (forward) -it / 6 else it / 6 })
+          },
+          label = "configTabContent",
+        ) { tabIdx ->
+          if (tabIdx == 0) {
+            // List of config rows.
+            Column(
+              modifier = Modifier.verticalScroll(rememberScrollState()),
+              verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+              ConfigEditorsPanel(configs = configs, values = values)
+            }
+          } else {
+            OutlinedTextField(
+              value = systemPrompt,
+              modifier = Modifier.fillMaxWidth(),
+              minLines = 3,
+              textStyle = MaterialTheme.typography.bodySmall,
+              onValueChange = { systemPrompt = it },
+            )
           }
-        } else if (selectedTabIndex == 1) {
-          OutlinedTextField(
-            value = systemPrompt,
-            modifier = Modifier.weight(1f, fill = false),
-            textStyle = MaterialTheme.typography.bodySmall,
-            onValueChange = { systemPrompt = it },
-          )
         }
 
         // Button row.

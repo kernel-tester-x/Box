@@ -249,6 +249,7 @@ fun ChatHistoryScreen(
 
           SwipeToDismissBox(
             state = dismissState,
+            modifier = Modifier.animateItem(),
             backgroundContent = {
               val color by animateColorAsState(
                 targetValue = if (dismissState.targetValue == SwipeToDismissBoxValue.EndToStart) {
@@ -388,13 +389,13 @@ private fun ConversationCard(
         modifier = Modifier
           .size(44.dp)
           .clip(CircleShape)
-          .background(Candy.Sky.copy(alpha = 0.18f)),
+          .background(Candy.Terracotta.copy(alpha = 0.18f)),
         contentAlignment = Alignment.Center,
       ) {
         Text(
           text = conversation.modelName.take(1).uppercase().ifEmpty { "B" },
           style = ClearType.BodyStrong,
-          color = Candy.Sky,
+          color = Candy.Terracotta,
           fontWeight = FontWeight.SemiBold,
         )
       }
@@ -430,7 +431,7 @@ private fun ConversationCard(
               text = middleTruncate(conversation.modelName, 26),
               style = ClearType.Label,
               softWrap = false,
-              color = Candy.Sky,
+              color = Candy.Terracotta,
               maxLines = 1,
             )
             Text(
@@ -455,7 +456,7 @@ private fun ConversationCard(
           Spacer(modifier = Modifier.height(10.dp))
           GlassPill(
             onClick = { onContinueChat(conversation) },
-            tint = Candy.Sky,
+            tint = Candy.Terracotta,
             height = 40.dp,
             modifier = Modifier.fillMaxWidth(),
           ) {

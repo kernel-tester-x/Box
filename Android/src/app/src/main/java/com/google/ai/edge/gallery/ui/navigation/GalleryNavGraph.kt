@@ -24,6 +24,7 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.EaseOutExpo
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -99,30 +100,23 @@ private const val ROUTE_MODEL = "route_model"
 private const val ROUTE_BENCHMARK = "benchmark"
 private const val ROUTE_MODEL_MANAGER = "model_manager"
 private const val ROUTE_CHAT_HISTORY = "chat_history"
-private const val ENTER_ANIMATION_DURATION_MS = 360
-private val ENTER_ANIMATION_EASING = EaseOutExpo
-private const val ENTER_ANIMATION_DELAY_MS = 0
-
-private const val EXIT_ANIMATION_DURATION_MS = 300
-private val EXIT_ANIMATION_EASING = EaseOutExpo
+private const val ENTER_ANIMATION_DURATION_MS = 420
+private val SILKY_EASING = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
+private const val EXIT_ANIMATION_DURATION_MS = 380
 
 private fun enterTween(): FiniteAnimationSpec<IntOffset> {
-  return tween(
-    ENTER_ANIMATION_DURATION_MS,
-    easing = ENTER_ANIMATION_EASING,
-    delayMillis = ENTER_ANIMATION_DELAY_MS,
-  )
+  return tween(ENTER_ANIMATION_DURATION_MS, easing = SILKY_EASING)
 }
 
 private fun exitTween(): FiniteAnimationSpec<IntOffset> {
-  return tween(EXIT_ANIMATION_DURATION_MS, easing = EXIT_ANIMATION_EASING)
+  return tween(EXIT_ANIMATION_DURATION_MS, easing = SILKY_EASING)
 }
 
 private fun AnimatedContentTransitionScope<*>.slideEnter(): EnterTransition {
   return slideIntoContainer(
     animationSpec = enterTween(),
     towards = AnimatedContentTransitionScope.SlideDirection.Left,
-    initialOffset = { (it * 0.28f).toInt() },
+    initialOffset = { it },
   ) + fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing))
 }
 
@@ -130,56 +124,56 @@ private fun AnimatedContentTransitionScope<*>.slideExit(): ExitTransition {
   return slideOutOfContainer(
     animationSpec = exitTween(),
     towards = AnimatedContentTransitionScope.SlideDirection.Right,
-    targetOffset = { (it * 0.28f).toInt() },
-  ) + fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing))
+    targetOffset = { it },
+  ) + fadeOut(animationSpec = tween(240, easing = FastOutSlowInEasing))
 }
 
 private fun AnimatedContentTransitionScope<*>.depthExit(): ExitTransition {
   return slideOutOfContainer(
-    animationSpec = exitTween(),
+    animationSpec = enterTween(),
     towards = AnimatedContentTransitionScope.SlideDirection.Left,
-    targetOffset = { (it * 0.14f).toInt() },
-  ) + fadeOut(animationSpec = tween(200, easing = FastOutSlowInEasing)) +
-    scaleOut(targetScale = 0.96f, animationSpec = tween(260, easing = EaseOutExpo))
+    targetOffset = { (it * 0.28f).toInt() },
+  ) + fadeOut(animationSpec = tween(300, easing = FastOutSlowInEasing)) +
+    scaleOut(targetScale = 0.94f, animationSpec = tween(ENTER_ANIMATION_DURATION_MS, easing = SILKY_EASING))
 }
 
 private fun AnimatedContentTransitionScope<*>.depthPopEnter(): EnterTransition {
   return slideIntoContainer(
-    animationSpec = enterTween(),
-    towards = AnimatedContentTransitionScope.SlideDirection.Right,
-    initialOffset = { (it * 0.14f).toInt() },
-  ) + fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
-    scaleIn(initialScale = 0.96f, animationSpec = tween(280, easing = EaseOutExpo))
-}
-
-private fun AnimatedContentTransitionScope<*>.slideUpEnter(): EnterTransition {
-  return slideIntoContainer(
-    animationSpec = enterTween(),
-    towards = AnimatedContentTransitionScope.SlideDirection.Up,
-  )
-}
-
-private fun AnimatedContentTransitionScope<*>.slideDownExit(): ExitTransition {
-  return slideOutOfContainer(
     animationSpec = exitTween(),
-    towards = AnimatedContentTransitionScope.SlideDirection.Down,
-  )
+    towards = AnimatedContentTransitionScope.SlideDirection.Right,
+    initialOffset = { (it * 0.28f).toInt() },
+  ) + fadeIn(animationSpec = tween(260, easing = FastOutSlowInEasing)) +
+    scaleIn(initialScale = 0.94f, animationSpec = tween(EXIT_ANIMATION_DURATION_MS, easing = SILKY_EASING))
+}
+
+private fun AnimatedContentTransitionScope<*>.sheetBackdropExit(): ExitTransition {
+  return fadeOut(animationSpec = tween(300, easing = FastOutSlowInEasing)) +
+    scaleOut(targetScale = 0.93f, animationSpec = tween(420, easing = SILKY_EASING))
+}
+
+private fun AnimatedContentTransitionScope<*>.sheetBackdropPopEnter(): EnterTransition {
+  return fadeIn(animationSpec = tween(280, easing = FastOutSlowInEasing)) +
+    scaleIn(initialScale = 0.93f, animationSpec = tween(380, easing = SILKY_EASING))
 }
 
 private fun AnimatedContentTransitionScope<*>.sheetEnter(): EnterTransition {
   return slideIntoContainer(
-    animationSpec = tween(320, easing = EaseOutExpo),
+    animationSpec = tween(440, easing = SILKY_EASING),
     towards = AnimatedContentTransitionScope.SlideDirection.Up,
-    initialOffset = { it / 5 },
+    initialOffset = { it },
   ) + fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing))
 }
 
 private fun AnimatedContentTransitionScope<*>.sheetExit(): ExitTransition {
   return slideOutOfContainer(
-    animationSpec = tween(280, easing = EaseOutExpo),
+    animationSpec = tween(380, easing = SILKY_EASING),
     towards = AnimatedContentTransitionScope.SlideDirection.Down,
-    targetOffset = { it / 5 },
-  ) + fadeOut(animationSpec = tween(200, easing = FastOutSlowInEasing))
+    targetOffset = { it },
+  ) + fadeOut(animationSpec = tween(240, easing = FastOutSlowInEasing))
+}
+
+private fun isSheetRoute(route: String?): Boolean {
+  return route == ROUTE_CHAT_HISTORY || route?.startsWith(ROUTE_MODEL_MANAGER) == true
 }
 
 /** Navigation routes. */
@@ -228,8 +222,12 @@ fun GalleryNavHost(
     // Home screen.
     composable(
       route = ROUTE_HOMESCREEN,
-      exitTransition = { depthExit() },
-      popEnterTransition = { depthPopEnter() },
+      exitTransition = {
+        if (isSheetRoute(targetState.destination.route)) sheetBackdropExit() else depthExit()
+      },
+      popEnterTransition = {
+        if (isSheetRoute(initialState.destination.route)) sheetBackdropPopEnter() else depthPopEnter()
+      },
     ) {
       Box(modifier = modifier.fillMaxSize()) {
         HomeScreen(
@@ -407,27 +405,18 @@ fun GalleryNavHost(
       arguments = listOf(
         navArgument("startImport") { type = NavType.BoolType; defaultValue = false }
       ),
-      enterTransition = {
-        if (
-          initialState.destination.route?.startsWith(ROUTE_BENCHMARK) == true ||
-            initialState.destination.route?.startsWith(ROUTE_MODEL) == true
-        ) {
-          fadeIn(animationSpec = tween(200))
-        } else {
-          sheetEnter()
-        }
-      },
+      enterTransition = { sheetEnter() },
       exitTransition = {
         if (
           targetState.destination.route?.startsWith(ROUTE_BENCHMARK) == true ||
             targetState.destination.route?.startsWith(ROUTE_MODEL) == true
         ) {
-          fadeOut(animationSpec = tween(180))
+          depthExit()
         } else {
           sheetExit()
         }
       },
-      popEnterTransition = { fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) },
+      popEnterTransition = { depthPopEnter() },
       popExitTransition = { sheetExit() },
     ) { backStackEntry ->
       val startImport = backStackEntry.arguments?.getBoolean("startImport") ?: false

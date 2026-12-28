@@ -146,41 +146,11 @@ fun ModelList(
 
   val listState = rememberLazyListState()
 
-  val taskIconProgress =
-    if (!enableAnimation) 1f
-    else
-      rememberDelayedAnimationProgress(
-        initialDelay = ANIMATION_INIT_DELAY,
-        animationDurationMs = TASK_ICON_ANIMATION_DURATION,
-        animationLabel = "task icon",
-      )
-
-  val taskLabelProgress =
-    if (!enableAnimation) 1f
-    else
-      rememberDelayedAnimationProgress(
-        initialDelay = ANIMATION_INIT_DELAY + 300,
-        animationDurationMs = TASK_ICON_ANIMATION_DURATION,
-        animationLabel = "task label",
-      )
-
-  val descriptionProgress =
-    if (!enableAnimation) 1f
-    else
-      rememberDelayedAnimationProgress(
-        initialDelay = ANIMATION_INIT_DELAY + TASK_DESCRIPTION_SECTION_ANIMATION_START,
-        animationDurationMs = DEFAULT_ANIMATION_DURATION,
-        animationLabel = "description",
-      )
-
-  val modelListProgress =
-    if (!enableAnimation) 1f
-    else
-      rememberDelayedAnimationProgress(
-        initialDelay = ANIMATION_INIT_DELAY + MODEL_LIST_ANIMATION_START,
-        animationDurationMs = DEFAULT_ANIMATION_DURATION,
-        animationLabel = "model_list",
-      )
+  // Unified immediate entrance — eliminates the 1-second half-clipped title/empty list glitch
+  val taskIconProgress = 1f
+  val taskLabelProgress = 1f
+  val descriptionProgress = 1f
+  val modelListProgress = 1f
   val modelItemExpandedStates = remember { mutableStateMapOf<String, Boolean>() }
 
   val context = LocalContext.current
@@ -360,8 +330,7 @@ fun ModelList(
           modifier =
             Modifier.fillMaxWidth()
               .padding(bottom = 6.dp)
-              .pressable(
-                onClick = {
+              .pressable(onClick = {
                   val intent =
                     Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                       addCategory(Intent.CATEGORY_OPENABLE)
@@ -370,8 +339,6 @@ fun ModelList(
                     }
                   filePickerLauncher.launch(intent)
                 },
-                shape = importShape,
-                lightweight = true,
               )
               .clip(importShape)
               .background(importWash)
