@@ -128,14 +128,14 @@ private val LightTones =
  */
 private val DarkTones =
   mapOf(
-    Tone.Sage to CardTone(Color(0xFF232220), Color(0xFF1B1A18), InkDark, Color(0xFFD97757)),
-    Tone.Paper to CardTone(Color(0xFF242321), Color(0xFF1C1B19), InkDark, Color(0xFFE09172)),
-    Tone.Lavender to CardTone(Color(0xFF22211F), Color(0xFF1A1917), InkDark, Color(0xFFD97757)),
-    Tone.Butter to CardTone(Color(0xFF23221F), Color(0xFF1B1A18), InkDark, Color(0xFFD4976C)),
-    Tone.Orchid to CardTone(Color(0xFF232120), Color(0xFF1B1A18), InkDark, Color(0xFFD97757)),
-    Tone.Blush to CardTone(Color(0xFF242220), Color(0xFF1C1A18), InkDark, Color(0xFFE08A68)),
-    Tone.Sky to CardTone(Color(0xFF222120), Color(0xFF1A1918), InkDark, Color(0xFFD97757)),
-    Tone.Peach to CardTone(Color(0xFF24221F), Color(0xFF1C1B18), InkDark, Color(0xFFE09172)),
+    Tone.Sage to CardTone(Color(0xFF1E1E1C), Color(0xFF161614), InkDark, Color(0xFFD97757)),
+    Tone.Paper to CardTone(Color(0xFF1F1F1D), Color(0xFF171715), InkDark, Color(0xFFE09172)),
+    Tone.Lavender to CardTone(Color(0xFF1D1D1B), Color(0xFF151513), InkDark, Color(0xFFD97757)),
+    Tone.Butter to CardTone(Color(0xFF1E1E1B), Color(0xFF161614), InkDark, Color(0xFFD4976C)),
+    Tone.Orchid to CardTone(Color(0xFF1E1C1B), Color(0xFF161514), InkDark, Color(0xFFD97757)),
+    Tone.Blush to CardTone(Color(0xFF1F1D1C), Color(0xFF171514), InkDark, Color(0xFFE08A68)),
+    Tone.Sky to CardTone(Color(0xFF1D1D1B), Color(0xFF151514), InkDark, Color(0xFFD97757)),
+    Tone.Peach to CardTone(Color(0xFF1F1D1B), Color(0xFF171614), InkDark, Color(0xFFE09172)),
   )
 
 val LightClear =
@@ -167,27 +167,27 @@ val LightClear =
 val DarkClear =
   ClearColors(
     dark = true,
-    // Claude Warm Obsidian: deep editorial charcoal with whisper-soft warm terracotta ambient light
-    wall = listOf(Color(0xFF141413), Color(0xFF181715), Color(0xFF141413)),
+    // Claude Near-Black Charcoal: deep #0E0E0D/#141413 canvas with ultra-subtle terracotta warmth
+    wall = listOf(Color(0xFF0E0E0D), Color(0xFF141413), Color(0xFF0E0E0D)),
     blooms =
       listOf(
-        Color(0xFF3A2820) to 0.16f,
-        Color(0xFF2C241E) to 0.14f,
-        Color(0xFF332924) to 0.10f,
-        Color(0xFF241F1C) to 0.12f,
-        Color(0xFFF4F3EE) to 0.03f,
+        Color(0xFF3A261D) to 0.07f,
+        Color(0xFF261E19) to 0.06f,
+        Color(0xFF2D211B) to 0.05f,
+        Color(0xFF1E1916) to 0.05f,
+        Color(0xFFF4F3EE) to 0.02f,
       ),
     hero = InkDark,
-    heroGlow = Color(0xFF000000).copy(alpha = 0.28f),
+    heroGlow = Color(0xFF000000).copy(alpha = 0.35f),
     ink = InkDark,
     inkSoft = Color(0xFF9E9D96),
     inkFaint = Color(0xFF6E6D67),
-    line = Color(0xFFF4F3EE).copy(alpha = 0.05f),
-    glass = Color(0xFFF4F3EE).copy(alpha = 0.07f),
-    rim = Color(0xFFF4F3EE).copy(alpha = 0.06f),
-    frost = Color(0xFF1E1D1B).copy(alpha = 0.94f),
-    desk = Color(0xFF141413),
-    capsule = Color(0xFF22211F).copy(alpha = 0.80f),
+    line = Color(0xFFF4F3EE).copy(alpha = 0.07f),
+    glass = Color(0xFFF4F3EE).copy(alpha = 0.06f),
+    rim = Color(0xFFF4F3EE).copy(alpha = 0.08f),
+    frost = Color(0xFF1A1A18).copy(alpha = 0.96f),
+    desk = Color(0xFF0E0E0D),
+    capsule = Color(0xFF1E1E1C).copy(alpha = 0.88f),
     tones = DarkTones,
   )
 
@@ -417,8 +417,8 @@ fun ClearTheme(
   val colors =
     remember(base, cleanAppearance) {
       if (cleanAppearance) {
-        val paper = if (dark) Color(0xFF22211F) else Color.White
-        val canvas = if (dark) Color(0xFF141413) else Color(0xFFF5F2EC)
+        val paper = if (dark) Color(0xFF1A1A18) else Color.White
+        val canvas = if (dark) Color(0xFF0E0E0D) else Color(0xFFF5F2EC)
         val neutral = CardTone(paper, paper, base.ink, base.tone(Tone.Paper).accent)
         base.copy(
           clean = true,

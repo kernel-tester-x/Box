@@ -147,29 +147,28 @@ private fun AnimatedContentTransitionScope<*>.depthPopEnter(): EnterTransition {
 }
 
 private fun AnimatedContentTransitionScope<*>.sheetBackdropExit(): ExitTransition {
-  return fadeOut(animationSpec = tween(300, easing = FastOutSlowInEasing)) +
-    scaleOut(targetScale = 0.93f, animationSpec = tween(420, easing = SILKY_EASING))
+  return scaleOut(targetScale = 0.94f, animationSpec = tween(380, easing = SILKY_EASING))
 }
 
 private fun AnimatedContentTransitionScope<*>.sheetBackdropPopEnter(): EnterTransition {
-  return fadeIn(animationSpec = tween(280, easing = FastOutSlowInEasing)) +
-    scaleIn(initialScale = 0.93f, animationSpec = tween(380, easing = SILKY_EASING))
+  return scaleIn(initialScale = 0.94f, animationSpec = tween(360, easing = SILKY_EASING)) +
+    fadeIn(animationSpec = tween(180, easing = FastOutSlowInEasing))
 }
 
 private fun AnimatedContentTransitionScope<*>.sheetEnter(): EnterTransition {
   return slideIntoContainer(
-    animationSpec = tween(440, easing = SILKY_EASING),
+    animationSpec = tween(400, easing = SILKY_EASING),
     towards = AnimatedContentTransitionScope.SlideDirection.Up,
     initialOffset = { it },
-  ) + fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing))
+  )
 }
 
 private fun AnimatedContentTransitionScope<*>.sheetExit(): ExitTransition {
   return slideOutOfContainer(
-    animationSpec = tween(380, easing = SILKY_EASING),
+    animationSpec = tween(360, easing = SILKY_EASING),
     towards = AnimatedContentTransitionScope.SlideDirection.Down,
     targetOffset = { it },
-  ) + fadeOut(animationSpec = tween(240, easing = FastOutSlowInEasing))
+  )
 }
 
 private fun isSheetRoute(route: String?): Boolean {

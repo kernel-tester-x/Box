@@ -172,7 +172,7 @@ fun SettingsDialog(
         },
       shape = RoundedCornerShape(30.dp),
       colors = CardDefaults.cardColors(
-        containerColor = if (c.dark) Color(0xFF141826) else Color(0xFFF6F8FC),
+        containerColor = c.solidPanel,
       ),
       border = BorderStroke(
         width = 0.75.dp,
@@ -204,7 +204,7 @@ fun SettingsDialog(
             Text(
               "RUST CORE · ARTEFACT GLASS",
               style = telemetryPillStyle,
-              color = Candy.Sky,
+              color = Candy.Terracotta,
             )
           }
         }
@@ -227,7 +227,7 @@ fun SettingsDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
               ) {
-                GlassPill(onClick = {}, tint = Candy.Sky, height = 40.dp, onLongClick = {}) {
+                GlassPill(onClick = {}, tint = Candy.Terracotta, height = 40.dp, onLongClick = {}) {
                   Text("Press me", style = ClearType.BodyStrong, color = Color.White, maxLines = 1, softWrap = false)
                 }
                 GlassCircle(onClick = {}, size = 40.dp, onLongClick = {}) {
@@ -355,7 +355,7 @@ fun SettingsDialog(
               title = "Reduce transparency",
               subtitle = "Use crisp solid surfaces instead of refractive Liquid Glass.",
               checked = ThemeSettings.reducedTransparency.value,
-              accent = Candy.Sky,
+              accent = Candy.Terracotta,
               onChange = { ThemeSettings.reducedTransparency.value = it },
             )
 
@@ -559,7 +559,7 @@ fun SettingsDialog(
             title = "Allow screenshots",
             subtitle = "Allow the app to appear in screenshots and screen recordings. Off by default for privacy.",
             checked = screenshotsEnabled.value,
-            accent = Candy.Sky,
+            accent = Candy.Terracotta,
             onChange = {
               AppLockManager.setScreenshotsEnabled(context, it)
               screenshotsEnabled.value = it
