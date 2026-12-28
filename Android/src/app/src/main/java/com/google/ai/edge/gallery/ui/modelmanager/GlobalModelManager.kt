@@ -277,7 +277,7 @@ fun GlobalModelManager(
             modifier =
               Modifier.fillMaxWidth()
                 .padding(bottom = 4.dp)
-                .pressable(onClick = { showImportModelSheet = true })
+                .pressable(onClick = { showImportModelSheet = true }, shape = importShape, lightweight = true)
                 .clip(importShape)
                 .background(importWash)
                 .border(
@@ -340,7 +340,7 @@ fun GlobalModelManager(
           }
         }
 
-        items(builtInModels, key = { it.name }) { model ->
+        items(builtInModels, key = { it.name }, contentType = { "model_item" }) { model ->
           val expanded = modelItemExpandedStates.getOrDefault(model.name, false)
           ModelItem(
             model = model,
@@ -365,7 +365,7 @@ fun GlobalModelManager(
             )
           }
         }
-        items(importedModels, key = { "imported_${it.name}" }) { model ->
+        items(importedModels, key = { "imported_${it.name}" }, contentType = { "model_item" }) { model ->
           ModelItem(
             model = model,
             task = null,
@@ -402,6 +402,8 @@ fun GlobalModelManager(
     ModalBottomSheet(
       onDismissRequest = { showTaskSelectorBottomSheet = false },
       sheetState = sheetState,
+      containerColor = c.desk,
+      contentColor = c.ink,
     ) {
       Column(
         modifier = Modifier.padding(bottom = 16.dp),

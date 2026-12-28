@@ -39,6 +39,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,10 +85,14 @@ fun ModelItem(
   showBenchmarkButton: Boolean = false,
   onExpanded: (Boolean) -> Unit = {},
 ) {
-  val modelManagerUiState by modelManagerViewModel.uiState.collectAsState()
-  val downloadStatus by remember(model.name) {
-    derivedStateOf { modelManagerUiState.modelDownloadStatus[model.name] }
+  val downloadStatusFlow = remember(model.name, modelManagerViewModel) {
+    modelManagerViewModel.uiState
+      .map { it.modelDownloadStatus[model.name] }
+      .distinctUntilChanged()
   }
+  val downloadStatus by downloadStatusFlow.collectAsState(
+    initial = modelManagerViewModel.uiState.value.modelDownloadStatus[model.name]
+  )
 
   val isBestOverall = remember(model.name, task?.id) {
     model.bestForTaskIds.contains(task?.id ?: "")
@@ -128,6 +134,8 @@ fun ModelItem(
             onModelClicked(model)
           }
         },
+        shape = cardShape,
+        lightweight = true,
       )
     } else {
       boxModifier

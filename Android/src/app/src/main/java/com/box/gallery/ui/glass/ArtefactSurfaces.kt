@@ -23,6 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -178,10 +179,12 @@ fun Modifier.pressable(
   role: Role = Role.Button,
   enabled: Boolean = true,
   feel: Feel? = Feel.Tap,
+  shape: Shape? = null,
+  lightweight: Boolean = false,
 ): Modifier {
   val source = remember { MutableInteractionSource() }
   val haptics = LocalHaptics.current
-  if (solidGlass || !enabled) {
+  if (solidGlass || !enabled || lightweight) {
     val jelly = rememberJellyPress(source, pressedScale)
     return graphicsLayer {
       scaleX = jelly.scale
@@ -206,7 +209,7 @@ fun Modifier.pressable(
     )
   }
   val scope = rememberCoroutineScope()
-  val highlight = remember(scope) { InteractiveHighlight(scope, longPressExpand = false) }
+  val highlight = remember(scope, shape) { InteractiveHighlight(scope, longPressExpand = false, shape = shape) }
   return graphicsLayer {
     liquidPressTransform(highlight)
   }.focusRing(source).combinedClickable(
@@ -278,47 +281,52 @@ fun Modifier.cardPaint(
 ): Modifier {
   if (clear.clean) return clip(CardShape).background(clear.solidPanel)
   val dark = clear.dark
-  val easedCardStops = arrayOf(
-    0.00f to tone.top,
-    0.25f to lerp(tone.top, tone.bottom, 0.16f),
-    0.50f to lerp(tone.top, tone.bottom, 0.50f),
-    0.75f to lerp(tone.top, tone.bottom, 0.84f),
-    1.00f to tone.bottom,
-  )
   val glowPeak = if (dark) 0.11f else 0.32f
+  val borderBrush = remember(dark) {
+    Brush.verticalGradient(
+      listOf(
+        Color.White.copy(alpha = if (dark) 0.18f else 0.6f),
+        Color.White.copy(alpha = 0.05f),
+      )
+    )
+  }
   return shadow(
-    elevation = if (dark) 12.dp else 10.dp,
+    elevation = 8.dp,
     shape = CardShape,
-    ambientColor = tone.accent.copy(alpha = if (dark) 0.42f else 0.26f),
-    spotColor = tone.accent.copy(alpha = if (dark) 0.50f else 0.32f),
+    ambientColor = tone.accent.copy(alpha = if (dark) 0.36f else 0.24f),
+    spotColor = tone.accent.copy(alpha = if (dark) 0.44f else 0.30f),
   )
     .clip(CardShape)
-    .drawBehind {
-      drawRect(Brush.verticalGradient(colorStops = easedCardStops))
+    .drawWithCache {
+      val verticalBrush = Brush.verticalGradient(
+        colorStops = arrayOf(
+          0.00f to tone.top,
+          0.25f to lerp(tone.top, tone.bottom, 0.16f),
+          0.50f to lerp(tone.top, tone.bottom, 0.50f),
+          0.75f to lerp(tone.top, tone.bottom, 0.84f),
+          1.00f to tone.bottom,
+        )
+      )
       val center = Offset(glow.x * size.width, glow.y * size.height)
       val rad = size.maxDimension * 0.75f
-      drawCircle(
-        Brush.radialGradient(
-          colorStops = arrayOf(
-            0.00f to Color.White.copy(alpha = glowPeak),
-            0.28f to Color.White.copy(alpha = glowPeak * 0.70f),
-            0.58f to Color.White.copy(alpha = glowPeak * 0.30f),
-            0.84f to Color.White.copy(alpha = glowPeak * 0.08f),
-            1.00f to Color.Transparent,
-          ),
-          center = center,
-          radius = rad,
+      val radialBrush = Brush.radialGradient(
+        colorStops = arrayOf(
+          0.00f to Color.White.copy(alpha = glowPeak),
+          0.28f to Color.White.copy(alpha = glowPeak * 0.70f),
+          0.58f to Color.White.copy(alpha = glowPeak * 0.30f),
+          0.84f to Color.White.copy(alpha = glowPeak * 0.08f),
+          1.00f to Color.Transparent,
         ),
-        radius = rad,
         center = center,
+        radius = rad,
       )
-      if (tint.alpha > 0f) drawRect(tint)
+      onDrawBehind {
+        drawRect(verticalBrush)
+        drawCircle(radialBrush, radius = rad, center = center)
+        if (tint.alpha > 0f) drawRect(tint)
+      }
     }
-    .border(
-      1.dp,
-      Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.18f else 0.6f), Color.White.copy(alpha = 0.05f))),
-      CardShape,
-    )
+    .border(1.dp, borderBrush, CardShape)
 }
 
 /** Staggered Artefact card entrance animation on the eased drawer curve. */

@@ -87,7 +87,7 @@ private fun Modifier.glassControl(
       drawRect(if (accent.isSpecified) accent.compositeOver(panel) else panel)
       if (surface.isSpecified) drawRect(surface)
       fill?.invoke()?.let { drawRect(it) }
-    }.pressable(onClick, onLongClick, feel = tap)
+    }.pressable(onClick, onLongClick, feel = tap, shape = shape)
       .then(if (label == null) Modifier else Modifier.semantics { contentDescription = label })
   }
   val around = rememberSurroundLuminance()
@@ -95,11 +95,12 @@ private fun Modifier.glassControl(
   val haptics = LocalHaptics.current
   val currentHaptics by rememberUpdatedState(haptics)
   val hasLongClick by rememberUpdatedState(onLongClick != null)
-  val highlight = remember(scope, bloom) {
+  val highlight = remember(scope, bloom, shape) {
     InteractiveHighlight(
       scope,
       longPressExpand = bloom,
       onLongPressExpand = { if (!hasLongClick) currentHaptics?.play(Feel.Bloom) },
+      shape = shape,
     )
   }
   val overlays = LocalGlassOverlayHost.current
@@ -198,7 +199,7 @@ fun Modifier.glassBar(
   }
   val backdrop = LocalBackdrop.current
   val scope = rememberCoroutineScope()
-  val highlight = remember(scope) { InteractiveHighlight(scope) }
+  val highlight = remember(scope, shape) { InteractiveHighlight(scope, shape = shape) }
   val around = rememberSurroundLuminance()
   val style = if (around != null) GlassSettings.style.adaptiveBase else GlassSettings.style
   val currentEdge by rememberUpdatedState(edge)
@@ -351,7 +352,7 @@ fun BarGlyphButton(
   content: @Composable () -> Unit,
 ) {
   Box(
-    modifier.size(size).clip(CircleShape).pressable(onClick, enabled = enabled, pressedScale = 0.88f).semantics { contentDescription = label },
+    modifier.size(size).clip(CircleShape).pressable(onClick, enabled = enabled, pressedScale = 0.88f, shape = CircleShape).semantics { contentDescription = label },
     contentAlignment = Alignment.Center,
   ) { content() }
 }

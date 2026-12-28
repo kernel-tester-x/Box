@@ -96,6 +96,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.box.gallery.ui.glass.BarGlyphButton
+import com.box.gallery.ui.glass.CardShape
 import com.box.gallery.ui.glass.ChromeCapsule
 import com.box.gallery.ui.glass.DeskChip
 import com.box.gallery.ui.glass.Feel
@@ -524,7 +525,7 @@ private fun ArtefactTaskBentoCard(
       .fillMaxWidth()
       .height(if (tall) 186.dp else 168.dp)
       .riseIn(index)
-      .pressable(onClick = onClick, pressedScale = 0.96f)
+      .pressable(onClick = onClick, pressedScale = 0.96f, shape = CardShape)
       .cardPaint(tone)
       .clipToBounds()
       .semantics { contentDescription = cbTask },
@@ -653,7 +654,7 @@ private fun ArtefactCreateDock(
         .size(46.dp)
         .clip(CircleShape)
         .background(if (c.dark) Color(0xFFF4F3EE) else Color(0xFF191816))
-        .pressable(onClick = onNewChatClicked, pressedScale = 0.90f, feel = Feel.Confirm)
+        .pressable(onClick = onNewChatClicked, pressedScale = 0.90f, feel = Feel.Confirm, shape = CircleShape)
         .semantics { contentDescription = "New chat" },
       contentAlignment = Alignment.Center,
     ) {

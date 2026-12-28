@@ -119,7 +119,7 @@ fun ChatHistoryScreen(
           )
         },
         navigationIcon = {
-          GlassBackButton(onBack = navigateUp, label = "Back")
+          GlassBackButton(onBack = navigateUp, label = "Back", immediate = true)
         },
         actions = {
           if (conversations.isNotEmpty()) {
@@ -377,7 +377,7 @@ private fun ConversationCard(
   WashPanel(
     modifier = Modifier
       .fillMaxWidth()
-      .pressable(onClick = onClick, pressedScale = 0.97f),
+      .pressable(onClick = onClick, pressedScale = 0.97f, shape = RoundedRectangle(24.dp), lightweight = true),
     shape = RoundedRectangle(24.dp),
   ) {
     Row(
