@@ -28,6 +28,11 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -110,6 +115,7 @@ class InteractiveHighlight(
   val position: (size: Size, offset: Offset) -> Offset = { _, offset -> offset },
   private val longPressExpand: Boolean = false,
   private val onLongPressExpand: (() -> Unit)? = null,
+  private val shape: Shape? = null,
 ) {
   private val pressInSpec get() = spring(MotionSettings.damping(0.66f), MotionSettings.stiffness(620f), 0.001f)
   private val pressOutSpec get() = spring(MotionSettings.damping(0.5f), MotionSettings.stiffness(380f), 0.001f)
@@ -142,25 +148,47 @@ class InteractiveHighlight(
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) PressGlow.create() else null
   }
 
+  private var cachedClipPath: Path? = null
+  private var cachedClipSize: Size = Size.Unspecified
+  private var cachedClipDir: LayoutDirection? = null
+
   val modifier: Modifier =
     Modifier.drawWithContent {
       val progress = glowAnim.value.fastCoerceIn(0f, 1f)
       val bloom = bloomGlowAnim.value.fastCoerceIn(0f, 1f)
       if (progress > 0f || bloom > 0f) {
-        val s = shader
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && s != null) {
-          drawRect(Color.White.copy(0.08f * progress + 0.05f * bloom), blendMode = BlendMode.Plus)
-          val p = position(size, positionAnim.value)
-          PressGlow.update(
-            s,
-            size,
-            Color.White.copy(0.15f * progress + 0.10f * bloom).toArgb(),
-            size.minDimension * (1.5f + 0.5f * bloom),
-            Offset(p.x.fastCoerceIn(0f, size.width), p.y.fastCoerceIn(0f, size.height)),
-          )
-          drawRect(ShaderBrush(s), blendMode = BlendMode.Plus)
+        val drawGlow: () -> Unit = {
+          val s = shader
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && s != null) {
+            drawRect(Color.White.copy(0.08f * progress + 0.05f * bloom), blendMode = BlendMode.Plus)
+            val p = position(size, positionAnim.value)
+            PressGlow.update(
+              s,
+              size,
+              Color.White.copy(0.15f * progress + 0.10f * bloom).toArgb(),
+              size.minDimension * (1.5f + 0.5f * bloom),
+              Offset(p.x.fastCoerceIn(0f, size.width), p.y.fastCoerceIn(0f, size.height)),
+            )
+            drawRect(ShaderBrush(s), blendMode = BlendMode.Plus)
+          } else {
+            drawRect(Color.White.copy(0.25f * progress), blendMode = BlendMode.Plus)
+          }
+        }
+        val clipShape = shape
+        if (clipShape != null) {
+          val path =
+            if (cachedClipPath != null && cachedClipSize == size && cachedClipDir == layoutDirection) {
+              cachedClipPath!!
+            } else {
+              Path().apply { addOutline(clipShape.createOutline(size, layoutDirection, this@drawWithContent)) }.also {
+                cachedClipPath = it
+                cachedClipSize = size
+                cachedClipDir = layoutDirection
+              }
+            }
+          clipPath(path) { drawGlow() }
         } else {
-          drawRect(Color.White.copy(0.25f * progress), blendMode = BlendMode.Plus)
+          drawGlow()
         }
       }
       drawContent()
