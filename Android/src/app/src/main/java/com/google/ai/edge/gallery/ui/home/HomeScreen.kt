@@ -237,8 +237,9 @@ fun HomeScreen(
           Column(
             modifier = Modifier
               .fillMaxSize()
-              .verticalScroll(rememberScrollState())
-              .statusBarsPadding(),
+              .statusBarsPadding()
+              .clipToBounds()
+              .verticalScroll(rememberScrollState()),
           ) {
             // 1. Clean Desk Header (Rust pill + Settings circle — no redundant 4-dot drawer)
             ArtefactDeskHeader(

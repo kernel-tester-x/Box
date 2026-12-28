@@ -87,6 +87,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -212,7 +213,7 @@ fun ConfigDialog(
 
         AnimatedContent(
           targetState = selectedTabIndex,
-          modifier = Modifier.weight(1f, fill = false),
+          modifier = Modifier.weight(1f, fill = false).clipToBounds(),
           transitionSpec = {
             val forward = targetState > initialState
             (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { if (forward) it / 6 else -it / 6 }) togetherWith
