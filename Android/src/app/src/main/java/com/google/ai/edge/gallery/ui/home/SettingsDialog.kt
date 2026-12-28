@@ -847,6 +847,7 @@ private fun InAppUpdateCard() {
   var statusText by remember { mutableStateOf("Tap to check for smart delta patches") }
   var availableUpdate by remember { mutableStateOf<BoxReleaseUpdate?>(null) }
   var preparedApk by remember { mutableStateOf<File?>(null) }
+  val isOffline by OfflineMode.isEnabled.collectAsState()
 
   GlassCard(
     modifier = Modifier.fillMaxWidth(),
@@ -948,6 +949,10 @@ private fun InAppUpdateCard() {
             GlassPill(
               onClick = {
                 if (isChecking || isDownloading) return@GlassPill
+                if (isOffline) {
+                  statusText = "Offline mode is on — disable it below to check updates."
+                  return@GlassPill
+                }
                 isChecking = true
                 statusText = "Checking GitHub Releases…"
                 scope.launch {
