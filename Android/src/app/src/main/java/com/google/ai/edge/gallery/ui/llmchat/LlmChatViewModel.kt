@@ -466,6 +466,7 @@ open class LlmChatViewModelBase() : ChatViewModel() {
       removeLastMessage(model = model)
     }
     setInProgress(false)
+    setPreparing(false)
     model.runtimeHelper.stopResponse(model)
     Log.d(TAG, "Done stopping response")
   }

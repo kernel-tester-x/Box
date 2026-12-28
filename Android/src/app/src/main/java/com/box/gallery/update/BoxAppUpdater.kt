@@ -50,6 +50,10 @@ private class SourceHashMismatchException : Exception("Installed APK hash does n
 object BoxAppUpdater {
   private const val LATEST_RELEASE_API =
     "https://api.github.com/repos/kernel-tester-x/Box/releases/latest"
+  private const val LATEST_RELEASE_WEB =
+    "https://github.com/kernel-tester-x/Box/releases/latest"
+  private const val RELEASE_DOWNLOAD_BASE =
+    "https://github.com/kernel-tester-x/Box/releases/download"
   private const val USER_AGENT = "Box-Android-Updater"
   private const val MAGIC = "BOXP1"
   private const val OP_EOF = 0
@@ -68,76 +72,165 @@ object BoxAppUpdater {
 
   suspend fun checkForUpdate(currentVersion: String): UpdateCheckResult =
     withContext(Dispatchers.IO) {
-      try {
-        val currentTag = if (currentVersion.startsWith("v")) currentVersion else "v$currentVersion"
-        val conn =
-          (URL(LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
+      val currentTag = if (currentVersion.startsWith("v")) currentVersion else "v$currentVersion"
+      val apiResult = checkViaGitHubApi(currentTag)
+      if (apiResult !is UpdateCheckResult.Error) {
+        return@withContext apiResult
+      }
+      // Fallback when api.github.com is unreachable or rate-limited on mobile carriers
+      val webResult = checkViaWebRedirect(currentTag)
+      if (webResult !is UpdateCheckResult.Error) {
+        return@withContext webResult
+      }
+      UpdateCheckResult.Error("Couldn't reach GitHub — check connection and try again.")
+    }
+
+  private fun checkViaGitHubApi(currentTag: String): UpdateCheckResult {
+    return try {
+      val conn =
+        (URL(LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
+          requestMethod = "GET"
+          connectTimeout = 8_000
+          readTimeout = 8_000
+          setRequestProperty("Accept", "application/vnd.github+json")
+          setRequestProperty("User-Agent", USER_AGENT)
+        }
+      val code = conn.responseCode
+      if (code !in 200..299) {
+        conn.disconnect()
+        return UpdateCheckResult.Error("GitHub returned HTTP $code")
+      }
+      val body = conn.inputStream.bufferedReader().use { it.readText() }
+      conn.disconnect()
+
+      val json = JSONObject(body)
+      val latestTag = json.optString("tag_name", "").trim()
+      if (latestTag.isEmpty()) {
+        return UpdateCheckResult.Error("No release tag found")
+      }
+      if (latestTag.equals(currentTag, ignoreCase = true)) {
+        return UpdateCheckResult.UpToDate(currentTag)
+      }
+
+      val expectedPatchName = "Box-patch-${currentTag}-to-${latestTag}.boxpatch"
+      val expectedApkName = "Box-${latestTag}-arm64-v8a.apk"
+      var patchUrl: String? = null
+      var patchSize = 0L
+      var apkUrl: String? = null
+      var apkSize = 0L
+
+      val assets = json.optJSONArray("assets")
+      if (assets != null) {
+        for (i in 0 until assets.length()) {
+          val asset = assets.optJSONObject(i) ?: continue
+          val name = asset.optString("name", "")
+          val url = asset.optString("browser_download_url", "")
+          val size = asset.optLong("size", 0L)
+          if (name == expectedPatchName && url.isNotBlank()) {
+            patchUrl = url
+            patchSize = size
+          } else if (name == expectedApkName && url.isNotBlank()) {
+            apkUrl = url
+            apkSize = size
+          } else if (apkUrl == null && name.endsWith(".apk") && url.isNotBlank()) {
+            apkUrl = url
+            apkSize = size
+          }
+        }
+      }
+
+      val finalApkUrl = apkUrl
+        ?: return UpdateCheckResult.Error("No APK asset found in $latestTag")
+
+      UpdateCheckResult.Available(
+        BoxReleaseUpdate(
+          latestTag = latestTag,
+          patchUrl = patchUrl,
+          patchSizeBytes = patchSize,
+          fullApkUrl = finalApkUrl,
+          fullApkSizeBytes = apkSize,
+        )
+      )
+    } catch (e: Exception) {
+      UpdateCheckResult.Error(e.message ?: "Network error checking updates")
+    }
+  }
+
+  private fun checkViaWebRedirect(currentTag: String): UpdateCheckResult {
+    return try {
+      val conn =
+        (URL(LATEST_RELEASE_WEB).openConnection() as HttpURLConnection).apply {
+          requestMethod = "HEAD"
+          instanceFollowRedirects = false
+          connectTimeout = 8_000
+          readTimeout = 8_000
+          setRequestProperty("User-Agent", USER_AGENT)
+        }
+      val status = conn.responseCode
+      val location = conn.getHeaderField("Location").orEmpty()
+      conn.disconnect()
+      if (status !in 300..399 || !location.contains("/releases/tag/")) {
+        return UpdateCheckResult.Error("Could not resolve latest release tag")
+      }
+      val latestTag = location.substringAfter("/releases/tag/").substringBefore("?").trim()
+      if (latestTag.isEmpty()) {
+        return UpdateCheckResult.Error("Empty release tag")
+      }
+      if (latestTag.equals(currentTag, ignoreCase = true)) {
+        return UpdateCheckResult.UpToDate(currentTag)
+      }
+
+      val patchCandidate = "$RELEASE_DOWNLOAD_BASE/$latestTag/Box-patch-${currentTag}-to-${latestTag}.boxpatch"
+      val apkCandidate = "$RELEASE_DOWNLOAD_BASE/$latestTag/Box-${latestTag}-arm64-v8a.apk"
+      val patchSize = probeAssetSize(patchCandidate)
+      val apkSize = probeAssetSize(apkCandidate)
+      if (apkSize <= 0L && patchSize <= 0L) {
+        return UpdateCheckResult.Error("Release assets not ready yet")
+      }
+
+      UpdateCheckResult.Available(
+        BoxReleaseUpdate(
+          latestTag = latestTag,
+          patchUrl = if (patchSize > 0L) patchCandidate else null,
+          patchSizeBytes = patchSize.coerceAtLeast(0L),
+          fullApkUrl = apkCandidate,
+          fullApkSizeBytes = apkSize.coerceAtLeast(0L),
+        )
+      )
+    } catch (e: Exception) {
+      UpdateCheckResult.Error(e.message ?: "Fallback update check failed")
+    }
+  }
+
+  private fun probeAssetSize(urlString: String): Long {
+    return try {
+      var currentUrl = urlString
+      for (hop in 0 until 5) {
+        val c =
+          (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+            requestMethod = "HEAD"
+            instanceFollowRedirects = false
             connectTimeout = 8_000
             readTimeout = 8_000
-            setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("User-Agent", USER_AGENT)
           }
-        val code = conn.responseCode
-        if (code !in 200..299) {
-          conn.disconnect()
-          return@withContext UpdateCheckResult.Error("GitHub returned HTTP $code")
+        val status = c.responseCode
+        if (status in 300..399) {
+          val loc = c.getHeaderField("Location")
+          c.disconnect()
+          if (loc.isNullOrBlank()) return -1L
+          currentUrl = URL(URL(currentUrl), loc).toString()
+          continue
         }
-        val body = conn.inputStream.bufferedReader().use { it.readText() }
-        conn.disconnect()
-
-        val json = JSONObject(body)
-        val latestTag = json.optString("tag_name", "").trim()
-        if (latestTag.isEmpty()) {
-          return@withContext UpdateCheckResult.Error("No release tag found")
-        }
-        if (latestTag.equals(currentTag, ignoreCase = true)) {
-          return@withContext UpdateCheckResult.UpToDate(currentTag)
-        }
-
-        val expectedPatchName = "Box-patch-${currentTag}-to-${latestTag}.boxpatch"
-        val expectedApkName = "Box-${latestTag}-arm64-v8a.apk"
-        var patchUrl: String? = null
-        var patchSize = 0L
-        var apkUrl: String? = null
-        var apkSize = 0L
-
-        val assets = json.optJSONArray("assets")
-        if (assets != null) {
-          for (i in 0 until assets.length()) {
-            val asset = assets.optJSONObject(i) ?: continue
-            val name = asset.optString("name", "")
-            val url = asset.optString("browser_download_url", "")
-            val size = asset.optLong("size", 0L)
-            if (name == expectedPatchName && url.isNotBlank()) {
-              patchUrl = url
-              patchSize = size
-            } else if (name == expectedApkName && url.isNotBlank()) {
-              apkUrl = url
-              apkSize = size
-            } else if (apkUrl == null && name.endsWith(".apk") && url.isNotBlank()) {
-              apkUrl = url
-              apkSize = size
-            }
-          }
-        }
-
-        val finalApkUrl = apkUrl
-          ?: return@withContext UpdateCheckResult.Error("No APK asset found in $latestTag")
-
-        UpdateCheckResult.Available(
-          BoxReleaseUpdate(
-            latestTag = latestTag,
-            patchUrl = patchUrl,
-            patchSizeBytes = patchSize,
-            fullApkUrl = finalApkUrl,
-            fullApkSizeBytes = apkSize,
-          )
-        )
-      } catch (e: Exception) {
-        UpdateCheckResult.Error(e.message ?: "Network error checking updates")
+        val len = c.contentLengthLong
+        c.disconnect()
+        return if (status in 200..299 && len > 0L) len else -1L
       }
+      -1L
+    } catch (_: Exception) {
+      -1L
     }
+  }
 
   suspend fun downloadAndPrepareApk(
     context: Context,
