@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build_box_debug:
-    name: Build Rust Engine (UniFFI) + Box Release APK
+    name: Build Rust Engine (UniFFI) + Box Debug APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository with native submodules
@@ -73,6 +73,11 @@ jobs:
           cargo test -p box-engine --lib --locked
           cargo ndk -t arm64-v8a --platform 35 -o ../Android/src/app/src/main/jniLibs \
             build --release --locked -p box-engine --lib
+          find ../Android/src/app/src/main/jniLibs/arm64-v8a -maxdepth 1 -type f \
+            -name 'lib*.so' ! -name 'libbox_engine.so' ! -name 'lib*litert*' ! -name 'lib*qnn*' \
+            ! -name 'lib*Qnn*' ! -name 'lib*tflite*' ! -name 'lib*tensorflow*' ! -name 'lib*ggml*' \
+            ! -name 'lib*llama*' ! -name 'lib*whisper*' ! -name 'lib*sd*' ! -name 'lib*stable*' \
+            -print
           READELF="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
           "$READELF" -lW ../Android/src/app/src/main/jniLibs/arm64-v8a/libbox_engine.so | grep -E "LOAD|Align"
           cargo run --locked -p box-engine-bindgen -- generate \
@@ -80,7 +85,6 @@ jobs:
             --language kotlin \
             --no-format \
             --out-dir ../Android/src/app/src/main/java
-
       - name: Cache Android debug keystore for in-place upgrades
         uses: actions/cache@v4
         with:
@@ -93,6 +97,7 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace
           ls -lh app/build/outputs/apk/release/*.apk
+          unzip -l app/build/outputs/apk/release/*.apk | grep -E "libbox_engine\.so|libsmollm\.so|libwhisper|libstable|libsqlcipher" || true
           unzip -l app/build/outputs/apk/release/*.apk | grep -q "lib/arm64-v8a/libbox_engine.so"
 
       - name: Publish Direct APK & Smart In-App Delta Patch to GitHub Releases
@@ -104,15 +109,10 @@ jobs:
           APK_NAME="Box-${TAG}-arm64-v8a.apk"
           cp Android/src/app/build/outputs/apk/release/app-release.apk "${APK_NAME}"
           APK_SIZE=$(stat -c%s "${APK_NAME}")
+          echo "Built ${APK_NAME}: $((APK_SIZE / 1048576)) MB"
+
           ASSETS=("${APK_NAME}")
-          PREV_TAG=$(gh release list --limit 10 --json tagName -q '.[].tagName' | grep -v "^${TAG}$" | head -n 1 || true)
-          if [ -n "${PREV_TAG}" ]; then
-            PREV_APK="Box-${PREV_TAG}-arm64-v8a.apk"
-            if gh release download "${PREV_TAG}" --pattern "${PREV_APK}" --output "${PREV_APK}" 2>/dev/null; then
-              PATCH_NAME="Box-patch-${PREV_TAG}-to-${TAG}.boxpatch"
-              python3 scripts/make_boxpatch.py "${PREV_APK}" "${APK_NAME}" "${PATCH_NAME}"
-              PATCH_SIZE=$(stat -c%s "${PATCH_NAME}")
-                        PREV_TAGS=$(gh release list --limit 10 --json tagName -q '.[].tagName' | grep -v "^${TAG}$" | head -n 5 || true)
+          PREV_TAGS=$(gh release list --limit 10 --json tagName -q '.[].tagName' | grep -v "^${TAG}$" | head -n 5 || true)
           for PREV_TAG in ${PREV_TAGS}; do
             PREV_APK="Box-${PREV_TAG}-arm64-v8a.apk"
             if gh release download "${PREV_TAG}" --pattern "${PREV_APK}" --output "${PREV_APK}" 2>/dev/null; then
@@ -127,6 +127,12 @@ jobs:
               rm -f "${PREV_APK}"
             fi
           done
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${ASSETS[@]}" --clobber
+          else
+            gh release create "${TAG}" "${ASSETS[@]}" --title "Box ${TAG}" --latest
+          fi
 
       - name: Upload Release APK artifact
         uses: actions/upload-artifact@v4
