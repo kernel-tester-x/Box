@@ -286,11 +286,7 @@ pub fn audio_synthesize_wav(prompt: &str, duration_secs: f32, sample_rate: u32) 
         if plan.fire {
             let n = rng.next_f32();
             fire_lp = fire_lp * 0.975 + n * 0.025;
-            let crackle = if rng.next_unit() > 0.9975 {
-                rng.next_f32() * 0.58
-            } else {
-                0.0
-            };
+            let crackle = if rng.next_unit() > 0.9975 { rng.next_f32() * 0.58 } else { 0.0 };
             l += fire_lp * 0.85 + crackle * 0.8;
             r += fire_lp * 0.82 + crackle * 0.45;
         }
@@ -366,11 +362,7 @@ pub fn audio_synthesize_wav(prompt: &str, duration_secs: f32, sample_rate: u32) 
             let kick = (TAU * kick_freq * bt).sin() * (-bt * 9.5).exp() * 0.48;
             // Crisp off-beat hi-hat
             let ht = (t + beat_sec * 0.5) % beat_sec;
-            let hat = if ht < 0.045 {
-                rng.next_f32() * (-ht * 75.0).exp() * 0.16
-            } else {
-                0.0
-            };
+            let hat = if ht < 0.045 { rng.next_f32() * (-ht * 75.0).exp() * 0.16 } else { 0.0 };
             l += kick + hat * 0.85;
             r += kick + hat * 1.15;
         }
@@ -391,12 +383,8 @@ pub fn audio_synthesize_wav(prompt: &str, duration_secs: f32, sample_rate: u32) 
         // 12. Focus / Space Binaural Drone
         if plan.drone {
             let f0 = chord_freqs[0] * 0.75;
-            let dl = (TAU * f0 * t).sin() * 0.28
-                + (TAU * f0 * 1.5 * t).sin() * 0.18
-                + (TAU * f0 * 2.0 * t).sin() * 0.12;
-            let dr = (TAU * (f0 + 1.5) * t).sin() * 0.28
-                + (TAU * (f0 * 1.5 + 0.8) * t).sin() * 0.18
-                + (TAU * (f0 * 2.0 + 1.2) * t).sin() * 0.12;
+            let dl = (TAU * f0 * t).sin() * 0.28 + (TAU * f0 * 1.5 * t).sin() * 0.18 + (TAU * f0 * 2.0 * t).sin() * 0.12;
+            let dr = (TAU * (f0 + 1.5) * t).sin() * 0.28 + (TAU * (f0 * 1.5 + 0.8) * t).sin() * 0.18 + (TAU * (f0 * 2.0 + 1.2) * t).sin() * 0.12;
             l += dl * 0.75;
             r += dr * 0.75;
         }
@@ -448,11 +436,7 @@ pub fn audio_synthesize_wav(prompt: &str, duration_secs: f32, sample_rate: u32) 
         // 17. Realistic Heartbeat (lub-dub)
         if plan.heartbeat {
             let cycle = t % 0.92;
-            let lub = if cycle < 0.14 {
-                (TAU * 58.0 * cycle).sin() * (-cycle * 24.0).exp() * 0.68
-            } else {
-                0.0
-            };
+            let lub = if cycle < 0.14 { (TAU * 58.0 * cycle).sin() * (-cycle * 24.0).exp() * 0.68 } else { 0.0 };
             let dub = if (0.20..0.34).contains(&cycle) {
                 let dt = cycle - 0.20;
                 (TAU * 72.0 * dt).sin() * (-dt * 28.0).exp() * 0.48
@@ -469,9 +453,7 @@ pub fn audio_synthesize_wav(prompt: &str, duration_secs: f32, sample_rate: u32) 
             let phase = i % step.max(1);
             if phase < 90 {
                 let dt = phase as f32 / sr as f32;
-                let click = (rng.next_f32() * 0.6 + (TAU * 2800.0 * dt).sin() * 0.4)
-                    * (-dt * 180.0).exp()
-                    * 0.42;
+                let click = (rng.next_f32() * 0.6 + (TAU * 2800.0 * dt).sin() * 0.4) * (-dt * 180.0).exp() * 0.42;
                 l += click;
                 r += click * 0.92;
             }
@@ -480,11 +462,7 @@ pub fn audio_synthesize_wav(prompt: &str, duration_secs: f32, sample_rate: u32) 
         // 19. Vinyl crackle / tape warmth
         if plan.vinyl {
             let hiss = rng.next_f32() * 0.014;
-            let pop = if rng.next_unit() > 0.9988 {
-                rng.next_f32() * 0.30
-            } else {
-                0.0
-            };
+            let pop = if rng.next_unit() > 0.9988 { rng.next_f32() * 0.30 } else { 0.0 };
             l += hiss + pop;
             r += hiss + pop * 0.7;
         }
@@ -512,10 +490,8 @@ pub fn audio_synthesize_wav(prompt: &str, duration_secs: f32, sample_rate: u32) 
 
     let fade_len = (sr as f32 * 0.12).min(num_samples as f32 * 0.20).max(1.0);
     for i in 0..num_samples {
-        let rev_l = if i >= d1 { out_r[i - d1] * 0.36 } else { 0.0 }
-            + if i >= d2 { out_l[i - d2] * 0.24 } else { 0.0 };
-        let rev_r = if i >= d1 { out_l[i - d1] * 0.36 } else { 0.0 }
-            + if i >= d2 { out_r[i - d2] * 0.24 } else { 0.0 };
+        let rev_l = if i >= d1 { out_r[i - d1] * 0.36 } else { 0.0 } + if i >= d2 { out_l[i - d2] * 0.24 } else { 0.0 };
+        let rev_r = if i >= d1 { out_l[i - d1] * 0.36 } else { 0.0 } + if i >= d2 { out_r[i - d2] * 0.24 } else { 0.0 };
 
         let fade_in = (i as f32 / fade_len).clamp(0.0, 1.0);
         let fade_out = ((num_samples - 1 - i) as f32 / fade_len).clamp(0.0, 1.0);

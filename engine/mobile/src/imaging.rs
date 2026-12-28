@@ -397,9 +397,7 @@ pub fn image_upscale_rgba(rgba: &[u8], width: u32, height: u32, scale: u32) -> V
             let inv_norm = 1.0 / (1.0 + 4.0 * wt);
 
             for ch in 0..3 {
-                let val = (up[c_idx + ch]
-                    + wt * (up[n_idx + ch] + up[s_idx + ch] + up[w_idx + ch] + up[e_idx + ch]))
-                    * inv_norm;
+                let val = (up[c_idx + ch] + wt * (up[n_idx + ch] + up[s_idx + ch] + up[w_idx + ch] + up[e_idx + ch])) * inv_norm;
                 out[c_idx + ch] = clamp_u8(val);
             }
             out[c_idx + 3] = clamp_u8(up[c_idx + 3]);
@@ -428,9 +426,7 @@ pub fn image_flatten_doc_rgba(rgba: &[u8], width: u32, height: u32, contrast: f3
     let mut dark_pixels = 0usize;
     let mut luma_sum = 0.0f64;
     for i in 0..n {
-        let l = 0.2126 * rgba[i * 4] as f32
-            + 0.7152 * rgba[i * 4 + 1] as f32
-            + 0.0722 * rgba[i * 4 + 2] as f32;
+        let l = 0.2126 * rgba[i * 4] as f32 + 0.7152 * rgba[i * 4 + 1] as f32 + 0.0722 * rgba[i * 4 + 2] as f32;
         luma[i] = l;
         luma_sum += l as f64;
         if l < 96.0 {
