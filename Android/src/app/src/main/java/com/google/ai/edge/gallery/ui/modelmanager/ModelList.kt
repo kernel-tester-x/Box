@@ -360,7 +360,8 @@ fun ModelList(
           modifier =
             Modifier.fillMaxWidth()
               .padding(bottom = 6.dp)
-              .pressable(onClick = {
+              .pressable(
+                onClick = {
                   val intent =
                     Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                       addCategory(Intent.CATEGORY_OPENABLE)
@@ -369,6 +370,8 @@ fun ModelList(
                     }
                   filePickerLauncher.launch(intent)
                 },
+                shape = importShape,
+                lightweight = true,
               )
               .clip(importShape)
               .background(importWash)
@@ -431,7 +434,7 @@ fun ModelList(
         }
 
       // List of models within a task.
-      items(items = models, key = { it.name }) { model ->
+      items(items = models, key = { it.name }, contentType = { "model_item" }) { model ->
         val expanded = modelItemExpandedStates.getOrDefault(model.name, null)
         ModelItem(
           model = model,
@@ -468,7 +471,7 @@ fun ModelList(
       }
 
       // List of imported models within a task.
-      items(items = importedModels, key = { it.name }) { model ->
+      items(items = importedModels, key = { it.name }, contentType = { "model_item" }) { model ->
         Box {
           ModelItem(
             model = model,
