@@ -270,7 +270,7 @@ fun DocumentQaScreen(modifier: Modifier = Modifier) {
                 feel(Feel.Confirm)
               }
             },
-            tint = if (c.dark) Color(0xFF334155) else Color(0xFF0F172A),
+            tint = if (c.dark) Color(0xFFD97757) else Color(0xFF1A1A18),
             modifier = Modifier.weight(1.25f),
           ) {
             Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))

@@ -242,7 +242,7 @@ fun TextToSpeechScreen(modifier: Modifier = Modifier) {
               isSpeaking = true
               feel(Feel.Confirm)
             },
-            tint = if (c.dark) Color(0xFF334155) else Color(0xFF0F172A),
+            tint = if (c.dark) Color(0xFFD97757) else Color(0xFF1A1A18),
             modifier = Modifier.weight(1.2f),
           ) {
             Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -451,7 +451,7 @@ fun SoundGenScreen(modifier: Modifier = Modifier) {
                 generating = false
               }
             },
-            tint = if (c.dark) Color(0xFF334155) else Color(0xFF0F172A),
+            tint = if (c.dark) Color(0xFFD97757) else Color(0xFF1A1A18),
             modifier = Modifier.weight(1.3f),
           ) {
             if (generating) {
@@ -720,7 +720,7 @@ fun LiveTranslatorScreen(modifier: Modifier = Modifier) {
               }
               feel(Feel.Confirm)
             },
-            tint = if (c.dark) Color(0xFF334155) else Color(0xFF0F172A),
+            tint = if (c.dark) Color(0xFFD97757) else Color(0xFF1A1A18),
             modifier = Modifier.weight(1.1f),
           ) {
             Icon(

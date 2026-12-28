@@ -521,7 +521,7 @@ fun RustImageStudioScreen(
 
             GlassPill(
               onClick = { runKernel() },
-              tint = if (c.dark) Color(0xFF334155) else Color(0xFF0F172A),
+              tint = if (c.dark) Color(0xFFD97757) else Color(0xFF1A1A18),
               modifier = Modifier.weight(1.35f),
             ) {
               Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(17.dp))
