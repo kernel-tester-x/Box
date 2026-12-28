@@ -59,7 +59,7 @@ object LlamaCppModelHelper : LlmModelHelper {
         val maxContext = model.getIntConfigValue(
             key = ConfigKeys.MAX_TOKENS,
             defaultValue = 4096,
-        ).coerceIn(1024, 8192).toLong()
+        ).coerceIn(2048, 8192).toLong()
 
         val params = SmolLM.InferenceParams(
             temperature = temperature,
@@ -153,6 +153,9 @@ object LlamaCppModelHelper : LlmModelHelper {
             query = input,
             onToken = { partialResponse ->
                 resultListener(partialResponse, false, null)
+            },
+            onThinkingToken = { thinkingDelta ->
+                resultListener("", false, thinkingDelta)
             },
             onComplete = { result ->
                 // Send the final delta (empty string) with done=true

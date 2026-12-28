@@ -120,7 +120,15 @@ LLMInference::getContextSizeUsed() const {
 
 void
 LLMInference::startCompletion(const char *query) {
+    // Always reset KV cache before feeding the full formatted conversation prompt
+    // so multi-turn chats and cancelled turns never duplicate tokens or overflow n_ctx.
+    llama_memory_clear(llama_get_memory(_ctx), true);
     if (!_storeChats) {
+        for (llama_chat_message &message : _messages) {
+            free(const_cast<char *>(message.role));
+            free(const_cast<char *>(message.content));
+        }
+        _messages.clear();
         _formattedMessages.clear();
         _formattedMessages = std::vector<char>(llama_n_ctx(_ctx));
     }
@@ -128,13 +136,8 @@ LLMInference::startCompletion(const char *query) {
     _responseNumTokens = 0;
     _response.clear();
     _cacheResponseTokens.clear();
-    
-    std::string queryString(query);
-    if (queryString.find("<turn|") != std::string::npos || queryString.find("<start_of_turn>") != std::string::npos) {
-         _promptTokens = common_tokenize(llama_model_get_vocab(_model), queryString, true, true);
-    } else {
-        addChatMessage(query, "user");
 
+    auto formatMessages = [&]() -> std::string {
         int new_len = llama_chat_apply_template(
             _chatTemplate,
             _messages.data(),
@@ -154,25 +157,51 @@ LLMInference::startCompletion(const char *query) {
                 _formattedMessages.size()
             );
         }
-        
-        if (new_len < 0) {
-            LOGe("llama_chat_apply_template() failed, using fallback formatting");
-            std::stringstream fallback;
+        if (new_len >= 0) {
+            return std::string(_formattedMessages.begin(), _formattedMessages.begin() + new_len);
+        }
+        // Fallback when model uses a Jinja2 template not built into llama_chat_apply_template
+        // (e.g. Qwen3 / Qwen3.5). Prefer ChatML if the template uses <|im_start|>.
+        bool useChatMl = (_chatTemplate != nullptr && strstr(_chatTemplate, "<|im_start|>") != nullptr);
+        LOGe("llama_chat_apply_template() returned %d, using %s fallback",
+             new_len, useChatMl ? "ChatML" : "plain");
+        std::stringstream fallback;
+        if (useChatMl) {
+            for (auto &msg : _messages) {
+                fallback << "<|im_start|>" << msg.role << "\n" << msg.content << "<|im_end|>\n";
+            }
+            fallback << "<|im_start|>" << _assistantRole << "\n";
+        } else {
             for (auto &msg : _messages) {
                 fallback << msg.role << ": " << msg.content << "\n";
             }
             fallback << _assistantRole << ":";
-            std::string prompt = fallback.str();
-            _promptTokens = common_tokenize(llama_model_get_vocab(_model), prompt, true, true);
-        } else {
-            std::string prompt(_formattedMessages.begin(), _formattedMessages.begin() + new_len);
+        }
+        return fallback.str();
+    };
+
+    std::string queryString(query);
+    if (queryString.find("<turn|") != std::string::npos || queryString.find("<start_of_turn>") != std::string::npos) {
+        _promptTokens = common_tokenize(llama_model_get_vocab(_model), queryString, true, true);
+    } else {
+        addChatMessage(query, "user");
+        std::string prompt = formatMessages();
+        _promptTokens = common_tokenize(llama_model_get_vocab(_model), prompt, true, true);
+
+        // Trim oldest non-system history if prompt approaches n_ctx so generation always has room.
+        uint32_t maxPromptTokens = llama_n_ctx(_ctx) > 64 ? llama_n_ctx(_ctx) - 64 : llama_n_ctx(_ctx);
+        while (_promptTokens.size() > maxPromptTokens && _messages.size() > 1) {
+            size_t dropIdx = (strcmp(_messages[0].role, "system") == 0 && _messages.size() > 2) ? 1 : 0;
+            free(const_cast<char *>(_messages[dropIdx].role));
+            free(const_cast<char *>(_messages[dropIdx].content));
+            _messages.erase(_messages.begin() + dropIdx);
+            prompt = formatMessages();
             _promptTokens = common_tokenize(llama_model_get_vocab(_model), prompt, true, true);
         }
     }
 
-    _batch = new llama_batch();
-    _batch->token = _promptTokens.data();
-    _batch->n_tokens = _promptTokens.size();
+    delete _batch;
+    _batch = new llama_batch(llama_batch_get_one(_promptTokens.data(), (int32_t)_promptTokens.size()));
 }
 
 bool
@@ -214,19 +243,20 @@ LLMInference::completionLoop() {
     }
 
     auto start = ggml_time_us();
-    if (llama_decode(_ctx, *_batch) < 0) {
+    if (llama_decode(_ctx, *_batch) != 0) {
         throw std::runtime_error("llama_decode() failed");
     }
 
     _currToken = llama_sampler_sample(_sampler, _ctx, -1);
-    
+
     // Check if token is EOG or if the text so far contains stop markers
     bool is_eog = llama_vocab_is_eog(llama_model_get_vocab(_model), _currToken);
-    
+
     std::string piece = common_token_to_piece(_ctx, _currToken, true);
-    
+
     // Check for stop sequences in the cumulative response
     static const std::vector<std::string> stop_sequences = {
+        "<|im_end|>", "<|endoftext|>", "<|eot_id|>",
         "<turn|", "<|turn_end|>", "<turn_end|>", "<start_of_turn>", "<end_of_turn>", "###", "System instruction:"
     };
 
@@ -239,7 +269,9 @@ LLMInference::completionLoop() {
     }
 
     if (is_eog) {
-        addChatMessage(strdup(_response.data()), "assistant");
+        if (_storeChats && !_response.empty()) {
+            addChatMessage(_response.c_str(), "assistant");
+        }
         _response.clear();
         return "[EOG]";
     }
@@ -249,8 +281,7 @@ LLMInference::completionLoop() {
     _responseNumTokens += 1;
     _cacheResponseTokens += piece;
 
-    _batch->token = &_currToken;
-    _batch->n_tokens = 1;
+    *_batch = llama_batch_get_one(&_currToken, 1);
 
     if (_isValidUtf8(_cacheResponseTokens.c_str())) {
         _response += _cacheResponseTokens;

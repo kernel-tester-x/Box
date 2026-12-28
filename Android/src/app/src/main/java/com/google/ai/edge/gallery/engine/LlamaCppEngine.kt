@@ -66,7 +66,7 @@ class LlamaCppEngine {
         stateLock.withLock {
             loadJob?.cancel()
 
-            loadJob = CoroutineScope(Dispatchers.Default).launch {
+            loadJob = CoroutineScope(Dispatchers.IO).launch {
                 try {
                     instance.load(modelPath, params)
 
@@ -121,7 +121,7 @@ class LlamaCppEngine {
             generationJob?.cancel()
             isGenerating = false
 
-            CoroutineScope(Dispatchers.Default).launch {
+            CoroutineScope(Dispatchers.IO).launch {
                 try {
                     // Close and reopen — this clears the KV cache and message history
                     // but the OS keeps model pages in memory so reload is fast
@@ -148,6 +148,7 @@ class LlamaCppEngine {
     fun generateResponse(
         query: String,
         onToken: (String) -> Unit,
+        onThinkingToken: (String) -> Unit = {},
         onComplete: (GenerationResult) -> Unit,
         onCancelled: () -> Unit,
         onError: (Exception) -> Unit,
@@ -160,11 +161,12 @@ class LlamaCppEngine {
 
             generationJob?.cancel()
 
-            generationJob = CoroutineScope(Dispatchers.Default).launch {
+            generationJob = CoroutineScope(Dispatchers.IO).launch {
                 try {
                     isGenerating = true
                     var fullResponse = ""
                     var lastDisplayed = ""
+                    var lastThinkingDisplayed = ""
 
                     var shouldStop = false
 
@@ -182,8 +184,18 @@ class LlamaCppEngine {
                                     return@collect
                                 }
 
-                                // Send only the NEW portion (delta) so the ViewModel can append
-                                // correctly. Sending the full string caused "hello hello hello..."
+                                // Stream <think>...</think> tokens live so reasoning models (e.g. Qwen3.5)
+                                // immediately show progress instead of appearing stuck on a loading spinner.
+                                val thinkingNow = extractThinkingContent(fullResponse)
+                                if (thinkingNow.length > lastThinkingDisplayed.length) {
+                                    val thinkDelta = thinkingNow.substring(lastThinkingDisplayed.length)
+                                    lastThinkingDisplayed = thinkingNow
+                                    if (thinkDelta.isNotEmpty()) {
+                                        withContext(Dispatchers.Main) { onThinkingToken(thinkDelta) }
+                                    }
+                                }
+
+                                // Send only the NEW visible portion (delta) so the ViewModel appends cleanly.
                                 val displayResponse = cleanModelOutput(fullResponse, isFinal = false)
                                 val delta = if (displayResponse.length > lastDisplayed.length) {
                                     displayResponse.substring(lastDisplayed.length)
@@ -196,7 +208,19 @@ class LlamaCppEngine {
                             }
                     }
 
-                    val finalResponse = cleanModelOutput(fullResponse, isFinal = true).ifBlank {
+                    val finalClean = cleanModelOutput(fullResponse, isFinal = true)
+                    if (finalClean.length > lastDisplayed.length) {
+                        val tail = finalClean.substring(lastDisplayed.length)
+                        lastDisplayed = finalClean
+                        if (tail.isNotEmpty()) {
+                            withContext(Dispatchers.Main) { onToken(tail) }
+                        }
+                    } else if (lastDisplayed.isEmpty() && lastThinkingDisplayed.isEmpty()) {
+                        val fallback = if (fullResponse.isNotBlank()) "(No visible content produced)" else "(Empty response)"
+                        withContext(Dispatchers.Main) { onToken(fallback) }
+                    }
+
+                    val finalResponse = finalClean.ifBlank {
                         if (fullResponse.isNotBlank()) "(No visible content produced)" else "(Empty response)"
                     }
 
@@ -220,6 +244,15 @@ class LlamaCppEngine {
                 }
             }
         }
+    }
+
+    private fun extractThinkingContent(raw: String): String {
+        val openIdx = raw.indexOf("<think>")
+        if (openIdx < 0) return ""
+        val afterOpen = openIdx + "<think>".length
+        val closeIdx = raw.indexOf("</think>", afterOpen)
+        val inner = if (closeIdx >= 0) raw.substring(afterOpen, closeIdx) else raw.substring(afterOpen)
+        return inner.trimStart('\r', '\n')
     }
 
     private fun cleanModelOutput(raw: String, isFinal: Boolean): String =

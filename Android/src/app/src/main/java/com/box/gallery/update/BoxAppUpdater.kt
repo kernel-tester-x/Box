@@ -2,9 +2,9 @@ package com.box.gallery.update
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import java.io.BufferedInputStream
@@ -73,8 +73,8 @@ object BoxAppUpdater {
         val conn =
           (URL(LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 15_000
-            readTimeout = 15_000
+            connectTimeout = 8_000
+            readTimeout = 8_000
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("User-Agent", USER_AGENT)
           }
