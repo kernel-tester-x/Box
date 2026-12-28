@@ -908,6 +908,10 @@ private fun InAppUpdateCard() {
               }
             GlassPill(
               onClick = {
+                if (isOffline) {
+                  statusText = "Offline mode is on — disable it below to download updates."
+                  return@GlassPill
+                }
                 isDownloading = true
                 progress = 0f
                 scope.launch {
