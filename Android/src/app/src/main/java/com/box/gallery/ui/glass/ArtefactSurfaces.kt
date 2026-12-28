@@ -1,6 +1,7 @@
 package com.box.gallery.ui.glass
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -329,20 +330,23 @@ fun Modifier.cardPaint(
     .border(1.dp, borderBrush, CardShape)
 }
 
-/** Staggered Artefact card entrance animation on the eased drawer curve. */
+/** Staggered spring card entrance tuned for 120 Hz without offscreen buffer churn. */
 @Composable
 fun Modifier.riseIn(index: Int, active: Boolean = true): Modifier {
   val p = remember { Animatable(if (active) 0f else 1f) }
   LaunchedEffect(Unit) {
     if (p.value >= 1f) return@LaunchedEffect
-    kotlinx.coroutines.delay(35L * index.coerceAtMost(8))
-    p.animateTo(1f, tween(520, easing = Fluid.Ease))
+    kotlinx.coroutines.delay(28L * index.coerceAtMost(6))
+    p.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 460f, visibilityThreshold = 0.001f))
   }
   return graphicsLayer {
-    val v = p.value.coerceIn(0f, 1f)
-    translationY = (1f - v) * 28.dp.toPx()
-    alpha = v
-    compositingStrategy = if (v < 0.999f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+    val v = p.value
+    val clamped = v.coerceIn(0f, 1f)
+    val scale = 0.96f + 0.04f * clamped
+    translationY = (1f - v) * 22.dp.toPx()
+    scaleX = scale
+    scaleY = scale
+    alpha = clamped
   }
 }
 
@@ -374,4 +378,3 @@ fun Modifier.chipRowFade(): Modifier =
         blendMode = BlendMode.DstIn,
       )
     }
-    .padding(vertical = 14.dp)
