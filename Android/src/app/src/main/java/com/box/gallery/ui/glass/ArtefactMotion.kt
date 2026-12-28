@@ -26,7 +26,7 @@ data class MotionStyle(
   companion object {
     val Normal = MotionStyle()
     val Calm = MotionStyle(bounce = 0.2f, speed = 1.45f, press = 0.6f, wobble = 0f, stretch = 0.5f, bloom = 0.5f)
-    val Bouncy = MotionStyle(bounce = 0.75f, speed = 0.92f, press = 1.3f, wobble = 1.6f, stretch = 1.2f, bloom = 1.2f)
+    val Bouncy = MotionStyle(bounce = 0.60f, speed = 1.05f, press = 1.15f, wobble = 0.85f, stretch = 1.08f, bloom = 1.08f)
     val Jelly = MotionStyle(bounce = 0.95f, speed = 0.82f, press = 1.6f, wobble = 2.2f, stretch = 1.5f, bloom = 1.5f)
     val Presets = listOf(Calm, Normal, Bouncy, Jelly)
     val PresetNames = listOf("Calm", "Normal", "Bouncy", "Jelly")
@@ -141,7 +141,8 @@ object Fluid {
   fun <T> sheetLeave(): TweenSpec<T> = tween(ms(240), easing = Leave)
   fun <T> quick(): TweenSpec<T> = tween(ms(260), easing = Ease)
   fun <T> fade(): TweenSpec<T> = tween(ms(200), easing = Soft)
-  fun <T> follow(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = 520f)
+  fun <T> follow(): SpringSpec<T> = spring(dampingRatio = 0.92f, stiffness = 580f)
+  fun <T> quickSpring(): SpringSpec<T> = spring(dampingRatio = 0.82f, stiffness = 520f)
   fun <T> pressIn(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = 1800f)
   fun <T> pressOut(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = 420f)
 
