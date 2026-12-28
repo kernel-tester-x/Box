@@ -112,16 +112,21 @@ jobs:
               PATCH_NAME="Box-patch-${PREV_TAG}-to-${TAG}.boxpatch"
               python3 scripts/make_boxpatch.py "${PREV_APK}" "${APK_NAME}" "${PATCH_NAME}"
               PATCH_SIZE=$(stat -c%s "${PATCH_NAME}")
+                        PREV_TAGS=$(gh release list --limit 10 --json tagName -q '.[].tagName' | grep -v "^${TAG}$" | head -n 5 || true)
+          for PREV_TAG in ${PREV_TAGS}; do
+            PREV_APK="Box-${PREV_TAG}-arm64-v8a.apk"
+            if gh release download "${PREV_TAG}" --pattern "${PREV_APK}" --output "${PREV_APK}" 2>/dev/null; then
+              PATCH_NAME="Box-patch-${PREV_TAG}-to-${TAG}.boxpatch"
+              python3 scripts/make_boxpatch.py "${PREV_APK}" "${APK_NAME}" "${PATCH_NAME}"
+              PATCH_SIZE=$(stat -c%s "${PATCH_NAME}")
               if [ "${PATCH_SIZE}" -lt $((APK_SIZE * 75 / 100)) ]; then
                 ASSETS+=("${PATCH_NAME}")
+              else
+                echo "Skipping ${PATCH_NAME} (>= 75% of full APK)"
               fi
+              rm -f "${PREV_APK}"
             fi
-          fi
-          if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" "${ASSETS[@]}" --clobber
-          else
-            gh release create "${TAG}" "${ASSETS[@]}" --title "Box ${TAG}" --latest
-          fi
+          done
 
       - name: Upload Release APK artifact
         uses: actions/upload-artifact@v4
