@@ -100,7 +100,6 @@ import com.box.gallery.ui.glass.MotionSettings
 import com.box.gallery.ui.glass.MotionStyle
 import com.box.gallery.ui.glass.RoundedRectangle
 import com.box.gallery.ui.glass.Wallpaper
-import com.box.gallery.ui.glass.chipRowFade
 import com.box.gallery.ui.theme.AppFont
 import com.box.gallery.ui.theme.Candy
 import com.box.gallery.ui.theme.ClearAppearance
@@ -281,7 +280,7 @@ fun SettingsDialog(
             if (!ClearAppearance.clean) {
               Text("Wallpaper", style = ClearType.Label, color = c.inkSoft)
               LazyRow(
-                modifier = Modifier.fillMaxWidth().chipRowFade(),
+                modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
@@ -312,7 +311,7 @@ fun SettingsDialog(
             // Glass Style Presets (Clear / Frosted / Crystal / Lite)
             Text("Glass look", style = ClearType.Label, color = c.inkSoft)
             LazyRow(
-              modifier = Modifier.fillMaxWidth().chipRowFade(),
+              modifier = Modifier.fillMaxWidth(),
               contentPadding = PaddingValues(horizontal = 2.dp),
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -328,7 +327,7 @@ fun SettingsDialog(
             // Motion Spring Presets (Calm / Normal / Bouncy / Jelly)
             Text("Motion springs", style = ClearType.Label, color = c.inkSoft)
             LazyRow(
-              modifier = Modifier.fillMaxWidth().chipRowFade(),
+              modifier = Modifier.fillMaxWidth(),
               contentPadding = PaddingValues(horizontal = 2.dp),
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {

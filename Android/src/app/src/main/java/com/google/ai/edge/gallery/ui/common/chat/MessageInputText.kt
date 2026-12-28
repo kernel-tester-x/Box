@@ -737,7 +737,7 @@ fun MessageInputText(
               }
 
               // Right 2: bone-white circular primary button (Stop / Send arrow-up / Voice waveform)
-              if (inProgress && showStopButtonWhenInProgress && !modelInitializing && !modelPreparing) {
+              if (inProgress && showStopButtonWhenInProgress && !modelInitializing) {
                 val cdStop = stringResource(R.string.cd_stop_icon)
                 Box(
                   modifier =
