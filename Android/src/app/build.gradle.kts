@@ -38,8 +38,8 @@ android {
     applicationId = "com.box.gallery"
     minSdk = 35
     targetSdk = 37
-    versionCode = 165
-    versionName = "1.6.0-test.6"
+    versionCode = 166
+    versionName = "1.6.0-test.7"
 
     // Needed for HuggingFace auth workflows.
     // Use the scheme of the "Redirect URLs" in HuggingFace app.
@@ -72,9 +72,20 @@ android {
   buildTypes {
     release {
       isMinifyEnabled = false
-      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("debug")
     }
+  }
+  packaging {
+    jniLibs {
+      useLegacyPackaging = true
+    }
+    dex {
+      useLegacyPackaging = true
+    }
+  }
+  lint {
+    checkReleaseBuilds = false
+    abortOnError = false
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11

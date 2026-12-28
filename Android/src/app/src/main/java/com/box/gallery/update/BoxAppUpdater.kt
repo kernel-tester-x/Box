@@ -1,0 +1,390 @@
+package com.box.gallery.update
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.DataInputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.RandomAccessFile
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.zip.GZIPInputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+data class BoxReleaseUpdate(
+  val latestTag: String,
+  val patchUrl: String?,
+  val patchSizeBytes: Long,
+  val fullApkUrl: String,
+  val fullApkSizeBytes: Long,
+) {
+  val hasSmartPatch: Boolean
+    get() = !patchUrl.isNullOrBlank() && patchSizeBytes > 0L
+}
+
+sealed interface UpdateCheckResult {
+  data class UpToDate(val currentTag: String) : UpdateCheckResult
+  data class Available(val update: BoxReleaseUpdate) : UpdateCheckResult
+  data class Error(val message: String) : UpdateCheckResult
+}
+
+enum class InstallLaunchResult {
+  LAUNCHED,
+  NEEDS_UNKNOWN_SOURCES_PERMISSION,
+}
+
+private class SourceHashMismatchException : Exception("Installed APK hash does not match patch base")
+
+object BoxAppUpdater {
+  private const val LATEST_RELEASE_API =
+    "https://api.github.com/repos/kernel-tester-x/Box/releases/latest"
+  private const val USER_AGENT = "Box-Android-Updater"
+  private const val MAGIC = "BOXP1"
+  private const val OP_EOF = 0
+  private const val OP_COPY = 1
+  private const val OP_LITERAL = 2
+
+  fun formatBytes(bytes: Long): String {
+    if (bytes <= 0L) return "0 MB"
+    val mb = bytes.toDouble() / (1024.0 * 1024.0)
+    return if (mb >= 10.0) {
+      String.format(Locale.US, "%.1f MB", mb)
+    } else {
+      String.format(Locale.US, "%.2f MB", mb)
+    }
+  }
+
+  suspend fun checkForUpdate(currentVersion: String): UpdateCheckResult =
+    withContext(Dispatchers.IO) {
+      try {
+        val currentTag = if (currentVersion.startsWith("v")) currentVersion else "v$currentVersion"
+        val conn =
+          (URL(LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15_000
+            readTimeout = 15_000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", USER_AGENT)
+          }
+        val code = conn.responseCode
+        if (code !in 200..299) {
+          conn.disconnect()
+          return@withContext UpdateCheckResult.Error("GitHub returned HTTP $code")
+        }
+        val body = conn.inputStream.bufferedReader().use { it.readText() }
+        conn.disconnect()
+
+        val json = JSONObject(body)
+        val latestTag = json.optString("tag_name", "").trim()
+        if (latestTag.isEmpty()) {
+          return@withContext UpdateCheckResult.Error("No release tag found")
+        }
+        if (latestTag.equals(currentTag, ignoreCase = true)) {
+          return@withContext UpdateCheckResult.UpToDate(currentTag)
+        }
+
+        val expectedPatchName = "Box-patch-${currentTag}-to-${latestTag}.boxpatch"
+        val expectedApkName = "Box-${latestTag}-arm64-v8a.apk"
+        var patchUrl: String? = null
+        var patchSize = 0L
+        var apkUrl: String? = null
+        var apkSize = 0L
+
+        val assets = json.optJSONArray("assets")
+        if (assets != null) {
+          for (i in 0 until assets.length()) {
+            val asset = assets.optJSONObject(i) ?: continue
+            val name = asset.optString("name", "")
+            val url = asset.optString("browser_download_url", "")
+            val size = asset.optLong("size", 0L)
+            if (name == expectedPatchName && url.isNotBlank()) {
+              patchUrl = url
+              patchSize = size
+            } else if (name == expectedApkName && url.isNotBlank()) {
+              apkUrl = url
+              apkSize = size
+            } else if (apkUrl == null && name.endsWith(".apk") && url.isNotBlank()) {
+              apkUrl = url
+              apkSize = size
+            }
+          }
+        }
+
+        val finalApkUrl = apkUrl
+          ?: return@withContext UpdateCheckResult.Error("No APK asset found in $latestTag")
+
+        UpdateCheckResult.Available(
+          BoxReleaseUpdate(
+            latestTag = latestTag,
+            patchUrl = patchUrl,
+            patchSizeBytes = patchSize,
+            fullApkUrl = finalApkUrl,
+            fullApkSizeBytes = apkSize,
+          )
+        )
+      } catch (e: Exception) {
+        UpdateCheckResult.Error(e.message ?: "Network error checking updates")
+      }
+    }
+
+  suspend fun downloadAndPrepareApk(
+    context: Context,
+    update: BoxReleaseUpdate,
+    onProgress: (stage: String, fraction: Float) -> Unit,
+  ): File =
+    withContext(Dispatchers.IO) {
+      val mainHandler = Handler(Looper.getMainLooper())
+      val emitProgress: (String, Float) -> Unit = { stage, frac ->
+        mainHandler.post { onProgress(stage, frac) }
+      }
+      val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+      updatesDir.listFiles()?.forEach { it.delete() }
+
+      val targetApk = File(updatesDir, "Box-${update.latestTag}.apk")
+      val sourceApk = File(context.applicationInfo.sourceDir)
+
+      if (update.hasSmartPatch && sourceApk.exists() && sourceApk.canRead()) {
+        val patchFile = File(updatesDir, "delta.boxpatch")
+        try {
+          emitProgress("Downloading smart patch (${formatBytes(update.patchSizeBytes)})…", 0f)
+          downloadFile(
+            urlString = update.patchUrl!!,
+            dest = patchFile,
+            expectedTotal = update.patchSizeBytes,
+          ) { downloaded, total ->
+            val frac = if (total > 0L) downloaded.toFloat() / total.toFloat() else 0f
+            emitProgress(
+              "Downloading patch ${formatBytes(downloaded)} / ${formatBytes(total)}",
+              (frac * 0.70f).coerceIn(0f, 0.70f),
+            )
+          }
+
+          emitProgress("Applying patch on device…", 0.72f)
+          applyBoxPatch(
+            sourceApk = sourceApk,
+            patchFile = patchFile,
+            outApk = targetApk,
+          ) { patchFrac ->
+            emitProgress(
+              "Applying patch on device (${(patchFrac * 100).toInt()}%)…",
+              (0.72f + patchFrac * 0.28f).coerceIn(0.72f, 1f),
+            )
+          }
+          patchFile.delete()
+          emitProgress("Verified! Ready to install.", 1f)
+          return@withContext targetApk
+        } catch (_: SourceHashMismatchException) {
+          patchFile.delete()
+          targetApk.delete()
+          // Fall back cleanly to full compressed APK if installed base differs
+        } catch (e: Exception) {
+          patchFile.delete()
+          targetApk.delete()
+          throw e
+        }
+      }
+
+      // Full compressed APK fallback
+      emitProgress("Downloading ${update.latestTag} (${formatBytes(update.fullApkSizeBytes)})…", 0f)
+      downloadFile(
+        urlString = update.fullApkUrl,
+        dest = targetApk,
+        expectedTotal = update.fullApkSizeBytes,
+      ) { downloaded, total ->
+        val frac = if (total > 0L) downloaded.toFloat() / total.toFloat() else 0f
+        emitProgress(
+          "Downloading ${formatBytes(downloaded)} / ${formatBytes(total)}",
+          frac.coerceIn(0f, 1f),
+        )
+      }
+      emitProgress("Ready to install.", 1f)
+      targetApk
+    }
+
+  fun launchInstaller(context: Context, apkFile: File): InstallLaunchResult {
+    if (!context.packageManager.canRequestPackageInstalls()) {
+      val settingsIntent =
+        Intent(
+          Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+          Uri.parse("package:${context.packageName}"),
+        ).apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+      context.startActivity(settingsIntent)
+      return InstallLaunchResult.NEEDS_UNKNOWN_SOURCES_PERMISSION
+    }
+
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", apkFile)
+    val installIntent =
+      Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, "application/vnd.android.package-archive")
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+    context.startActivity(installIntent)
+    return InstallLaunchResult.LAUNCHED
+  }
+
+  private fun downloadFile(
+    urlString: String,
+    dest: File,
+    expectedTotal: Long,
+    onBytes: (downloaded: Long, total: Long) -> Unit,
+  ) {
+    var currentUrl = urlString
+    var conn: HttpURLConnection? = null
+    // Follow GitHub -> S3/CDN redirects cleanly
+    for (hop in 0 until 6) {
+      val c =
+        (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+          instanceFollowRedirects = true
+          connectTimeout = 20_000
+          readTimeout = 30_000
+          setRequestProperty("User-Agent", USER_AGENT)
+        }
+      val status = c.responseCode
+      if (status in 300..399) {
+        val loc = c.getHeaderField("Location")
+        c.disconnect()
+        if (loc.isNullOrBlank()) throw IllegalStateException("Redirect missing Location")
+        currentUrl = loc
+        continue
+      }
+      if (status !in 200..299) {
+        c.disconnect()
+        throw IllegalStateException("Download failed (HTTP $status)")
+      }
+      conn = c
+      break
+    }
+    val activeConn = conn ?: throw IllegalStateException("Too many redirects")
+    try {
+      val total =
+        if (activeConn.contentLengthLong > 0L) activeConn.contentLengthLong else expectedTotal
+      val buf = ByteArray(64 * 1024)
+      var downloaded = 0L
+      var lastEmit = 0L
+      BufferedInputStream(activeConn.inputStream, 64 * 1024).use { input ->
+        BufferedOutputStream(FileOutputStream(dest), 64 * 1024).use { output ->
+          while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            output.write(buf, 0, n)
+            downloaded += n
+            val now = System.currentTimeMillis()
+            if (now - lastEmit >= 120L || downloaded == total) {
+              lastEmit = now
+              onBytes(downloaded, total)
+            }
+          }
+          output.flush()
+        }
+      }
+    } finally {
+      activeConn.disconnect()
+    }
+  }
+
+  private fun sha256File(file: File): ByteArray {
+    val md = MessageDigest.getInstance("SHA-256")
+    val buf = ByteArray(256 * 1024)
+    FileInputStream(file).use { fis ->
+      while (true) {
+        val n = fis.read(buf)
+        if (n < 0) break
+        md.update(buf, 0, n)
+      }
+    }
+    return md.digest()
+  }
+
+  private fun applyBoxPatch(
+    sourceApk: File,
+    patchFile: File,
+    outApk: File,
+    onProgress: (Float) -> Unit,
+  ) {
+    val actualSrcSha = sha256File(sourceApk)
+    val outMd = MessageDigest.getInstance("SHA-256")
+    val buf = ByteArray(64 * 1024)
+
+    RandomAccessFile(sourceApk, "r").use { srcRaf ->
+      DataInputStream(BufferedInputStream(GZIPInputStream(FileInputStream(patchFile)), 64 * 1024))
+        .use { patchIn ->
+          val magicBytes = ByteArray(5)
+          patchIn.readFully(magicBytes)
+          if (String(magicBytes, Charsets.US_ASCII) != MAGIC) {
+            throw IllegalStateException("Invalid patch format")
+          }
+          val expectedSrcSha = ByteArray(32)
+          val expectedDstSha = ByteArray(32)
+          patchIn.readFully(expectedSrcSha)
+          patchIn.readFully(expectedDstSha)
+          if (!actualSrcSha.contentEquals(expectedSrcSha)) {
+            throw SourceHashMismatchException()
+          }
+          val expectedDstSize = patchIn.readLong()
+          var written = 0L
+          var lastEmit = 0L
+
+          BufferedOutputStream(FileOutputStream(outApk), 64 * 1024).use { out ->
+            while (true) {
+              val op = patchIn.readUnsignedByte()
+              when (op) {
+                OP_EOF -> break
+                OP_COPY -> {
+                  val srcOffset = patchIn.readLong()
+                  var remaining = patchIn.readInt()
+                  srcRaf.seek(srcOffset)
+                  while (remaining > 0) {
+                    val toRead = minOf(remaining, buf.size)
+                    srcRaf.readFully(buf, 0, toRead)
+                    out.write(buf, 0, toRead)
+                    outMd.update(buf, 0, toRead)
+                    remaining -= toRead
+                    written += toRead
+                  }
+                }
+                OP_LITERAL -> {
+                  var remaining = patchIn.readInt()
+                  while (remaining > 0) {
+                    val toRead = minOf(remaining, buf.size)
+                    patchIn.readFully(buf, 0, toRead)
+                    out.write(buf, 0, toRead)
+                    outMd.update(buf, 0, toRead)
+                    remaining -= toRead
+                    written += toRead
+                  }
+                }
+                else -> throw IllegalStateException("Unknown patch op: $op")
+              }
+              val now = System.currentTimeMillis()
+              if (expectedDstSize > 0L && (now - lastEmit >= 120L || written == expectedDstSize)) {
+                lastEmit = now
+                onProgress((written.toFloat() / expectedDstSize.toFloat()).coerceIn(0f, 1f))
+              }
+            }
+            out.flush()
+          }
+
+          if (written != expectedDstSize) {
+            throw IllegalStateException("Patched APK size mismatch ($written != $expectedDstSize)")
+          }
+          if (!outMd.digest().contentEquals(expectedDstSha)) {
+            throw IllegalStateException("Patched APK SHA-256 verification failed")
+          }
+        }
+    }
+  }
+}

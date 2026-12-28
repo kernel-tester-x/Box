@@ -107,6 +107,14 @@ import com.box.gallery.ui.theme.ClearAppearance
 import com.box.gallery.ui.theme.ClearType
 import com.box.gallery.ui.theme.clear
 import com.google.ai.edge.gallery.BuildConfig
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.rememberCoroutineScope
+import com.box.gallery.update.BoxAppUpdater
+import com.box.gallery.update.BoxReleaseUpdate
+import com.box.gallery.update.InstallLaunchResult
+import com.box.gallery.update.UpdateCheckResult
+import java.io.File
+import kotlinx.coroutines.launch
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.proto.Theme
 import com.google.ai.edge.gallery.security.AppLockManager
@@ -206,6 +214,8 @@ fun SettingsDialog(
           verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
           val context = LocalContext.current
+
+          InAppUpdateCard()
 
           // ── Artefact Live Preview Stage ──────────────────────────────────────
           GlassCard(
@@ -824,5 +834,166 @@ private fun themeLabel(theme: Theme): String {
     Theme.THEME_LIGHT -> "Light"
     Theme.THEME_DARK -> "Dark"
     else -> "Unknown"
+  }
+}
+
+@Composable
+private fun InAppUpdateCard() {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val c = clear
+  var isChecking by remember { mutableStateOf(false) }
+  var isDownloading by remember { mutableStateOf(false) }
+  var progress by remember { mutableStateOf(0f) }
+  var statusText by remember { mutableStateOf("Tap to check for smart delta patches") }
+  var availableUpdate by remember { mutableStateOf<BoxReleaseUpdate?>(null) }
+  var preparedApk by remember { mutableStateOf<File?>(null) }
+
+  GlassCard(
+    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedRectangle(24.dp),
+  ) {
+    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            "App Updates",
+            style = ClearType.BodyStrong,
+            color = c.ink,
+          )
+          Text(
+            statusText,
+            style = ClearType.Label,
+            color = c.inkSoft,
+          )
+        }
+        Spacer(modifier = Modifier.size(8.dp))
+        when {
+          preparedApk != null -> {
+            GlassPill(
+              onClick = {
+                val apk = preparedApk ?: return@GlassPill
+                when (BoxAppUpdater.launchInstaller(context, apk)) {
+                  InstallLaunchResult.LAUNCHED -> {
+                    statusText = "Installer opened. Tap Update to finish."
+                  }
+                  InstallLaunchResult.NEEDS_UNKNOWN_SOURCES_PERMISSION -> {
+                    statusText = "Allow 'Install unknown apps' for Box, then tap Install again."
+                  }
+                }
+              },
+              tint = Candy.Terracotta,
+              height = 38.dp,
+            ) {
+              Text(
+                "Install",
+                style = ClearType.BodyStrong,
+                color = Color.White,
+                maxLines = 1,
+                softWrap = false,
+              )
+            }
+          }
+          availableUpdate != null && !isDownloading -> {
+            val upd = availableUpdate!!
+            val label =
+              if (upd.hasSmartPatch) {
+                "Patch (${BoxAppUpdater.formatBytes(upd.patchSizeBytes)})"
+              } else {
+                "Update (${BoxAppUpdater.formatBytes(upd.fullApkSizeBytes)})"
+              }
+            GlassPill(
+              onClick = {
+                isDownloading = true
+                progress = 0f
+                scope.launch {
+                  try {
+                    val apk =
+                      BoxAppUpdater.downloadAndPrepareApk(context, upd) { stage, frac ->
+                        statusText = stage
+                        progress = frac
+                      }
+                    preparedApk = apk
+                    isDownloading = false
+                    when (BoxAppUpdater.launchInstaller(context, apk)) {
+                      InstallLaunchResult.LAUNCHED -> {
+                        statusText = "Installer opened. Tap Update to finish."
+                      }
+                      InstallLaunchResult.NEEDS_UNKNOWN_SOURCES_PERMISSION -> {
+                        statusText = "Allow 'Install unknown apps' for Box, then tap Install."
+                      }
+                    }
+                  } catch (e: Exception) {
+                    isDownloading = false
+                    statusText = "Update failed: ${e.message ?: "unknown error"}"
+                  }
+                }
+              },
+              tint = Candy.Terracotta,
+              height = 38.dp,
+            ) {
+              Text(
+                label,
+                style = ClearType.BodyStrong,
+                color = Color.White,
+                maxLines = 1,
+                softWrap = false,
+              )
+            }
+          }
+          else -> {
+            GlassPill(
+              onClick = {
+                if (isChecking || isDownloading) return@GlassPill
+                isChecking = true
+                statusText = "Checking GitHub Releases…"
+                scope.launch {
+                  when (val res = BoxAppUpdater.checkForUpdate(BuildConfig.VERSION_NAME)) {
+                    is UpdateCheckResult.UpToDate -> {
+                      availableUpdate = null
+                      statusText = "Up to date (${res.currentTag})"
+                    }
+                    is UpdateCheckResult.Available -> {
+                      availableUpdate = res.update
+                      statusText =
+                        if (res.update.hasSmartPatch) {
+                          "${res.update.latestTag} ready · Smart patch ${BoxAppUpdater.formatBytes(res.update.patchSizeBytes)}"
+                        } else {
+                          "${res.update.latestTag} ready · Full APK ${BoxAppUpdater.formatBytes(res.update.fullApkSizeBytes)}"
+                        }
+                    }
+                    is UpdateCheckResult.Error -> {
+                      statusText = res.message
+                    }
+                  }
+                  isChecking = false
+                }
+              },
+              tint = Candy.Terracotta,
+              height = 38.dp,
+            ) {
+              Text(
+                if (isChecking) "Checking…" else if (isDownloading) "${(progress * 100).toInt()}%" else "Check",
+                style = ClearType.BodyStrong,
+                color = Color.White,
+                maxLines = 1,
+                softWrap = false,
+              )
+            }
+          }
+        }
+      }
+      if (isDownloading) {
+        LinearProgressIndicator(
+          progress = { progress.coerceIn(0f, 1f) },
+          modifier = Modifier.fillMaxWidth().height(6.dp),
+          color = Candy.Terracotta,
+        )
+      }
+    }
   }
 }
