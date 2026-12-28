@@ -78,8 +78,8 @@ class LlamaCppEngine {
                         instance.addChatMessage(role, content)
                     }
 
+                    isModelLoaded.set(true)
                     withContext(Dispatchers.Main) {
-                        isModelLoaded.set(true)
                         onSuccess()
                     }
                 } catch (e: CancellationException) {
@@ -212,11 +212,11 @@ class LlamaCppEngine {
                         )
                     }
                 } catch (e: CancellationException) {
-                    isGenerating = false
                     withContext(Dispatchers.Main) { onCancelled() }
                 } catch (e: Exception) {
-                    isGenerating = false
                     withContext(Dispatchers.Main) { onError(e) }
+                } finally {
+                    isGenerating = false
                 }
             }
         }

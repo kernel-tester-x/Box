@@ -233,9 +233,30 @@ open class LlmChatViewModelBase() : ChatViewModel() {
       // Loading.
       addMessage(model = model, message = ChatMessageLoading(accelerator = accelerator))
 
-      // Wait for instance to be initialized with low-latency polling (no artificial 500ms stall).
+      // Wait for instance to be initialized with bounded timeout & fail-fast on failed init.
+      val waitStartMs = System.currentTimeMillis()
+      val maxInitWaitMs = 60_000L
       while (model.instance == null) {
-        delay(25)
+        val waitedMs = System.currentTimeMillis() - waitStartMs
+        if (!model.initializing && waitedMs > 1_000L) {
+          if (getLastMessage(model = model) is ChatMessageLoading) {
+            removeLastMessage(model = model)
+          }
+          setInProgress(false)
+          setPreparing(false)
+          onError("Model isn't loaded yet. Please reopen the model or switch backend to CPU.")
+          return@launch
+        }
+        if (waitedMs > maxInitWaitMs) {
+          if (getLastMessage(model = model) is ChatMessageLoading) {
+            removeLastMessage(model = model)
+          }
+          setInProgress(false)
+          setPreparing(false)
+          onError("Model load timed out after 60s. Try a smaller model or CPU backend.")
+          return@launch
+        }
+        delay(50)
       }
 
       // Run inference.
@@ -272,8 +293,8 @@ open class LlmChatViewModelBase() : ChatViewModel() {
       try {
         val resultListener: (String, Boolean, String?) -> Unit =
           { partialResult, done, partialThinkingResult ->
-            if (partialResult.startsWith("<ctrl")) {
-              // Do nothing. Ignore control tokens.
+            if (partialResult.startsWith("<ctrl") && !done) {
+              // Ignore intermediate control tokens, but never swallow done=true.
             } else {
               // Remove the last message if it is a "loading" message.
               // This will only be done once.
@@ -405,7 +426,10 @@ open class LlmChatViewModelBase() : ChatViewModel() {
         }
 
         val errorListener: (String) -> Unit = { message ->
-          Log.e(TAG, "Error occurred while running inference")
+          Log.e(TAG, "Error occurred while running inference: $message")
+          if (getLastMessage(model = model) is ChatMessageLoading) {
+            removeLastMessage(model = model)
+          }
           setInProgress(false)
           setPreparing(false)
           onError(message)
@@ -461,23 +485,28 @@ open class LlmChatViewModelBase() : ChatViewModel() {
       clearAllMessages(model = model)
       stopResponse(model = model)
 
-      while (true) {
-        try {
-          model.runtimeHelper.resetConversation(
-            model = model,
-            supportImage = supportImage,
-            supportAudio = supportAudio,
-            systemInstruction = systemInstruction,
-            tools = tools,
-            enableConversationConstrainedDecoding = enableConversationConstrainedDecoding,
-          )
-          break
-        } catch (e: Exception) {
-          Log.d(TAG, "Failed to reset session. Trying again")
+      try {
+        var attempt = 0
+        while (attempt < 5) {
+          try {
+            model.runtimeHelper.resetConversation(
+              model = model,
+              supportImage = supportImage,
+              supportAudio = supportAudio,
+              systemInstruction = systemInstruction,
+              tools = tools,
+              enableConversationConstrainedDecoding = enableConversationConstrainedDecoding,
+            )
+            break
+          } catch (e: Exception) {
+            attempt++
+            Log.w(TAG, "Failed to reset session (attempt $attempt/5)", e)
+          }
+          delay(200)
         }
-        delay(200)
+      } finally {
+        setIsResettingSession(false)
       }
-      setIsResettingSession(false)
       onDone()
     }
   }
@@ -489,8 +518,14 @@ open class LlmChatViewModelBase() : ChatViewModel() {
     allowThinking: Boolean = false,
   ) {
     viewModelScope.launch(Dispatchers.Default) {
-      // Wait for model to be initialized.
+      // Wait for model to be initialized with bounded timeout.
+      val againStartMs = System.currentTimeMillis()
       while (model.instance == null) {
+        val waitedMs = System.currentTimeMillis() - againStartMs
+        if ((!model.initializing && waitedMs > 1_000L) || waitedMs > 60_000L) {
+          onError("Model isn't loaded yet. Please reopen the model before retrying.")
+          return@launch
+        }
         delay(100)
       }
 
@@ -522,22 +557,24 @@ open class LlmChatViewModelBase() : ChatViewModel() {
     // Show error message.
     addMessage(model = model, message = ChatMessageError(content = errorMessage))
 
-    // Clean up and re-initialize.
-    viewModelScope.launch(Dispatchers.Default) {
-      modelManagerViewModel.cleanupModel(
-        context = context,
-        task = task,
-        model = model,
-        onDone = {
-          modelManagerViewModel.initializeModel(context = context, task = task, model = model)
-
-          // Add a warning message for re-initializing the session.
-          addMessage(
-            model = model,
-            message = ChatMessageWarning(content = "Session re-initialized"),
-          )
-        },
-      )
+    // Reset generation flags cleanly; only re-initialize when a live instance errored.
+    setInProgress(false)
+    setPreparing(false)
+    if (model.instance != null) {
+      viewModelScope.launch(Dispatchers.Default) {
+        modelManagerViewModel.cleanupModel(
+          context = context,
+          task = task,
+          model = model,
+          onDone = {
+            modelManagerViewModel.initializeModel(context = context, task = task, model = model)
+            addMessage(
+              model = model,
+              message = ChatMessageWarning(content = "Session re-initialized"),
+            )
+          },
+        )
+      }
     }
   }
 }

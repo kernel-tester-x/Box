@@ -3,6 +3,8 @@ package com.jegly.offlineLLM.smollm
 import android.os.Build
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
@@ -143,12 +145,17 @@ class SmolLM {
     fun getResponseAsFlow(query: String): Flow<String> = flow {
         verifyHandle()
         startCompletion(nativePtr, query)
-        var piece = completionLoop(nativePtr)
-        while (piece != "[EOG]") {
-            emit(piece)
-            piece = completionLoop(nativePtr)
+        try {
+            var piece = completionLoop(nativePtr)
+            while (currentCoroutineContext().isActive && piece != "[EOG]") {
+                emit(piece)
+                piece = completionLoop(nativePtr)
+            }
+        } finally {
+            if (nativePtr != 0L) {
+                runCatching { stopCompletion(nativePtr) }
+            }
         }
-        stopCompletion(nativePtr)
     }
 
     fun getResponse(query: String): String {
