@@ -210,7 +210,7 @@ object BoxEngineBridge {
       .replace(Regex("<\\|turn_end\\|>", RegexOption.IGNORE_CASE), "")
       .replace("System instruction:", "")
     if (isFinal) {
-      cleaned = cleaned.replace(Regex("<.*$", RegexOption.IGNORE_CASE), "")
+      cleaned = cleaned.replace(Regex("<(?:\\||think|/think|thought|/thought|turn\\||end_of_turn|start_of_turn)[^>]*$", RegexOption.IGNORE_CASE), "")
     }
     return cleaned.trim()
   }

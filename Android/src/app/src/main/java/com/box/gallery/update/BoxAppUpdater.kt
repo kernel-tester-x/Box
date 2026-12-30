@@ -60,9 +60,10 @@ object BoxAppUpdater {
   private const val USER_AGENT = "Box-Android-Updater"
 
   const val CURRENT_VERSION_NOTES: String =
-    "• Fixed 'Unsupported device' model load failure on Adreno 619 and GPUs without Vulkan 16-bit storage\n" +
-      "• Pins CPU mode strictly to the CPU backend so llama_model_load never probes Vulkan0 when gpu=false\n" +
-      "• Keeps full Vulkan GPU acceleration available on supported devices + in-app llama.cpp diagnostics & Copy button"
+    "• Append-Only Hybrid KV/DeltaNet Cache: eliminates full re-prefill wipes on Qwen3.5 multi-turn chats for near-instant Turn 2+ replies with zero quality loss\n" +
+      "• Faster Prefill & Decode: n_ubatch=256 KleidiAI GEMM tiles, 6-thread prefill scaling, big.LITTLE P-core scheduling, Q8_0 KV fallback, and 4x lighter sampler overhead\n" +
+      "• O(1) Streaming Engine: removed per-token O(N²) string/JNI copies with 0ms first-token UI flush and eliminated GGUF double-open memory leak\n" +
+      "• Fixed Rust/Kotlin output cleaner truncating answers containing `<` (math, HTML, generics)"
   private const val MAGIC = "BOXP1"
   private const val OP_EOF = 0
   private const val OP_COPY = 1
