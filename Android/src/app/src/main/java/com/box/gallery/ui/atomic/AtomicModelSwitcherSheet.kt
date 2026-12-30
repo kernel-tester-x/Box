@@ -1,6 +1,7 @@
 package com.box.gallery.ui.atomic
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -136,6 +137,11 @@ fun AtomicModelSwitcherSheet(
                   shape = cardShape,
                   tint = if (c.dark) Color(0xFF1E1E1C).copy(alpha = 0.9f) else Color.White.copy(alpha = 0.9f),
                 )
+                .border(
+                  width = if (isSelected) 1.25.dp else 0.5.dp,
+                  color = if (isSelected) c.ink.copy(alpha = 0.72f) else c.line,
+                  shape = cardShape,
+                )
                 .padding(horizontal = 16.dp, vertical = 14.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -161,7 +167,7 @@ fun AtomicModelSwitcherSheet(
                   Box(
                     modifier = Modifier
                       .clip(Squircle(8.dp))
-                      .background(if (c.dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f), Squircle(8.dp))
+                      .border(1.dp, c.inkSoft.copy(alpha = 0.35f), Squircle(8.dp))
                       .padding(horizontal = 7.dp, vertical = 2.dp),
                   ) {
                     Text(format, style = ClearType.Caption, color = c.ink, maxLines = 1, softWrap = false)
