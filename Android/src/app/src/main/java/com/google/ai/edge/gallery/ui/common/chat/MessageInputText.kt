@@ -530,7 +530,6 @@ fun MessageInputText(
                 Modifier.fillMaxWidth()
                   .padding(horizontal = 12.dp, vertical = 8.dp)
                   .glass(shape = pillShape, wash = clear.capsule, blur = 18.dp).clip(pillShape)
-                  .border(1.dp, clear.rim, pillShape)
                   .padding(horizontal = 8.dp, vertical = 5.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -877,11 +876,35 @@ fun MessageInputText(
 
   // A bottom sheet to show the text input history to pick from.
   if (showAddContentMenu && task.id == BuiltInTaskId.LLM_CHAT) {
+    val activeModel = modelManagerUiState.selectedModel
+    val currentAccel = activeModel.getStringConfigValue(
+      key = com.google.ai.edge.gallery.data.ConfigKeys.ACCELERATOR,
+      defaultValue = com.google.ai.edge.gallery.data.Accelerator.GPU.label,
+    )
+    val accelConfig = activeModel.configs.filterIsInstance<com.google.ai.edge.gallery.data.SegmentedButtonConfig>()
+      .firstOrNull { it.key == com.google.ai.edge.gallery.data.ConfigKeys.ACCELERATOR }
+    val accelOptions = accelConfig?.options?.takeIf { it.isNotEmpty() }
+      ?: listOf(com.google.ai.edge.gallery.data.Accelerator.CPU.label, com.google.ai.edge.gallery.data.Accelerator.GPU.label)
     AtomicAddToChatSheet(
-      supportsPhoto = modelManagerUiState.selectedModel.llmSupportImage,
+      supportsPhoto = activeModel.llmSupportImage,
       thinkingEnabled = thinkingEnabled,
       reasoningEffort = reasoningEffort,
       webSearchEnabled = webSearchEnabled,
+      currentAccelerator = currentAccel,
+      availableAccelerators = accelOptions,
+      onAcceleratorChange = { newAccel ->
+        val updated = activeModel.configValues.toMutableMap()
+        updated[com.google.ai.edge.gallery.data.ConfigKeys.ACCELERATOR.label] = newAccel
+        activeModel.prevConfigValues = activeModel.configValues
+        activeModel.configValues = updated
+        modelManagerViewModel.updateConfigValuesUpdateTrigger()
+        modelManagerViewModel.initializeModel(
+          context = context,
+          task = task,
+          model = activeModel,
+          force = true,
+        )
+      },
       onDismiss = { showAddContentMenu = false },
       onPickPhoto = {
         showAddContentMenu = false
