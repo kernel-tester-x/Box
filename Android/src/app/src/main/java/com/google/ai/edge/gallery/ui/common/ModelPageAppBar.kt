@@ -224,8 +224,11 @@ fun ModelPageAppBar(
     if (task.id != BuiltInTaskId.LLM_TINY_GARDEN) {
       modelConfigs.removeIf { it.key == ConfigKeys.RESET_CONVERSATION_TURN_COUNT }
     }
-    if (!task.allowThinking()) {
+    if (!task.allowThinking() || task.id == BuiltInTaskId.LLM_CHAT) {
       modelConfigs.removeIf { it.key == ConfigKeys.ENABLE_THINKING }
+    }
+    if (task.id == BuiltInTaskId.LLM_CHAT) {
+      modelConfigs.removeIf { it.key == ConfigKeys.ACCELERATOR }
     }
     ConfigDialog(
       title = "Configurations",
@@ -289,6 +292,15 @@ fun ModelPageAppBar(
       showSystemPromptEditorTab = allowEditingSystemPrompt,
       defaultSystemPrompt = task.defaultSystemPrompt,
       curSystemPrompt = curSystemPrompt,
+      showKvCompression = model.downloadFileName.endsWith(".gguf", ignoreCase = true),
+      onKvCompressionChanged = {
+        modelManagerViewModel.initializeModel(
+          context = context,
+          task = task,
+          model = model,
+          force = true,
+        )
+      },
     )
   }
 }

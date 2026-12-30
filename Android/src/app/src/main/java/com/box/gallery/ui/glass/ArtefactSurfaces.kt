@@ -143,12 +143,7 @@ fun Modifier.wash(shape: Shape = RoundedRectangle(28.dp), tint: Color = clear.gl
 @Composable
 fun Modifier.flatWash(shape: Shape = RoundedRectangle(20.dp), tint: Color = clear.glass): Modifier {
   if (solidGlass) return clip(shape).background(clear.solidPanel)
-  val dark = clear.dark
-  val rimTop = Color.White.copy(alpha = if (dark) 0.16f else 0.70f)
-  val rimBottom = Color.White.copy(alpha = if (dark) 0.03f else 0.18f)
-  return clip(shape)
-    .background(tint.glassTint(GlassSettings.style))
-    .border(1.dp, Brush.verticalGradient(listOf(rimTop, rimBottom)), shape)
+  return clip(shape).background(tint.glassTint(GlassSettings.style))
 }
 
 @Composable

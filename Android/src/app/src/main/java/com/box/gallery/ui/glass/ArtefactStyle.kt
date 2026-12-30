@@ -146,4 +146,4 @@ fun Color.glassTint(style: ArtefactGlassStyle): Color {
 }
 
 fun glassHighlight(style: ArtefactGlassStyle, base: Highlight = Highlight.Default): Highlight? =
-  if (style.highlight <= 0f) null else base.copy(alpha = style.highlight.coerceIn(0f, 1f))
+  if (style.highlight <= 0f) null else base.copy(alpha = (style.highlight * 0.14f).coerceIn(0f, 0.22f))
