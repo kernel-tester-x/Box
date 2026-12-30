@@ -463,11 +463,12 @@ open class LlmChatViewModelBase() : ChatViewModel() {
           onError(message)
         }
 
-        val configThinking = model.getBooleanConfigValue(key = ConfigKeys.ENABLE_THINKING, defaultValue = model.llmSupportThinking)
-        val enableThinking = allowThinking && _thinkingEnabled.value && (configThinking || model.llmSupportThinking)
-        val extraContext = if (enableThinking) {
-          mapOf("enable_thinking" to "true", "reasoning_effort" to _reasoningEffort.value.name.lowercase())
-        } else null
+        val enableThinking = allowThinking && _thinkingEnabled.value
+        val effortName = _reasoningEffort.value.name.lowercase()
+        val extraContext = mapOf(
+          "enable_thinking" to if (enableThinking) "true" else "false",
+          "reasoning_effort" to effortName,
+        )
 
         // Optional Web Search augmentation (strictly respects Box OfflineMode)
         var effectiveInput = input
@@ -482,6 +483,13 @@ open class LlmChatViewModelBase() : ChatViewModel() {
                 ),
               )
               effectiveInput = com.box.gallery.ui.atomic.AtomicWebSearchEngine.buildAugmentedPrompt(input, results)
+            } else {
+              addMessage(
+                model = model,
+                message = com.google.ai.edge.gallery.ui.common.chat.ChatMessageInfo(
+                  content = "Web search · No results returned, answering locally"
+                ),
+              )
             }
           }.onFailure { err ->
             addMessage(
@@ -493,12 +501,35 @@ open class LlmChatViewModelBase() : ChatViewModel() {
           }
         }
 
-        // Apply native Qwen3/reasoning toggle hint for GGUF models
-        if (model.downloadFileName.endsWith(".gguf", ignoreCase = true) && model.llmSupportThinking) {
+        // Real Thinking Mode wiring for GGUF models (native /think + universal <think> tags)
+        val isGguf = model.downloadFileName.endsWith(".gguf", ignoreCase = true) ||
+          model.name.endsWith(".gguf", ignoreCase = true)
+        if (isGguf) {
+          val lowerName = (model.name + " " + model.downloadFileName).lowercase()
+          val isNativeReasoning = model.llmSupportThinking ||
+            lowerName.contains("qwen3") ||
+            lowerName.contains("deepseek-r1") ||
+            lowerName.contains("qwq") ||
+            lowerName.contains("think") ||
+            lowerName.contains("reason")
           if (!enableThinking) {
-            effectiveInput = "/no_think\n$effectiveInput"
-          } else if (_reasoningEffort.value == com.box.gallery.ui.atomic.ReasoningEffort.HIGH) {
-            effectiveInput = "Think deeply and carefully step by step before answering.\n\n$effectiveInput"
+            if (isNativeReasoning) {
+              effectiveInput = "/no_think\n$effectiveInput"
+            }
+          } else {
+            val effortHint = when (_reasoningEffort.value) {
+              com.box.gallery.ui.atomic.ReasoningEffort.LOW ->
+                "Briefly reason through the key steps inside <think>...</think> tags, then give a clear final answer."
+              com.box.gallery.ui.atomic.ReasoningEffort.MEDIUM ->
+                "Reason step by step inside <think>...</think> tags before giving your final answer."
+              com.box.gallery.ui.atomic.ReasoningEffort.HIGH ->
+                "Think deeply, verify every detail step by step inside <think>...</think> tags, then provide a thorough final answer."
+            }
+            effectiveInput = if (isNativeReasoning) {
+              "/think\n$effortHint\n\n$effectiveInput"
+            } else {
+              "$effortHint\n\n$effectiveInput"
+            }
           }
         }
 
