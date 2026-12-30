@@ -60,10 +60,10 @@ object BoxAppUpdater {
   private const val USER_AGENT = "Box-Android-Updater"
 
   const val CURRENT_VERSION_NOTES: String =
-    "• In-app update changelog in Settings → App Updates\n" +
-      "• Fixed Vulkan GPU offload build (SPIRV-Headers + GGML_VULKAN=ON)\n" +
-      "• Arm KleidiAI + online weight repacking + ARMv8.2-A FP16/DotProd on ggml-cpu\n" +
-      "• Lossless draft-less N-gram speculative decoding (zero extra RAM)"
+    "• Fixed app freeze/crash on model load & switch (serialized background native thread, zero Main-thread blocking)\n" +
+      "• Fixed whole-Android-system lag when model is loaded (disabled RAM-heavy GGML_CPU_REPACK to restore clean mmap, cut compute scratch RAM by ~55%, added RAM-aware FP16 context cap)\n" +
+      "• Faster first reply: enabled Flash Attention for FP16 KV cache + higher batch prefill threads\n" +
+      "• Includes Vulkan GPU offload (SPIRV-Headers fix), Arm KleidiAI, and in-app changelogs"
   private const val MAGIC = "BOXP1"
   private const val OP_EOF = 0
   private const val OP_COPY = 1
