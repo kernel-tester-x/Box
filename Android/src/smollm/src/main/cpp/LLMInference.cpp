@@ -58,17 +58,18 @@ void set_model_mmap_mlock(Params& params, bool useMmap, bool useMlock) {
     }
 }
 
-template <typename Fn = decltype(&llama_sampler_init_penalties)>
+template <typename Fn>
 llama_sampler* init_penalties_compat(
+        Fn fn,
         int32_t n_vocab,
         int32_t penalty_last_n,
         float penalty_repeat,
         float penalty_freq,
         float penalty_present) {
     if constexpr (std::is_invocable_v<Fn, int32_t, int32_t, float, float, float>) {
-        return llama_sampler_init_penalties(n_vocab, penalty_last_n, penalty_repeat, penalty_freq, penalty_present);
+        return fn(n_vocab, penalty_last_n, penalty_repeat, penalty_freq, penalty_present);
     } else {
-        return llama_sampler_init_penalties(penalty_last_n, penalty_repeat, penalty_freq, penalty_present);
+        return fn(penalty_last_n, penalty_repeat, penalty_freq, penalty_present);
     }
 }
 
@@ -194,7 +195,7 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
 
     if (repeatPenalty > 1.0f) {
         const int32_t n_vocab = llama_vocab_n_tokens(llama_model_get_vocab(_model));
-        llama_sampler_chain_add(_sampler, init_penalties_compat(n_vocab, 256, repeatPenalty, 0.0f, 0.0f));
+        llama_sampler_chain_add(_sampler, init_penalties_compat(&llama_sampler_init_penalties, n_vocab, 256, repeatPenalty, 0.0f, 0.0f));
     }
 
     if (topK > 0) {
