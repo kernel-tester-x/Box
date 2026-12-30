@@ -847,6 +847,7 @@ private fun InAppUpdateCard() {
   var statusText by remember { mutableStateOf("Tap to check for smart delta patches") }
   var availableUpdate by remember { mutableStateOf<BoxReleaseUpdate?>(null) }
   var preparedApk by remember { mutableStateOf<File?>(null) }
+  var showInstalledNotes by remember { mutableStateOf(false) }
   val isOffline by OfflineMode.isEnabled.collectAsState()
 
   GlassCard(
@@ -1001,6 +1002,38 @@ private fun InAppUpdateCard() {
           modifier = Modifier.fillMaxWidth().height(6.dp),
           color = Candy.Terracotta,
         )
+      }
+      val updNotes = availableUpdate?.releaseNotes.orEmpty()
+      if (availableUpdate != null && updNotes.isNotBlank()) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          Text(
+            "What's new in ${availableUpdate?.latestTag.orEmpty()}",
+            style = ClearType.Label,
+            color = Candy.Terracotta,
+          )
+          Text(
+            updNotes,
+            style = ClearType.Caption,
+            color = c.inkSoft,
+          )
+        }
+      } else {
+        Text(
+          if (showInstalledNotes) "Hide changelog ▲" else "What's new in v${BuildConfig.VERSION_NAME} ▼",
+          style = ClearType.Caption,
+          color = Candy.Terracotta,
+          modifier = Modifier.clickable { showInstalledNotes = !showInstalledNotes }.padding(top = 2.dp),
+        )
+        if (showInstalledNotes) {
+          Text(
+            BoxAppUpdater.CURRENT_VERSION_NOTES,
+            style = ClearType.Caption,
+            color = c.inkSoft,
+          )
+        }
       }
     }
   }
