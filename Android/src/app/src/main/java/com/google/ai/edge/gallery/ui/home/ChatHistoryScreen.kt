@@ -59,15 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material3.HorizontalDivider
-import com.box.gallery.ui.glass.Feel
 import com.box.gallery.ui.glass.GlassBackButton
-import com.box.gallery.ui.glass.Squircle
-import com.box.gallery.ui.glass.flatWash
 import com.box.gallery.ui.glass.GlassCircle
 import com.box.gallery.ui.glass.GlassIcon
 import com.box.gallery.ui.glass.GlassPill
@@ -111,7 +103,6 @@ fun ChatHistoryScreen(
     }
   }
   var conversationToRename by remember { mutableStateOf<Conversation?>(null) }
-  var showSettingsDialog by remember { mutableStateOf(false) }
 
   Scaffold(
     modifier = Modifier.fillMaxSize().background(c.desk),
@@ -120,18 +111,12 @@ fun ChatHistoryScreen(
       TopAppBar(
         modifier = Modifier.padding(horizontal = 8.dp),
         title = {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(start = 6.dp),
-          ) {
-            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = c.ink, modifier = Modifier.size(22.dp))
-            Text(
-              "Box",
-              style = ClearType.Headline.glowing(c),
-              color = c.hero,
-            )
-          }
+          Text(
+            "Chat history",
+            style = ClearType.Headline.glowing(c),
+            color = c.hero,
+            modifier = Modifier.padding(start = 8.dp),
+          )
         },
         navigationIcon = {
           GlassBackButton(onBack = navigateUp, label = "Back", immediate = true)
@@ -169,28 +154,6 @@ fun ChatHistoryScreen(
           scrolledContainerColor = Color.Transparent,
         ),
       )
-    },
-    bottomBar = {
-      if (modelManagerViewModel != null) {
-        Column(modifier = Modifier.fillMaxWidth().background(c.desk)) {
-          HorizontalDivider(color = c.line, thickness = 1.dp)
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .pressable(
-                shape = Squircle(0.dp),
-                feel = Feel.Tap,
-                onClick = { showSettingsDialog = true },
-              )
-              .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-          ) {
-            Icon(Icons.Outlined.Settings, contentDescription = null, tint = c.inkSoft, modifier = Modifier.size(22.dp))
-            Text("Settings", style = ClearType.BodyStrong, color = c.ink)
-          }
-        }
-      }
     },
   ) { innerPadding ->
     if (conversations.isEmpty()) {
@@ -231,43 +194,6 @@ fun ChatHistoryScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        if (navController != null && modelManagerViewModel != null) {
-          item(key = "atomic_images_shortcut") {
-            Row(
-              modifier = Modifier
-                .fillMaxWidth()
-                .pressable(
-                  shape = Squircle(14.dp),
-                  feel = Feel.Tap,
-                  onClick = {
-                    val imgTask = modelManagerViewModel.getTaskById("llm_ask_image")
-                    val firstImgModel = imgTask?.models?.firstOrNull()
-                    if (imgTask != null && firstImgModel != null) {
-                      navController.navigate("route_model/${imgTask.id}/${firstImgModel.name}")
-                    } else {
-                      navController.navigate("model_manager")
-                    }
-                  },
-                )
-                .padding(horizontal = 6.dp, vertical = 10.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-              Icon(Icons.Outlined.Image, contentDescription = null, tint = c.inkSoft, modifier = Modifier.size(22.dp))
-              Text("Images", style = ClearType.BodyStrong, color = c.ink)
-            }
-          }
-        }
-
-        item(key = "atomic_history_label") {
-          Text(
-            text = "History",
-            style = ClearType.Caption,
-            color = c.inkSoft,
-            modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 2.dp),
-          )
-        }
-
         if (searchQuery.isNotEmpty() || conversations.size > 3) {
           item(key = "search_bar") {
             WashPanel(Modifier.fillMaxWidth(), shape = RoundedRectangle(20.dp)) {
@@ -437,14 +363,6 @@ fun ChatHistoryScreen(
       onExport = { conv, msgs -> viewModel.exportConversation(context, conv, msgs) },
     )
   }
-
-  if (showSettingsDialog && modelManagerViewModel != null) {
-    SettingsDialog(
-      curThemeOverride = modelManagerViewModel.readThemeOverride(),
-      modelManagerViewModel = modelManagerViewModel,
-      onDismissed = { showSettingsDialog = false },
-    )
-  }
 }
 
 @Composable
@@ -454,72 +372,98 @@ private fun ConversationCard(
   onRename: (Conversation) -> Unit,
   onContinueChat: (Conversation) -> Unit,
 ) {
-  val dateFormat = remember { SimpleDateFormat("MMM d", Locale.getDefault()) }
+  val dateFormat = remember { SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()) }
   val c = clear
-  val rowShape = Squircle(16.dp)
 
-  Row(
+  WashPanel(
     modifier = Modifier
       .fillMaxWidth()
-      .pressable(
-        onClick = {
-          if (conversation.modelName.isNotEmpty()) onContinueChat(conversation) else onClick()
-        },
-        pressedScale = 0.98f,
-        shape = rowShape,
-        feel = Feel.Tap,
-        lightweight = true,
-      )
-      .flatWash(shape = rowShape, tint = c.glass.copy(alpha = if (c.dark) 0.55f else 0.72f))
-      .padding(horizontal = 14.dp, vertical = 12.dp),
-    verticalAlignment = Alignment.CenterVertically,
+      .pressable(onClick = onClick, pressedScale = 0.97f, shape = RoundedRectangle(24.dp), lightweight = true),
+    shape = RoundedRectangle(24.dp),
   ) {
-    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      Text(
-        text = conversation.title.ifBlank { "Untitled chat" },
-        style = ClearType.BodyStrong,
-        color = c.ink,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    Row(
+      modifier = Modifier.padding(16.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Box(
+        modifier = Modifier
+          .size(44.dp)
+          .clip(CircleShape)
+          .background(Candy.Terracotta.copy(alpha = 0.18f)),
+        contentAlignment = Alignment.Center,
       ) {
-        if (conversation.modelName.isNotEmpty()) {
+        Text(
+          text = conversation.modelName.take(1).uppercase().ifEmpty { "B" },
+          style = ClearType.BodyStrong,
+          color = Candy.Terracotta,
+          fontWeight = FontWeight.SemiBold,
+        )
+      }
+
+      Spacer(modifier = Modifier.width(12.dp))
+
+      Column(modifier = Modifier.weight(1f)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
           Text(
-            text = middleTruncate(conversation.modelName, 24),
-            style = ClearType.Caption,
-            color = c.inkSoft,
+            text = conversation.title,
+            style = ClearType.BodyStrong,
+            color = c.ink,
             maxLines = 1,
-            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
           )
-          Text("·", style = ClearType.Caption, color = c.inkFaint)
+          IconButton(
+            onClick = { onRename(conversation) },
+            modifier = Modifier.size(28.dp),
+          ) {
+            Icon(
+              Icons.Rounded.DriveFileRenameOutline,
+              contentDescription = "Rename",
+              modifier = Modifier.size(16.dp),
+              tint = c.inkSoft,
+            )
+          }
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        Row {
+          if (conversation.modelName.isNotEmpty()) {
+            Text(
+              text = middleTruncate(conversation.modelName, 26),
+              style = ClearType.Label,
+              softWrap = false,
+              color = Candy.Terracotta,
+              maxLines = 1,
+            )
+            Text(
+              text = " · ",
+              style = ClearType.Label,
+              color = c.inkSoft,
+            )
+          }
+          Text(
+            text = "${conversation.messageCount} messages",
+            style = ClearType.Label,
+            color = c.inkSoft,
+          )
         }
         Text(
           text = dateFormat.format(Date(conversation.updatedAt)),
-          style = ClearType.Caption,
+          style = ClearType.Label,
           color = c.inkFaint,
-          maxLines = 1,
         )
-      }
-    }
 
-    IconButton(onClick = onClick, modifier = Modifier.size(32.dp)) {
-      Icon(
-        Icons.Rounded.Visibility,
-        contentDescription = "Preview",
-        modifier = Modifier.size(16.dp),
-        tint = c.inkSoft,
-      )
-    }
-    IconButton(onClick = { onRename(conversation) }, modifier = Modifier.size(32.dp)) {
-      Icon(
-        Icons.Rounded.DriveFileRenameOutline,
-        contentDescription = "Rename",
-        modifier = Modifier.size(16.dp),
-        tint = c.inkSoft,
-      )
+        if (conversation.modelName.isNotEmpty()) {
+          Spacer(modifier = Modifier.height(10.dp))
+          GlassPill(
+            onClick = { onContinueChat(conversation) },
+            tint = Candy.Terracotta,
+            height = 40.dp,
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Text("Continue Chat", style = ClearType.BodyStrong, color = Color.White, maxLines = 1, softWrap = false)
+          }
+        }
+      }
     }
   }
 }
