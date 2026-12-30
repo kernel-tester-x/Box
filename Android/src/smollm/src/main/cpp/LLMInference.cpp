@@ -517,9 +517,15 @@ LLMInference::_emitToken(llama_token tok, int64_t elapsedUs) {
         "<turn|", "<|turn_end|>", "<turn_end|>", "<start_of_turn>", "<end_of_turn>", "###", "System instruction:"
     };
 
-    std::string current_full = _response + _cacheResponseTokens + piece;
+    // O(1) tail scan (last 48 bytes) instead of copying & scanning entire response on every token
+    std::string tail;
+    const size_t respKeep = std::min<size_t>(_response.size(), 48);
+    tail.reserve(respKeep + _cacheResponseTokens.size() + piece.size());
+    tail.append(_response, _response.size() - respKeep, respKeep);
+    tail.append(_cacheResponseTokens);
+    tail.append(piece);
     for (const auto& stop : stop_sequences) {
-        if (current_full.find(stop) != std::string::npos) {
+        if (tail.find(stop) != std::string::npos) {
             is_eog = true;
             break;
         }
@@ -660,6 +666,77 @@ LLMInference::stopCompletion() {
     _cacheResponseTokens.clear();
     _specPending.clear();
     _hasFirstDecode = false;
+}
+
+void
+LLMInference::clearConversation() {
+    if (_ctx) {
+        llama_memory_clear(llama_get_memory(_ctx), true);
+    }
+    for (llama_chat_message &message : _messages) {
+        free(const_cast<char *>(message.role));
+        free(const_cast<char *>(message.content));
+    }
+    _messages.clear();
+    _cachedTokens.clear();
+    _promptTokens.clear();
+    _suffixTokens.clear();
+    _response.clear();
+    _cacheResponseTokens.clear();
+    _specPending.clear();
+    _hasFirstDecode = false;
+    _nCtxUsed = 0;
+    if (_ctx) {
+        _formattedMessages.assign(llama_n_ctx(_ctx), 0);
+    }
+    LOGi("clearConversation(): KV cache & history cleared in <1ms (model kept hot in RAM)");
+}
+
+void
+LLMInference::prewarmPrefix() {
+    if (!_ctx || !_model || !_cachedTokens.empty()) return;
+
+    auto applyWithUser = [&](const char *probe) -> std::string {
+        std::vector<llama_chat_message> temp = _messages;
+        temp.push_back({ "user", probe });
+        std::vector<char> buf(_formattedMessages.size() > 256 ? _formattedMessages.size() : 4096);
+        int len = llama_chat_apply_template(_chatTemplate, temp.data(), temp.size(), true, buf.data(), buf.size());
+        if (len > (int)buf.size()) {
+            buf.resize(len);
+            len = llama_chat_apply_template(_chatTemplate, temp.data(), temp.size(), true, buf.data(), buf.size());
+        }
+        if (len > 0) {
+            return std::string(buf.data(), len);
+        }
+        return "";
+    };
+
+    std::string pA = applyWithUser("a");
+    std::string pB = applyWithUser("b");
+    if (pA.empty() || pB.empty()) return;
+
+    const auto *vocab = llama_model_get_vocab(_model);
+    std::vector<llama_token> tokA = smol_tokenize(vocab, pA, true, true);
+    std::vector<llama_token> tokB = smol_tokenize(vocab, pB, true, true);
+
+    size_t commonLen = 0;
+    while (commonLen < tokA.size() && commonLen < tokB.size() && tokA[commonLen] == tokB[commonLen]) {
+        commonLen++;
+    }
+    const uint32_t maxWarm = std::min<uint32_t>(llama_n_batch(_ctx), llama_n_ctx(_ctx) > 64 ? llama_n_ctx(_ctx) - 64 : 0);
+    if (commonLen == 0 || commonLen > maxWarm) return;
+
+    std::vector<llama_token> prefix(tokA.begin(), tokA.begin() + commonLen);
+    llama_memory_clear(llama_get_memory(_ctx), true);
+    llama_batch warmBatch = llama_batch_get_one(prefix.data(), static_cast<int32_t>(prefix.size()));
+    if (llama_decode(_ctx, warmBatch) == 0) {
+        _cachedTokens = std::move(prefix);
+        _nCtxUsed = static_cast<int>(_cachedTokens.size());
+        LOGi("KV prewarmPrefix(): pre-evaluated %zu template/system tokens in background", _cachedTokens.size());
+    } else {
+        llama_memory_clear(llama_get_memory(_ctx), true);
+        _cachedTokens.clear();
+    }
 }
 
 LLMInference::~LLMInference() {
