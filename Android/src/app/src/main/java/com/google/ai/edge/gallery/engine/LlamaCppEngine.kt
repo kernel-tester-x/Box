@@ -1,14 +1,18 @@
 package com.google.ai.edge.gallery.engine
 
+import android.os.Process
 import android.os.SystemClock
 import com.jegly.offlineLLM.smollm.SmolLM
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -17,6 +21,9 @@ import kotlin.time.measureTime
 /**
  * Box: llama.cpp inference engine wrapper.
  * Backed by Atomic TurboQuant llama.cpp via smollm JNI with 40ms UI token batching.
+ * All native calls (load, generate, reset, close) are strictly serialized on a single
+ * lower-priority background thread so they never race (preventing SIGSEGV) and never
+ * starve Android's UI/SystemUI threads (preventing ANRs and whole-OS lag).
  */
 class LlamaCppEngine {
 
@@ -24,8 +31,18 @@ class LlamaCppEngine {
         private const val UI_FLUSH_INTERVAL_MS = 40L
     }
 
+    private val nativeExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread({
+            runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND) }
+            runnable.run()
+        }, "box-llama-native").apply { isDaemon = true }
+    }
+    private val nativeDispatcher = nativeExecutor.asCoroutineDispatcher()
+    private val engineScope = CoroutineScope(SupervisorJob() + nativeDispatcher)
+
     private var instance = SmolLM()
     private val stateLock = ReentrantLock()
+    private val cancelGenerationRequested = AtomicBoolean(false)
 
     var lastLoadParams: SmolLM.InferenceParams? = null
         private set
@@ -66,10 +83,17 @@ class LlamaCppEngine {
         lastSystemPrompt = systemPrompt
 
         stateLock.withLock {
+            cancelGenerationRequested.set(true)
+            generationJob?.cancel()
             loadJob?.cancel()
+            isModelLoaded.set(false)
 
-            loadJob = CoroutineScope(Dispatchers.IO).launch {
+            loadJob = engineScope.launch {
                 try {
+                    // Keep model loading at background priority so UI animations and touch never freeze
+                    runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND) }
+                    runCatching { instance.close() }
+                    instance = SmolLM()
                     instance.load(modelPath, params)
 
                     if (systemPrompt.isNotBlank()) {
@@ -87,6 +111,7 @@ class LlamaCppEngine {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    isModelLoaded.set(false)
                     withContext(Dispatchers.Main) {
                         onError(e)
                     }
@@ -97,13 +122,18 @@ class LlamaCppEngine {
 
     fun unloadModel() {
         stateLock.withLock {
+            cancelGenerationRequested.set(true)
             generationJob?.cancel()
             loadJob?.cancel()
             isModelLoaded.set(false)
             isGenerating = false
-            try {
-                instance.close()
-            } catch (_: Exception) {}
+            // Serialize native close on nativeDispatcher so it NEVER runs on Main thread
+            // and NEVER frees C++ memory while loadModel/completionLoop is still active.
+            engineScope.launch {
+                runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND) }
+                runCatching { instance.close() }
+                instance = SmolLM()
+            }
         }
     }
 
@@ -115,12 +145,14 @@ class LlamaCppEngine {
         onError: (Exception) -> Unit = {},
     ) {
         stateLock.withLock {
+            cancelGenerationRequested.set(true)
             generationJob?.cancel()
             isGenerating = false
 
-            CoroutineScope(Dispatchers.IO).launch {
+            engineScope.launch {
                 try {
-                    instance.close()
+                    runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND) }
+                    runCatching { instance.close() }
                     instance = SmolLM()
                     instance.load(modelPath, params)
 
@@ -154,10 +186,13 @@ class LlamaCppEngine {
                 return
             }
 
+            cancelGenerationRequested.set(false)
             generationJob?.cancel()
 
-            generationJob = CoroutineScope(Dispatchers.Default).launch {
+            generationJob = engineScope.launch {
                 try {
+                    // Slightly below UI/RenderThread (nice +2) so decode is fast without lagging Android OS
+                    runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT + 2) }
                     isGenerating = true
                     var fullResponse = ""
                     var lastDisplayed = ""
@@ -188,7 +223,7 @@ class LlamaCppEngine {
 
                     val duration = measureTime {
                         instance.getResponseAsFlow(query)
-                            .takeWhile { !shouldStop }
+                            .takeWhile { !shouldStop && !cancelGenerationRequested.get() }
                             .collect { piece ->
                                 fullResponse += piece
 
@@ -215,6 +250,11 @@ class LlamaCppEngine {
 
                                 flushPending(force = false)
                             }
+                    }
+
+                    if (cancelGenerationRequested.get()) {
+                        withContext(Dispatchers.Main) { onCancelled() }
+                        return@launch
                     }
 
                     val finalClean = cleanModelOutput(fullResponse, isFinal = true)
@@ -278,6 +318,7 @@ class LlamaCppEngine {
 
     fun stopGeneration() {
         stateLock.withLock {
+            cancelGenerationRequested.set(true)
             generationJob?.cancel()
             isGenerating = false
         }

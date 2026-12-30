@@ -92,6 +92,9 @@ class SmolLM {
 
     suspend fun load(modelPath: String, params: InferenceParams = InferenceParams()) =
         withContext(Dispatchers.IO) {
+            val prevPrio = runCatching { android.os.Process.getThreadPriority(android.os.Process.myTid()) }.getOrDefault(0)
+            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+            try {
             val ggufReader = GGUFReader()
             ggufReader.load(modelPath)
             val modelContextSize = ggufReader.getContextSize() ?: DefaultParams.CONTEXT_SIZE
@@ -112,6 +115,9 @@ class SmolLM {
                 params.useGpu,
                 params.kvCacheType,
             )
+            } finally {
+                runCatching { android.os.Process.setThreadPriority(prevPrio) }
+            }
         }
 
     fun addChatMessage(role: String, message: String) {

@@ -60,10 +60,21 @@ object LlamaCppModelHelper : LlmModelHelper {
             cpuCores >= 6 -> 4
             else -> cpuCores.coerceAtLeast(2)
         }
+        // RAM-aware context ceiling so FP16 KV cache never starves Android SystemUI / triggers lmkd
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+        val memInfo = android.app.ActivityManager.MemoryInfo()
+        am?.getMemoryInfo(memInfo)
+        val totalRamGb = memInfo.totalMem / (1024L * 1024L * 1024L)
+        val ramSafeMaxCtx = when {
+            kvCacheType.equals("f16", ignoreCase = true) && totalRamGb in 1..6 -> 2048
+            kvCacheType.equals("f16", ignoreCase = true) -> 4096
+            totalRamGb in 1..6 -> 4096
+            else -> 8192
+        }
         val maxContext = model.getIntConfigValue(
             key = ConfigKeys.MAX_TOKENS,
             defaultValue = 4096,
-        ).coerceIn(2048, 8192).toLong()
+        ).coerceIn(2048, ramSafeMaxCtx).toLong()
 
         val params = SmolLM.InferenceParams(
             temperature = temperature,

@@ -1,5 +1,11 @@
 # Box Changelog
 
+## v1.8.0-test.8
+- Fixed app unresponsiveness & native SIGSEGV crash during model loading/switching by strictly serializing all llama.cpp native calls (load, generate, reset, close) on a dedicated background thread with low OS priority during load.
+- Fixed whole-Android-system lag when a model is loaded: disabled GGML_CPU_REPACK (which was copying ~2.5GB+ out of mmap into un-evictable anonymous RAM), halved compute scratch buffers (n_batch=512, n_ubatch=128), added RAM-aware FP16 context caps, and enabled android:largeHeap.
+- Faster "hi" / first-token latency: enabled Flash Attention for FP16 (1x) KV cache and increased prompt prefill threads (n_threads_batch up to 6).
+- Includes Vulkan GPU offload (SPIRV-Headers fix), Arm KleidiAI, and in-app changelogs.
+
 ## v1.8.0-test.7
 - In-app update changelog: see what changed in every update right inside Settings -> App Updates (plus a What's new view for your installed version).
 - Fixed Vulkan GPU CI build by auto-providing SPIRV-Headers so GGML_VULKAN=ON compiles cleanly for Adreno GPU offload.
