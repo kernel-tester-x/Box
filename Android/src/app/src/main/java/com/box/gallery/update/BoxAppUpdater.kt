@@ -25,6 +25,7 @@ import org.json.JSONObject
 
 data class BoxReleaseUpdate(
   val latestTag: String,
+  val releaseNotes: String = "",
   val patchUrl: String?,
   val patchSizeBytes: Long,
   val fullApkUrl: String,
@@ -54,7 +55,15 @@ object BoxAppUpdater {
     "https://github.com/kernel-tester-x/Box/releases/latest"
   private const val RELEASE_DOWNLOAD_BASE =
     "https://github.com/kernel-tester-x/Box/releases/download"
+  private const val CHANGELOG_RAW_URL =
+    "https://raw.githubusercontent.com/kernel-tester-x/Box/test/atomic-chat-ui/CHANGELOG.md"
   private const val USER_AGENT = "Box-Android-Updater"
+
+  const val CURRENT_VERSION_NOTES: String =
+    "• In-app update changelog in Settings → App Updates\n" +
+      "• Fixed Vulkan GPU offload build (SPIRV-Headers + GGML_VULKAN=ON)\n" +
+      "• Arm KleidiAI + online weight repacking + ARMv8.2-A FP16/DotProd on ggml-cpu\n" +
+      "• Lossless draft-less N-gram speculative decoding (zero extra RAM)"
   private const val MAGIC = "BOXP1"
   private const val OP_EOF = 0
   private const val OP_COPY = 1
@@ -146,9 +155,13 @@ object BoxAppUpdater {
       val finalApkUrl = apkUrl
         ?: return UpdateCheckResult.Error("No APK asset found in $latestTag")
 
+      val rawNotes = json.optString("body", "").trim()
+      val releaseNotes = formatReleaseNotes(rawNotes.ifBlank { fetchChangelogSection(latestTag) })
+
       UpdateCheckResult.Available(
         BoxReleaseUpdate(
           latestTag = latestTag,
+          releaseNotes = releaseNotes,
           patchUrl = patchUrl,
           patchSizeBytes = patchSize,
           fullApkUrl = finalApkUrl,
@@ -194,9 +207,11 @@ object BoxAppUpdater {
         return UpdateCheckResult.Error("Release assets not ready yet")
       }
 
+      val releaseNotes = formatReleaseNotes(fetchChangelogSection(latestTag))
       UpdateCheckResult.Available(
         BoxReleaseUpdate(
           latestTag = latestTag,
+          releaseNotes = releaseNotes,
           patchUrl = if (patchSize > 0L) patchCandidate else null,
           patchSizeBytes = patchSize.coerceAtLeast(0L),
           fullApkUrl = apkCandidate,
@@ -206,6 +221,48 @@ object BoxAppUpdater {
     } catch (e: Exception) {
       UpdateCheckResult.Error(e.message ?: "Fallback update check failed")
     }
+  }
+
+  private fun fetchChangelogSection(tag: String): String {
+    return try {
+      val conn =
+        (URL(CHANGELOG_RAW_URL).openConnection() as HttpURLConnection).apply {
+          requestMethod = "GET"
+          connectTimeout = 5_000
+          readTimeout = 5_000
+          useCaches = false
+          setRequestProperty("User-Agent", USER_AGENT)
+          setRequestProperty("Connection", "close")
+        }
+      if (conn.responseCode !in 200..299) {
+        conn.disconnect()
+        return ""
+      }
+      val text = conn.inputStream.bufferedReader().use { it.readText() }
+      conn.disconnect()
+      val header = "## $tag"
+      val start = text.indexOf(header, ignoreCase = true)
+      if (start < 0) return ""
+      val afterHeader = text.indexOf('\n', start).let { if (it < 0) return "" else it + 1 }
+      val nextSection = text.indexOf("\n## ", afterHeader)
+      val section = if (nextSection >= 0) text.substring(afterHeader, nextSection) else text.substring(afterHeader)
+      section.trim()
+    } catch (_: Exception) {
+      ""
+    }
+  }
+
+  private fun formatReleaseNotes(raw: String): String {
+    if (raw.isBlank()) return ""
+    return raw
+      .lines()
+      .map { it.trim() }
+      .filter { it.isNotEmpty() && !it.startsWith("#") }
+      .take(8)
+      .joinToString("\n") { line ->
+        val cleaned = line.removePrefix("- ").removePrefix("* ").replace("**", "").replace("`", "")
+        "• $cleaned"
+      }
   }
 
   private fun probeAssetSize(urlString: String): Long {

@@ -54,12 +54,56 @@ endif()
 # Auto-enable Vulkan GPU backend when both NDK glslc and vulkan.hpp are present on host
 set(NDK_GLSLC "${ANDROID_NDK}/shader-tools/linux-x86_64/glslc")
 if (EXISTS "${NDK_GLSLC}" AND EXISTS "/usr/include/vulkan/vulkan.hpp")
-    message(STATUS "Enabling GGML_VULKAN with glslc=${NDK_GLSLC}")
-    if (EXISTS "/tmp/vulkan-headers/vulkan/vulkan.hpp")
-        include_directories(SYSTEM "/tmp/vulkan-headers")
+    # ggml-vulkan requires SPIRV-Headers CONFIG package; fetch header-only repo if missing on host
+    set(SPIRV_CFG_DIR "")
+    if (EXISTS "/usr/share/cmake/SPIRV-Headers/SPIRV-HeadersConfig.cmake")
+        set(SPIRV_CFG_DIR "/usr/share/cmake/SPIRV-Headers")
+        list(APPEND CMAKE_FIND_ROOT_PATH "/usr")
+    else()
+        find_package(Git QUIET)
+        set(SPIRV_SRC_DIR "${CMAKE_BINARY_DIR}/spirv-headers")
+        set(SPIRV_INST_DIR "${CMAKE_BINARY_DIR}/spirv-headers-install")
+        if (GIT_FOUND AND NOT EXISTS "${SPIRV_SRC_DIR}/CMakeLists.txt")
+            message(STATUS "Fetching KhronosGroup/SPIRV-Headers for GGML_VULKAN...")
+            execute_process(
+                COMMAND ${GIT_EXECUTABLE} clone --depth 1
+                        https://github.com/KhronosGroup/SPIRV-Headers.git
+                        "${SPIRV_SRC_DIR}"
+                RESULT_VARIABLE SPIRV_CLONE_RES
+            )
+            if (NOT SPIRV_CLONE_RES EQUAL 0)
+                file(REMOVE_RECURSE "${SPIRV_SRC_DIR}")
+            endif()
+        endif()
+        if (EXISTS "${SPIRV_SRC_DIR}/CMakeLists.txt" AND NOT EXISTS "${SPIRV_INST_DIR}/share/cmake/SPIRV-Headers/SPIRV-HeadersConfig.cmake")
+            execute_process(
+                COMMAND ${CMAKE_COMMAND} -S "${SPIRV_SRC_DIR}" -B "${CMAKE_BINARY_DIR}/spirv-headers-build"
+                        -DCMAKE_INSTALL_PREFIX=${SPIRV_INST_DIR}
+                        -DSPIRV_HEADERS_ENABLE_TESTS=OFF
+                        -DSPIRV_HEADERS_ENABLE_INSTALL=ON
+            )
+            execute_process(
+                COMMAND ${CMAKE_COMMAND} --install "${CMAKE_BINARY_DIR}/spirv-headers-build"
+            )
+        endif()
+        if (EXISTS "${SPIRV_INST_DIR}/share/cmake/SPIRV-Headers/SPIRV-HeadersConfig.cmake")
+            set(SPIRV_CFG_DIR "${SPIRV_INST_DIR}/share/cmake/SPIRV-Headers")
+            list(APPEND CMAKE_FIND_ROOT_PATH "${SPIRV_INST_DIR}")
+        endif()
     endif()
-    set(Vulkan_GLSLC_EXECUTABLE "${NDK_GLSLC}" CACHE FILEPATH "" FORCE)
-    set(GGML_VULKAN ON CACHE BOOL "" FORCE)
+
+    if (NOT "${SPIRV_CFG_DIR}" STREQUAL "")
+        message(STATUS "Enabling GGML_VULKAN with glslc=${NDK_GLSLC} and SPIRV-Headers=${SPIRV_CFG_DIR}")
+        if (EXISTS "/tmp/vulkan-headers/vulkan/vulkan.hpp")
+            include_directories(SYSTEM "/tmp/vulkan-headers")
+        endif()
+        set(SPIRV-Headers_DIR "${SPIRV_CFG_DIR}" CACHE PATH "" FORCE)
+        set(Vulkan_GLSLC_EXECUTABLE "${NDK_GLSLC}" CACHE FILEPATH "" FORCE)
+        set(GGML_VULKAN ON CACHE BOOL "" FORCE)
+    else()
+        message(WARNING "SPIRV-Headers unavailable; falling back to optimized Arm64 CPU + KleidiAI + TurboQuant backend")
+        set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
+    endif()
 else()
     message(STATUS "Vulkan host headers not present; building optimized Arm64 CPU + TurboQuant backend")
     set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
