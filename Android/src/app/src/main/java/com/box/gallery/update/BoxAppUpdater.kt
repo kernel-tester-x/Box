@@ -70,6 +70,16 @@ object BoxAppUpdater {
   private const val OP_COPY = 1
   private const val OP_LITERAL = 2
 
+  fun formatBytes(bytes: Long): String {
+    if (bytes <= 0L) return "0 MB"
+    val mb = bytes.toDouble() / (1024.0 * 1024.0)
+    return if (mb >= 10.0) {
+      String.format(Locale.US, "%.1f MB", mb)
+    } else {
+      String.format(Locale.US, "%.2f MB", mb)
+    }
+  }
+
   suspend fun checkForUpdate(currentVersion: String): UpdateCheckResult =
     withContext(Dispatchers.IO) {
       val currentTag = if (currentVersion.startsWith("v")) currentVersion else "v$currentVersion"
