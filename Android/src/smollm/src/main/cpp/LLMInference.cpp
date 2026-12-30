@@ -27,6 +27,18 @@ struct has_flash_attn_bool : std::false_type {};
 template <typename T>
 struct has_flash_attn_bool<T, std::void_t<decltype(std::declval<T&>().flash_attn)>> : std::true_type {};
 
+template <typename T, typename = void>
+struct has_use_mmap : std::false_type {};
+
+template <typename T>
+struct has_use_mmap<T, std::void_t<decltype(std::declval<T&>().use_mmap)>> : std::true_type {};
+
+template <typename T, typename = void>
+struct has_use_mlock : std::false_type {};
+
+template <typename T>
+struct has_use_mlock<T, std::void_t<decltype(std::declval<T&>().use_mlock)>> : std::true_type {};
+
 template <typename Params>
 void enable_flash_attention(Params& params) {
     if constexpr (has_flash_attn_type<Params>::value) {
@@ -34,6 +46,50 @@ void enable_flash_attention(Params& params) {
     } else if constexpr (has_flash_attn_bool<Params>::value) {
         params.flash_attn = true;
     }
+}
+
+template <typename Params>
+void set_model_mmap_mlock(Params& params, bool useMmap, bool useMlock) {
+    if constexpr (has_use_mmap<Params>::value) {
+        params.use_mmap = useMmap;
+    }
+    if constexpr (has_use_mlock<Params>::value) {
+        params.use_mlock = useMlock;
+    }
+}
+
+template <typename Fn = decltype(&llama_sampler_init_penalties)>
+llama_sampler* init_penalties_compat(
+        int32_t n_vocab,
+        int32_t penalty_last_n,
+        float penalty_repeat,
+        float penalty_freq,
+        float penalty_present) {
+    if constexpr (std::is_invocable_v<Fn, int32_t, int32_t, float, float, float>) {
+        return llama_sampler_init_penalties(n_vocab, penalty_last_n, penalty_repeat, penalty_freq, penalty_present);
+    } else {
+        return llama_sampler_init_penalties(penalty_last_n, penalty_repeat, penalty_freq, penalty_present);
+    }
+}
+
+static inline void smol_batch_clear(struct llama_batch & batch) {
+    batch.n_tokens = 0;
+}
+
+static inline void smol_batch_add(
+        struct llama_batch & batch,
+        llama_token id,
+        llama_pos pos,
+        const std::vector<llama_seq_id> & seq_ids,
+        bool logits) {
+    batch.token[batch.n_tokens] = id;
+    batch.pos[batch.n_tokens] = pos;
+    batch.n_seq_id[batch.n_tokens] = static_cast<int32_t>(seq_ids.size());
+    for (size_t i = 0; i < seq_ids.size(); ++i) {
+        batch.seq_id[batch.n_tokens][i] = seq_ids[i];
+    }
+    batch.logits[batch.n_tokens] = logits;
+    batch.n_tokens++;
 }
 
 ggml_type resolve_kv_cache_type(const char* name, ggml_type fallback) {
@@ -78,8 +134,7 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
         if (_model) { llama_model_free(_model); _model = nullptr; }
 
         llama_model_params model_params = llama_model_default_params();
-        model_params.use_mmap = useMmap;
-        model_params.use_mlock = useMlock;
+        set_model_mmap_mlock(model_params, useMmap, useMlock);
         model_params.n_gpu_layers = tryGpu ? 99 : 0;
 
         _model = llama_model_load_from_file(model_path, model_params);
@@ -95,6 +150,7 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
         ctx_params.n_threads_batch = nThreads;
         ctx_params.no_perf = true;
 
+        // Enable Flash Attention + TurboQuant KV cache compression (turbo3 / q8_0 / f16)
         const std::string kvMode = kvCacheType ? std::string(kvCacheType) : "turbo3";
         if (strcasecmp(kvMode.c_str(), "f16") == 0) {
             ctx_params.type_k = GGML_TYPE_F16;
@@ -104,6 +160,7 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
             ctx_params.type_k = GGML_TYPE_Q8_0;
             ctx_params.type_v = GGML_TYPE_Q8_0;
         } else {
+            // TurboQuant default: K = q8_0, V = turbo3 (~4.3x V-cache compression with Flash Attention)
             enable_flash_attention(ctx_params);
             ctx_params.type_k = GGML_TYPE_Q8_0;
             ctx_params.type_v = resolve_kv_cache_type("turbo3", GGML_TYPE_Q8_0);
@@ -111,6 +168,7 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
 
         _ctx = llama_init_from_model(_model, ctx_params);
         if (!_ctx && strcasecmp(kvMode.c_str(), "f16") != 0) {
+            // Fallback to F16 KV cache if model architecture rejects quantized KV
             LOGe("Quantized KV cache init failed, retrying with F16 KV cache");
             ctx_params.type_k = GGML_TYPE_F16;
             ctx_params.type_v = GGML_TYPE_F16;
@@ -135,7 +193,8 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
     _sampler = llama_sampler_chain_init(sampler_params);
 
     if (repeatPenalty > 1.0f) {
-        llama_sampler_chain_add(_sampler, llama_sampler_init_penalties(256, repeatPenalty, 0.0f, 0.0f));
+        const int32_t n_vocab = llama_vocab_n_tokens(llama_model_get_vocab(_model));
+        llama_sampler_chain_add(_sampler, init_penalties_compat(n_vocab, 256, repeatPenalty, 0.0f, 0.0f));
     }
 
     if (topK > 0) {
@@ -275,12 +334,14 @@ LLMInference::startCompletion(const char *query) {
         }
     }
 
+    // KV Prefix Caching: reuse matching prefix tokens already in KV cache instead of clearing everything.
     size_t commonPrefix = 0;
     while (commonPrefix < _cachedTokens.size() &&
            commonPrefix < _promptTokens.size() &&
            _cachedTokens[commonPrefix] == _promptTokens[commonPrefix]) {
         commonPrefix++;
     }
+    // Always evaluate at least 1 token so logits are fresh for sampling.
     if (commonPrefix == _promptTokens.size() && commonPrefix > 0) {
         commonPrefix--;
     }
@@ -423,10 +484,10 @@ LLMInference::benchModel(int pp, int tg, int pl, int nr) {
     int i, j;
     int nri;
     for (nri = 0; nri < nr; nri++) {
-        common_batch_clear(g_batch);
+        smol_batch_clear(g_batch);
         const int n_tokens = pp;
         for (i = 0; i < n_tokens; i++) {
-            common_batch_add(g_batch, 1, i, { 0 }, false);
+            smol_batch_add(g_batch, 1, i, { 0 }, false);
         }
         g_batch.logits[g_batch.n_tokens - 1] = true;
         llama_memory_clear(llama_get_memory(this->_ctx), false);
@@ -440,9 +501,9 @@ LLMInference::benchModel(int pp, int tg, int pl, int nr) {
         llama_memory_clear(llama_get_memory(this->_ctx), false);
         const auto t_tg_start = ggml_time_us();
         for (i = 0; i < tg; i++) {
-            common_batch_clear(g_batch);
+            smol_batch_clear(g_batch);
             for (j = 0; j < pl; j++) {
-                common_batch_add(g_batch, 0, i, { j }, true);
+                smol_batch_add(g_batch, 0, i, { j }, true);
             }
             if (llama_decode(this->_ctx, g_batch) != 0) {
                 LOGe("llama_decode() failed during text generation");
