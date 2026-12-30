@@ -7,6 +7,8 @@
 #include <sstream>
 #include <cmath>
 #include <algorithm>
+#include <limits>
+#include <stdexcept>
 #include <type_traits>
 
 #define TAG "[offlineLLM-Cpp]"
@@ -91,6 +93,74 @@ static inline void smol_batch_add(
     }
     batch.logits[batch.n_tokens] = logits;
     batch.n_tokens++;
+}
+
+static std::vector<llama_token> smol_tokenize(
+        const struct llama_vocab * vocab,
+        const std::string & text,
+        bool add_special,
+        bool parse_special) {
+    int n_tokens = static_cast<int>(text.length()) + 2 * (add_special ? 1 : 0);
+    std::vector<llama_token> result(n_tokens);
+    n_tokens = llama_tokenize(
+            vocab,
+            text.data(),
+            static_cast<int32_t>(text.length()),
+            result.data(),
+            static_cast<int32_t>(result.size()),
+            add_special,
+            parse_special);
+    if (n_tokens == std::numeric_limits<int32_t>::min()) {
+        throw std::runtime_error("Tokenization failed: input too large");
+    }
+    if (n_tokens < 0) {
+        result.resize(-n_tokens);
+        int check = llama_tokenize(
+                vocab,
+                text.data(),
+                static_cast<int32_t>(text.length()),
+                result.data(),
+                static_cast<int32_t>(result.size()),
+                add_special,
+                parse_special);
+        if (check < 0) {
+            throw std::runtime_error("Tokenization failed");
+        }
+    } else {
+        result.resize(n_tokens);
+    }
+    return result;
+}
+
+static std::string smol_token_to_piece(
+        const struct llama_vocab * vocab,
+        llama_token token,
+        bool special) {
+    std::string piece;
+    piece.resize(piece.capacity() > 0 ? piece.capacity() : 32);
+    const int n_chars = llama_token_to_piece(
+            vocab,
+            token,
+            piece.data(),
+            static_cast<int32_t>(piece.size()),
+            0,
+            special);
+    if (n_chars < 0) {
+        piece.resize(-n_chars);
+        int check = llama_token_to_piece(
+                vocab,
+                token,
+                piece.data(),
+                static_cast<int32_t>(piece.size()),
+                0,
+                special);
+        if (check < 0) {
+            return "";
+        }
+    } else {
+        piece.resize(n_chars);
+    }
+    return piece;
 }
 
 ggml_type resolve_kv_cache_type(const char* name, ggml_type fallback) {
@@ -318,11 +388,11 @@ LLMInference::startCompletion(const char *query) {
 
     std::string queryString(query);
     if (queryString.find("<turn|") != std::string::npos || queryString.find("<start_of_turn>") != std::string::npos) {
-        _promptTokens = common_tokenize(llama_model_get_vocab(_model), queryString, true, true);
+        _promptTokens = smol_tokenize(llama_model_get_vocab(_model), queryString, true, true);
     } else {
         addChatMessage(query, "user");
         std::string prompt = formatMessages();
-        _promptTokens = common_tokenize(llama_model_get_vocab(_model), prompt, true, true);
+        _promptTokens = smol_tokenize(llama_model_get_vocab(_model), prompt, true, true);
 
         uint32_t maxPromptTokens = llama_n_ctx(_ctx) > 64 ? llama_n_ctx(_ctx) - 64 : llama_n_ctx(_ctx);
         while (_promptTokens.size() > maxPromptTokens && _messages.size() > 1) {
@@ -331,7 +401,7 @@ LLMInference::startCompletion(const char *query) {
             free(const_cast<char *>(_messages[dropIdx].content));
             _messages.erase(_messages.begin() + dropIdx);
             prompt = formatMessages();
-            _promptTokens = common_tokenize(llama_model_get_vocab(_model), prompt, true, true);
+            _promptTokens = smol_tokenize(llama_model_get_vocab(_model), prompt, true, true);
         }
     }
 
@@ -411,9 +481,10 @@ LLMInference::completionLoop() {
 
     _currToken = llama_sampler_sample(_sampler, _ctx, -1);
 
-    bool is_eog = llama_vocab_is_eog(llama_model_get_vocab(_model), _currToken);
+    const auto *vocab = llama_model_get_vocab(_model);
+    bool is_eog = llama_vocab_is_eog(vocab, _currToken);
 
-    std::string piece = common_token_to_piece(_ctx, _currToken, true);
+    std::string piece = smol_token_to_piece(vocab, _currToken, true);
 
     static const std::vector<std::string> stop_sequences = {
         "<|im_end|>", "<|endoftext|>", "<|eot_id|>",

@@ -30,7 +30,7 @@ else()
     message(STATUS "Using fallback llama.cpp submodule at ${LLAMA_DIR}")
 endif()
 
-# Enable portable Android cross-compile flags + Arm KleidiAI
+# Enable portable Android cross-compile flags + Arm KleidiAI (skip llama-common entirely)
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
@@ -40,7 +40,7 @@ set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_SERVER OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
-set(LLAMA_BUILD_COMMON ON CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_COMMON OFF CACHE BOOL "" FORCE)
 
 # Auto-enable Vulkan GPU backend when both NDK glslc and vulkan.hpp are present on host
 set(NDK_GLSLC "${ANDROID_NDK}/shader-tools/linux-x86_64/glslc")
@@ -56,14 +56,6 @@ endif()
 add_subdirectory("${LLAMA_DIR}" llama.cpp)
 
 set(GGML_DIR ${LLAMA_DIR}/ggml)
-set(COMMON_DIR ${LLAMA_DIR}/common)
-set(VENDOR_DIR ${LLAMA_DIR}/vendor)
-
-if (TARGET llama-common)
-    set(LLAMA_COMMON_TARGET llama-common)
-else()
-    set(LLAMA_COMMON_TARGET common)
-endif()
 
 target_compile_options(
         llama
@@ -92,12 +84,10 @@ function(build_library target_name)
     target_include_directories(
             ${target_name}
             PUBLIC
-            ${COMMON_DIR}
             ${GGML_DIR}/include
             ${GGML_DIR}/src
             ${GGML_DIR}/src/ggml-cpu
             ${LLAMA_DIR}/include
-            ${VENDOR_DIR}
     )
     target_compile_options(
             ${target_name}
@@ -111,7 +101,7 @@ function(build_library target_name)
     )
     target_link_libraries(
             ${target_name}
-            android log llama ${LLAMA_COMMON_TARGET}
+            android log llama
     )
     target_link_options(
             ${target_name}
