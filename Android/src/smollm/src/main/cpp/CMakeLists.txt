@@ -1,11 +1,59 @@
 cmake_minimum_required(VERSION 3.22.1)
 project("smollm")
 
-# llama.cpp must be cloned at the project root as a submodule
-# git submodule add https://github.com/ggerganov/llama.cpp.git
-add_subdirectory(../../../../llama.cpp llama.cpp)
-set(LLAMA_DIR_RELATIVE "../../../../llama.cpp")
-get_filename_component(LLAMA_DIR ${LLAMA_DIR_RELATIVE} ABSOLUTE)
+# Prefer Atomic's TurboQuant llama.cpp fork (turbo3/turbo4 KV cache + Flash Attention + KleidiAI)
+# Fetched cleanly into build dir so CI builds TurboQuant without requiring gitlink edits.
+set(ATOMIC_LLAMA_DIR "${CMAKE_BINARY_DIR}/atomic-llama-cpp")
+if (NOT EXISTS "${ATOMIC_LLAMA_DIR}/CMakeLists.txt")
+    find_package(Git QUIET)
+    if (GIT_FOUND)
+        message(STATUS "Fetching AtomicBot-ai/atomic-llama-cpp-turboquant-nightly (feature/turboquant-kv-cache)...")
+        execute_process(
+            COMMAND ${GIT_EXECUTABLE} clone --depth 1 --branch feature/turboquant-kv-cache
+                    https://github.com/AtomicBot-ai/atomic-llama-cpp-turboquant-nightly.git
+                    "${ATOMIC_LLAMA_DIR}"
+            RESULT_VARIABLE ATOMIC_CLONE_RESULT
+        )
+        if (NOT ATOMIC_CLONE_RESULT EQUAL 0)
+            message(WARNING "TurboQuant clone failed (${ATOMIC_CLONE_RESULT}); falling back to local llama.cpp submodule.")
+            file(REMOVE_RECURSE "${ATOMIC_LLAMA_DIR}")
+        endif()
+    endif()
+endif()
+
+if (EXISTS "${ATOMIC_LLAMA_DIR}/CMakeLists.txt")
+    set(LLAMA_DIR "${ATOMIC_LLAMA_DIR}")
+    message(STATUS "Using Atomic TurboQuant llama.cpp at ${LLAMA_DIR}")
+else()
+    set(LLAMA_DIR_RELATIVE "../../../../llama.cpp")
+    get_filename_component(LLAMA_DIR ${LLAMA_DIR_RELATIVE} ABSOLUTE)
+    message(STATUS "Using fallback llama.cpp submodule at ${LLAMA_DIR}")
+endif()
+
+# Enable portable Android cross-compile flags + Arm KleidiAI
+set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
+set(LLAMA_OPENSSL OFF CACHE BOOL "" FORCE)
+set(LLAMA_CURL OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_SERVER OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_COMMON ON CACHE BOOL "" FORCE)
+
+# Auto-enable Vulkan GPU backend when both NDK glslc and vulkan.hpp are present on host
+set(NDK_GLSLC "${ANDROID_NDK}/shader-tools/linux-x86_64/glslc")
+if (EXISTS "${NDK_GLSLC}" AND EXISTS "/usr/include/vulkan/vulkan.hpp")
+    message(STATUS "Enabling GGML_VULKAN with glslc=${NDK_GLSLC}")
+    set(Vulkan_GLSLC_EXECUTABLE "${NDK_GLSLC}" CACHE FILEPATH "" FORCE)
+    set(GGML_VULKAN ON CACHE BOOL "" FORCE)
+else()
+    message(STATUS "Vulkan host headers not present; building optimized Arm64 CPU + TurboQuant backend")
+    set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
+endif()
+
+add_subdirectory("${LLAMA_DIR}" llama.cpp)
 
 set(GGML_DIR ${LLAMA_DIR}/ggml)
 set(COMMON_DIR ${LLAMA_DIR}/common)

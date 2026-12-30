@@ -5,18 +5,22 @@ extern "C" JNIEXPORT jlong JNICALL
 Java_com_jegly_offlineLLM_smollm_SmolLM_loadModel(JNIEnv* env, jobject thiz, jstring modelPath, jfloat minP,
                                             jfloat temperature, jfloat topP, jint topK, jfloat repeatPenalty,
                                             jboolean storeChats, jlong contextSize,
-                                            jstring chatTemplate, jint nThreads, jboolean useMmap, jboolean useMlock) {
+                                            jstring chatTemplate, jint nThreads, jboolean useMmap, jboolean useMlock,
+                                            jboolean useGpu, jstring kvCacheType) {
     jboolean    isCopy           = true;
     const char* modelPathCstr    = env->GetStringUTFChars(modelPath, &isCopy);
     auto*       llmInference     = new LLMInference();
     const char* chatTemplateCstr = env->GetStringUTFChars(chatTemplate, &isCopy);
+    const char* kvCacheTypeCstr  = kvCacheType ? env->GetStringUTFChars(kvCacheType, &isCopy) : nullptr;
 
     try {
         llmInference->loadModel(modelPathCstr, minP, temperature, topP, topK, repeatPenalty,
-                                storeChats, contextSize, chatTemplateCstr, nThreads, useMmap, useMlock);
+                                storeChats, contextSize, chatTemplateCstr, nThreads, useMmap, useMlock,
+                                useGpu, kvCacheTypeCstr ? kvCacheTypeCstr : "turbo3");
     } catch (std::exception& error) {
         env->ReleaseStringUTFChars(modelPath, modelPathCstr);
         env->ReleaseStringUTFChars(chatTemplate, chatTemplateCstr);
+        if (kvCacheType && kvCacheTypeCstr) env->ReleaseStringUTFChars(kvCacheType, kvCacheTypeCstr);
         delete llmInference;
         env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), error.what());
         return 0;
@@ -24,6 +28,7 @@ Java_com_jegly_offlineLLM_smollm_SmolLM_loadModel(JNIEnv* env, jobject thiz, jst
 
     env->ReleaseStringUTFChars(modelPath, modelPathCstr);
     env->ReleaseStringUTFChars(chatTemplate, chatTemplateCstr);
+    if (kvCacheType && kvCacheTypeCstr) env->ReleaseStringUTFChars(kvCacheType, kvCacheTypeCstr);
     return reinterpret_cast<jlong>(llmInference);
 }
 

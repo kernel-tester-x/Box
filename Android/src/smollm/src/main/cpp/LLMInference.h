@@ -11,7 +11,8 @@ class LLMInference {
 public:
     void loadModel(const char *model_path, float minP, float temperature, float topP, int topK,
                    float repeatPenalty, bool storeChats, long contextSize, const char *chatTemplate,
-                   int nThreads, bool useMmap, bool useMlock);
+                   int nThreads, bool useMmap, bool useMlock, bool useGpu = true,
+                   const char *kvCacheType = "turbo3");
     void addChatMessage(const char *message, const char *role);
     float getResponseGenerationTime() const;
     int getContextSizeUsed() const;
@@ -31,6 +32,8 @@ private:
     std::vector<llama_chat_message> _messages;
     std::vector<char> _formattedMessages;
     std::vector<llama_token> _promptTokens;
+    std::vector<llama_token> _suffixTokens;
+    std::vector<llama_token> _cachedTokens;
     std::string _response;
     std::string _cacheResponseTokens;
     const char *_chatTemplate = nullptr;

@@ -3,6 +3,8 @@ package com.google.ai.edge.gallery.runtime
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
+import com.box.gallery.ui.atomic.AtomicEnginePrefs
+import com.google.ai.edge.gallery.data.Accelerator
 import com.google.ai.edge.gallery.data.ConfigKeys
 import com.google.ai.edge.gallery.data.DEFAULT_TEMPERATURE
 import com.google.ai.edge.gallery.data.DEFAULT_TOPK
@@ -17,12 +19,10 @@ import kotlinx.coroutines.CoroutineScope
 private const val TAG = "BoxLlamaCppModelHelper"
 
 /**
- * Box: LlmModelHelper implementation backed by llama.cpp for GGUF models.
- * Routes through the smollm JNI bridge.
+ * Box: LlmModelHelper implementation backed by Atomic TurboQuant llama.cpp for GGUF models.
  */
 object LlamaCppModelHelper : LlmModelHelper {
 
-    // Indexed by model name
     private val engines: MutableMap<String, LlamaCppEngine> = mutableMapOf()
 
     override fun initialize(
@@ -41,16 +41,20 @@ object LlamaCppModelHelper : LlmModelHelper {
         val temperature = model.getFloatConfigValue(
             key = ConfigKeys.TEMPERATURE, defaultValue = DEFAULT_TEMPERATURE
         )
+        val accelerator = model.getStringConfigValue(
+            key = ConfigKeys.ACCELERATOR,
+            defaultValue = Accelerator.GPU.label,
+        )
+        val useGpu = accelerator == Accelerator.GPU.label
+        val kvCacheType = AtomicEnginePrefs.getKvCacheCompression(context).id
 
         val modelPath = model.getPath(context = context)
-        Log.d(TAG, "Initializing llama.cpp engine for: $modelPath")
+        Log.d(TAG, "Initializing TurboQuant llama.cpp engine: $modelPath (useGpu=$useGpu, kv=$kvCacheType)")
 
         val engine = LlamaCppEngine()
         engines[model.name] = engine
 
         val cpuCores = Runtime.getRuntime().availableProcessors()
-        // On big.LITTLE 8-core mobile SoCs (e.g. Snapdragon 6s Gen 3: 2x A78 + 6x A55),
-        // 4 threads avoids efficiency-core barrier contention and improves tokens/sec.
         val optimalThreads = when {
             cpuCores >= 8 -> 4
             cpuCores >= 6 -> 4
@@ -69,13 +73,14 @@ object LlamaCppModelHelper : LlmModelHelper {
             numThreads = optimalThreads,
             useMmap = true,
             useMlock = false,
+            useGpu = useGpu,
+            kvCacheType = kvCacheType,
         )
 
         engine.loadModel(
             modelPath = modelPath,
             params = params,
             onSuccess = {
-                // Store a marker so the ViewModel knows the model is ready
                 model.instance = engine
                 onDone("")
             },
@@ -104,7 +109,6 @@ object LlamaCppModelHelper : LlmModelHelper {
             params = engine.lastLoadParams ?: SmolLM.InferenceParams(),
             systemPrompt = engine.lastSystemPrompt,
             onSuccess = {
-                // Update model instance reference
                 model.instance = engine
                 Log.d(TAG, "Conversation reset complete for ${model.name}")
             },
@@ -144,7 +148,6 @@ object LlamaCppModelHelper : LlmModelHelper {
             return
         }
 
-        // Note: llama.cpp text-only — images/audio not supported in this path
         if (images.isNotEmpty()) {
             Log.w(TAG, "Image input not supported with llama.cpp engine, ignoring ${images.size} images")
         }
@@ -157,8 +160,7 @@ object LlamaCppModelHelper : LlmModelHelper {
             onThinkingToken = { thinkingDelta ->
                 resultListener("", false, thinkingDelta)
             },
-            onComplete = { result ->
-                // Send the final delta (empty string) with done=true
+            onComplete = { _ ->
                 resultListener("", true, null)
             },
             onCancelled = {

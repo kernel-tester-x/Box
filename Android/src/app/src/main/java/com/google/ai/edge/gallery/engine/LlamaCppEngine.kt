@@ -1,12 +1,13 @@
 package com.google.ai.edge.gallery.engine
 
+import android.os.SystemClock
 import com.jegly.offlineLLM.smollm.SmolLM
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
@@ -15,15 +16,17 @@ import kotlin.time.measureTime
 
 /**
  * Box: llama.cpp inference engine wrapper.
- * Provides the same lifecycle (load → generate → unload) as LiteRT
- * but backed by llama.cpp via the smollm JNI module.
+ * Backed by Atomic TurboQuant llama.cpp via smollm JNI with 40ms UI token batching.
  */
 class LlamaCppEngine {
+
+    companion object {
+        private const val UI_FLUSH_INTERVAL_MS = 40L
+    }
 
     private var instance = SmolLM()
     private val stateLock = ReentrantLock()
 
-    // Track load params for resetConversation
     var lastLoadParams: SmolLM.InferenceParams? = null
         private set
     var lastModelPath: String? = null
@@ -58,7 +61,6 @@ class LlamaCppEngine {
         onSuccess: () -> Unit,
         onError: (Exception) -> Unit,
     ) {
-        // Track for resetConversation
         lastLoadParams = params
         lastModelPath = modelPath
         lastSystemPrompt = systemPrompt
@@ -105,11 +107,6 @@ class LlamaCppEngine {
         }
     }
 
-    /**
-     * Box: Reset conversation while keeping the model loaded.
-     * Closes the current llama.cpp context and re-opens with the same params.
-     * This clears the KV cache and chat history without reloading weights from disk.
-     */
     fun resetConversation(
         modelPath: String,
         params: SmolLM.InferenceParams = lastLoadParams ?: SmolLM.InferenceParams(),
@@ -123,8 +120,6 @@ class LlamaCppEngine {
 
             CoroutineScope(Dispatchers.IO).launch {
                 try {
-                    // Close and reopen — this clears the KV cache and message history
-                    // but the OS keeps model pages in memory so reload is fast
                     instance.close()
                     instance = SmolLM()
                     instance.load(modelPath, params)
@@ -161,12 +156,33 @@ class LlamaCppEngine {
 
             generationJob?.cancel()
 
-            generationJob = CoroutineScope(Dispatchers.IO).launch {
+            generationJob = CoroutineScope(Dispatchers.Default).launch {
                 try {
                     isGenerating = true
                     var fullResponse = ""
                     var lastDisplayed = ""
                     var lastThinkingDisplayed = ""
+                    val pendingText = StringBuilder()
+                    val pendingThinking = StringBuilder()
+                    var lastFlushMs = SystemClock.uptimeMillis()
+
+                    suspend fun flushPending(force: Boolean = false) {
+                        val now = SystemClock.uptimeMillis()
+                        if (!force && now - lastFlushMs < UI_FLUSH_INTERVAL_MS) return
+                        val thinkChunk = if (pendingThinking.isNotEmpty()) {
+                            pendingThinking.toString().also { pendingThinking.setLength(0) }
+                        } else ""
+                        val textChunk = if (pendingText.isNotEmpty()) {
+                            pendingText.toString().also { pendingText.setLength(0) }
+                        } else ""
+                        if (thinkChunk.isNotEmpty() || textChunk.isNotEmpty()) {
+                            lastFlushMs = now
+                            withContext(Dispatchers.Main) {
+                                if (thinkChunk.isNotEmpty()) onThinkingToken(thinkChunk)
+                                if (textChunk.isNotEmpty()) onToken(textChunk)
+                            }
+                        }
+                    }
 
                     var shouldStop = false
 
@@ -176,7 +192,6 @@ class LlamaCppEngine {
                             .collect { piece ->
                                 fullResponse += piece
 
-                                // Detect the earliest stop sequence and truncate (Rust core)
                                 val stopIdx = com.box.gallery.core.BoxEngineBridge.findEarliestStopSequence(fullResponse)
                                 if (stopIdx >= 0) {
                                     fullResponse = fullResponse.substring(0, stopIdx)
@@ -184,27 +199,21 @@ class LlamaCppEngine {
                                     return@collect
                                 }
 
-                                // Stream <think>...</think> tokens live so reasoning models (e.g. Qwen3.5)
-                                // immediately show progress instead of appearing stuck on a loading spinner.
                                 val thinkingNow = extractThinkingContent(fullResponse)
                                 if (thinkingNow.length > lastThinkingDisplayed.length) {
                                     val thinkDelta = thinkingNow.substring(lastThinkingDisplayed.length)
                                     lastThinkingDisplayed = thinkingNow
-                                    if (thinkDelta.isNotEmpty()) {
-                                        withContext(Dispatchers.Main) { onThinkingToken(thinkDelta) }
-                                    }
+                                    if (thinkDelta.isNotEmpty()) pendingThinking.append(thinkDelta)
                                 }
 
-                                // Send only the NEW visible portion (delta) so the ViewModel appends cleanly.
                                 val displayResponse = cleanModelOutput(fullResponse, isFinal = false)
-                                val delta = if (displayResponse.length > lastDisplayed.length) {
-                                    displayResponse.substring(lastDisplayed.length)
-                                } else ""
-                                lastDisplayed = displayResponse
-
-                                if (delta.isNotEmpty()) {
-                                    withContext(Dispatchers.Main) { onToken(delta) }
+                                if (displayResponse.length > lastDisplayed.length) {
+                                    val delta = displayResponse.substring(lastDisplayed.length)
+                                    lastDisplayed = displayResponse
+                                    if (delta.isNotEmpty()) pendingText.append(delta)
                                 }
+
+                                flushPending(force = false)
                             }
                     }
 
@@ -212,13 +221,13 @@ class LlamaCppEngine {
                     if (finalClean.length > lastDisplayed.length) {
                         val tail = finalClean.substring(lastDisplayed.length)
                         lastDisplayed = finalClean
-                        if (tail.isNotEmpty()) {
-                            withContext(Dispatchers.Main) { onToken(tail) }
-                        }
-                    } else if (lastDisplayed.isEmpty() && lastThinkingDisplayed.isEmpty()) {
+                        if (tail.isNotEmpty()) pendingText.append(tail)
+                    } else if (lastDisplayed.isEmpty() && lastThinkingDisplayed.isEmpty() && pendingText.isEmpty() && pendingThinking.isEmpty()) {
                         val fallback = if (fullResponse.isNotBlank()) "(No visible content produced)" else "(Empty response)"
-                        withContext(Dispatchers.Main) { onToken(fallback) }
+                        pendingText.append(fallback)
                     }
+
+                    flushPending(force = true)
 
                     val finalResponse = finalClean.ifBlank {
                         if (fullResponse.isNotBlank()) "(No visible content produced)" else "(Empty response)"

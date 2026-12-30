@@ -1,20 +1,59 @@
 #include "LLMInference.h"
 #include <android/log.h>
 #include <cstring>
+#include <strings.h>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
 #include <cmath>
 #include <algorithm>
+#include <type_traits>
 
 #define TAG "[offlineLLM-Cpp]"
 #define LOGi(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
 #define LOGe(...) __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__)
 
+namespace {
+
+template <typename T, typename = void>
+struct has_flash_attn_type : std::false_type {};
+
+template <typename T>
+struct has_flash_attn_type<T, std::void_t<decltype(std::declval<T&>().flash_attn_type)>> : std::true_type {};
+
+template <typename T, typename = void>
+struct has_flash_attn_bool : std::false_type {};
+
+template <typename T>
+struct has_flash_attn_bool<T, std::void_t<decltype(std::declval<T&>().flash_attn)>> : std::true_type {};
+
+template <typename Params>
+void enable_flash_attention(Params& params) {
+    if constexpr (has_flash_attn_type<Params>::value) {
+        params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
+    } else if constexpr (has_flash_attn_bool<Params>::value) {
+        params.flash_attn = true;
+    }
+}
+
+ggml_type resolve_kv_cache_type(const char* name, ggml_type fallback) {
+    if (!name || !*name) return fallback;
+    for (int i = 0; i < GGML_TYPE_COUNT; ++i) {
+        const char* tname = ggml_type_name(static_cast<ggml_type>(i));
+        if (tname && strcasecmp(tname, name) == 0) {
+            return static_cast<ggml_type>(i);
+        }
+    }
+    return fallback;
+}
+
+} // namespace
+
 void
 LLMInference::loadModel(const char *model_path, float minP, float temperature, float topP, int topK,
                         float repeatPenalty, bool storeChats, long contextSize,
-                        const char *chatTemplate, int nThreads, bool useMmap, bool useMlock) {
+                        const char *chatTemplate, int nThreads, bool useMmap, bool useMlock,
+                        bool useGpu, const char *kvCacheType) {
     LOGi("loading model with"
          "\n\tmodel_path = %s"
          "\n\tminP = %f"
@@ -26,30 +65,69 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
          "\n\tcontextSize = %li"
          "\n\tnThreads = %d"
          "\n\tuseMmap = %d"
-         "\n\tuseMlock = %d",
+         "\n\tuseMlock = %d"
+         "\n\tuseGpu = %d"
+         "\n\tkvCacheType = %s",
          model_path, minP, temperature, topP, topK, repeatPenalty, storeChats, contextSize,
-         nThreads, useMmap, useMlock);
+         nThreads, useMmap, useMlock, useGpu, kvCacheType ? kvCacheType : "turbo3");
 
     ggml_backend_load_all();
 
-    llama_model_params model_params = llama_model_default_params();
-    model_params.use_mmap = useMmap;
-    model_params.use_mlock = useMlock;
-    _model = llama_model_load_from_file(model_path, model_params);
-    if (!_model) {
-        LOGe("failed to load model from %s", model_path);
-        throw std::runtime_error("loadModel() failed");
-    }
+    auto initWithGpu = [&](bool tryGpu) -> bool {
+        if (_ctx) { llama_free(_ctx); _ctx = nullptr; }
+        if (_model) { llama_model_free(_model); _model = nullptr; }
 
-    llama_context_params ctx_params = llama_context_default_params();
-    ctx_params.n_ctx = contextSize;
-    ctx_params.n_batch = contextSize;
-    ctx_params.n_threads = nThreads;
-    ctx_params.no_perf = true;
-    _ctx = llama_init_from_model(_model, ctx_params);
-    if (!_ctx) {
-        LOGe("llama_new_context_with_model() returned null");
-        throw std::runtime_error("llama_new_context_with_model() returned null");
+        llama_model_params model_params = llama_model_default_params();
+        model_params.use_mmap = useMmap;
+        model_params.use_mlock = useMlock;
+        model_params.n_gpu_layers = tryGpu ? 99 : 0;
+
+        _model = llama_model_load_from_file(model_path, model_params);
+        if (!_model) {
+            return false;
+        }
+
+        llama_context_params ctx_params = llama_context_default_params();
+        ctx_params.n_ctx = contextSize;
+        ctx_params.n_batch = std::min<uint32_t>(static_cast<uint32_t>(contextSize), 1024u);
+        ctx_params.n_ubatch = std::min<uint32_t>(ctx_params.n_batch, 512u);
+        ctx_params.n_threads = nThreads;
+        ctx_params.n_threads_batch = nThreads;
+        ctx_params.no_perf = true;
+
+        const std::string kvMode = kvCacheType ? std::string(kvCacheType) : "turbo3";
+        if (strcasecmp(kvMode.c_str(), "f16") == 0) {
+            ctx_params.type_k = GGML_TYPE_F16;
+            ctx_params.type_v = GGML_TYPE_F16;
+        } else if (strcasecmp(kvMode.c_str(), "q8_0") == 0) {
+            enable_flash_attention(ctx_params);
+            ctx_params.type_k = GGML_TYPE_Q8_0;
+            ctx_params.type_v = GGML_TYPE_Q8_0;
+        } else {
+            enable_flash_attention(ctx_params);
+            ctx_params.type_k = GGML_TYPE_Q8_0;
+            ctx_params.type_v = resolve_kv_cache_type("turbo3", GGML_TYPE_Q8_0);
+        }
+
+        _ctx = llama_init_from_model(_model, ctx_params);
+        if (!_ctx && strcasecmp(kvMode.c_str(), "f16") != 0) {
+            LOGe("Quantized KV cache init failed, retrying with F16 KV cache");
+            ctx_params.type_k = GGML_TYPE_F16;
+            ctx_params.type_v = GGML_TYPE_F16;
+            _ctx = llama_init_from_model(_model, ctx_params);
+        }
+        return _ctx != nullptr;
+    };
+
+    if (!initWithGpu(useGpu)) {
+        if (useGpu) {
+            LOGe("GPU/Vulkan init failed, falling back to CPU");
+            if (!initWithGpu(false)) {
+                throw std::runtime_error("loadModel() failed");
+            }
+        } else {
+            throw std::runtime_error("loadModel() failed");
+        }
     }
 
     llama_sampler_chain_params sampler_params = llama_sampler_chain_default_params();
@@ -77,16 +155,17 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
 
     _formattedMessages = std::vector<char>(llama_n_ctx(_ctx));
     _messages.clear();
+    _cachedTokens.clear();
 
     if (chatTemplate == nullptr || strlen(chatTemplate) == 0) {
         _chatTemplate = llama_model_chat_template(_model, nullptr);
     } else {
         _chatTemplate = strdup(chatTemplate);
     }
-    
+
     if (_chatTemplate != nullptr) {
         std::string tmpl(_chatTemplate);
-        if (tmpl.find("gemma") != std::string::npos || 
+        if (tmpl.find("gemma") != std::string::npos ||
             tmpl.find("<start_of_turn>") != std::string::npos ||
             tmpl.find("<turn|") != std::string::npos) {
             _assistantRole = "model";
@@ -120,10 +199,9 @@ LLMInference::getContextSizeUsed() const {
 
 void
 LLMInference::startCompletion(const char *query) {
-    // Always reset KV cache before feeding the full formatted conversation prompt
-    // so multi-turn chats and cancelled turns never duplicate tokens or overflow n_ctx.
-    llama_memory_clear(llama_get_memory(_ctx), true);
     if (!_storeChats) {
+        llama_memory_clear(llama_get_memory(_ctx), true);
+        _cachedTokens.clear();
         for (llama_chat_message &message : _messages) {
             free(const_cast<char *>(message.role));
             free(const_cast<char *>(message.content));
@@ -160,8 +238,6 @@ LLMInference::startCompletion(const char *query) {
         if (new_len >= 0) {
             return std::string(_formattedMessages.begin(), _formattedMessages.begin() + new_len);
         }
-        // Fallback when model uses a Jinja2 template not built into llama_chat_apply_template
-        // (e.g. Qwen3 / Qwen3.5). Prefer ChatML if the template uses <|im_start|>.
         bool useChatMl = (_chatTemplate != nullptr && strstr(_chatTemplate, "<|im_start|>") != nullptr);
         LOGe("llama_chat_apply_template() returned %d, using %s fallback",
              new_len, useChatMl ? "ChatML" : "plain");
@@ -188,7 +264,6 @@ LLMInference::startCompletion(const char *query) {
         std::string prompt = formatMessages();
         _promptTokens = common_tokenize(llama_model_get_vocab(_model), prompt, true, true);
 
-        // Trim oldest non-system history if prompt approaches n_ctx so generation always has room.
         uint32_t maxPromptTokens = llama_n_ctx(_ctx) > 64 ? llama_n_ctx(_ctx) - 64 : llama_n_ctx(_ctx);
         while (_promptTokens.size() > maxPromptTokens && _messages.size() > 1) {
             size_t dropIdx = (strcmp(_messages[0].role, "system") == 0 && _messages.size() > 2) ? 1 : 0;
@@ -200,8 +275,33 @@ LLMInference::startCompletion(const char *query) {
         }
     }
 
+    size_t commonPrefix = 0;
+    while (commonPrefix < _cachedTokens.size() &&
+           commonPrefix < _promptTokens.size() &&
+           _cachedTokens[commonPrefix] == _promptTokens[commonPrefix]) {
+        commonPrefix++;
+    }
+    if (commonPrefix == _promptTokens.size() && commonPrefix > 0) {
+        commonPrefix--;
+    }
+
+    auto *mem = llama_get_memory(_ctx);
+    if (commonPrefix == 0) {
+        llama_memory_clear(mem, true);
+    } else {
+        bool ok = llama_memory_seq_rm(mem, 0, static_cast<llama_pos>(commonPrefix), -1);
+        if (!ok) {
+            llama_memory_clear(mem, true);
+            commonPrefix = 0;
+        }
+    }
+
+    LOGi("KV prefix cache hit: %zu / %zu tokens reused", commonPrefix, _promptTokens.size());
+    _suffixTokens.assign(_promptTokens.begin() + commonPrefix, _promptTokens.end());
+    _cachedTokens = _promptTokens;
+
     delete _batch;
-    _batch = new llama_batch(llama_batch_get_one(_promptTokens.data(), (int32_t)_promptTokens.size()));
+    _batch = new llama_batch(llama_batch_get_one(_suffixTokens.data(), (int32_t)_suffixTokens.size()));
 }
 
 bool
@@ -249,12 +349,10 @@ LLMInference::completionLoop() {
 
     _currToken = llama_sampler_sample(_sampler, _ctx, -1);
 
-    // Check if token is EOG or if the text so far contains stop markers
     bool is_eog = llama_vocab_is_eog(llama_model_get_vocab(_model), _currToken);
 
     std::string piece = common_token_to_piece(_ctx, _currToken, true);
 
-    // Check for stop sequences in the cumulative response
     static const std::vector<std::string> stop_sequences = {
         "<|im_end|>", "<|endoftext|>", "<|eot_id|>",
         "<turn|", "<|turn_end|>", "<turn_end|>", "<start_of_turn>", "<end_of_turn>", "###", "System instruction:"
@@ -280,6 +378,7 @@ LLMInference::completionLoop() {
     _responseGenerationTime += (end - start);
     _responseNumTokens += 1;
     _cacheResponseTokens += piece;
+    _cachedTokens.push_back(_currToken);
 
     *_batch = llama_batch_get_one(&_currToken, 1);
 
@@ -351,15 +450,15 @@ LLMInference::benchModel(int pp, int tg, int pl, int nr) {
         }
         const auto t_tg_end = ggml_time_us();
 
-        llama_memory_clear(llama_get_memory(this->_ctx), false);
+        const auto t_pp = double(t_pp_end - t_pp_start) / 1e6;
+        const auto t_tg = double(t_tg_end - t_tg_start) / 1e6;
 
-        const auto t_pp = double(t_pp_end - t_pp_start) / 1000000.0;
-        const auto t_tg = double(t_tg_end - t_tg_start) / 1000000.0;
         const auto speed_pp = double(pp) / t_pp;
         const auto speed_tg = double(pl * tg) / t_tg;
 
         pp_avg += speed_pp;
         tg_avg += speed_tg;
+
         pp_std += speed_pp * speed_pp;
         tg_std += speed_tg * speed_tg;
     }
@@ -377,15 +476,9 @@ LLMInference::benchModel(int pp, int tg, int pl, int nr) {
         tg_std = 0;
     }
 
-    char model_desc[128];
-    llama_model_desc(this->_model, model_desc, sizeof(model_desc));
-    const auto model_size     = double(llama_model_size(this->_model)) / 1024.0 / 1024.0 / 1024.0;
-    const auto model_n_params = double(llama_model_n_params(this->_model)) / 1e9;
-
-    std::stringstream result;
-    result << std::setprecision(3);
-    result << "Model: " << model_desc << " | " << model_size << " GiB | " << model_n_params << "B params\n";
-    result << "PP " << pp << ": " << pp_avg << " +/- " << pp_std << " t/s\n";
-    result << "TG " << tg << ": " << tg_avg << " +/- " << tg_std << " t/s\n";
-    return result.str();
+    std::stringstream ss;
+    ss << std::fixed << std::setprecision(2);
+    ss << "| pp" << pp << " | " << pp_avg << " ± " << pp_std << " t/s |\n";
+    ss << "| tg" << tg << " | " << tg_avg << " ± " << tg_std << " t/s |\n";
+    return ss.str();
 }

@@ -1,7 +1,6 @@
 package com.jegly.offlineLLM.smollm
 
 import android.os.Build
-import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -81,6 +80,8 @@ class SmolLM {
         val numThreads: Int = 4,
         val useMmap: Boolean = true,
         val useMlock: Boolean = false,
+        val useGpu: Boolean = true,
+        val kvCacheType: String = "turbo3",
     )
 
     object DefaultParams {
@@ -108,13 +109,11 @@ class SmolLM {
                 params.numThreads,
                 params.useMmap,
                 params.useMlock,
+                params.useGpu,
+                params.kvCacheType,
             )
         }
 
-    /**
-     * Generic method to add a message with a specific role.
-     * Essential for models like Gemma that use "model" instead of "assistant".
-     */
     fun addChatMessage(role: String, message: String) {
         verifyHandle()
         addChatMessage(nativePtr, message, role)
@@ -192,7 +191,7 @@ class SmolLM {
     private external fun loadModel(
         modelPath: String, minP: Float, temperature: Float, topP: Float, topK: Int,
         repeatPenalty: Float, storeChats: Boolean, contextSize: Long, chatTemplate: String,
-        nThreads: Int, useMmap: Boolean, useMlock: Boolean
+        nThreads: Int, useMmap: Boolean, useMlock: Boolean, useGpu: Boolean, kvCacheType: String
     ): Long
 
     private external fun addChatMessage(modelPtr: Long, message: String, role: String)
