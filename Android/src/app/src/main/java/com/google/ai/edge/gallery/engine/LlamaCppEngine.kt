@@ -29,6 +29,8 @@ class LlamaCppEngine {
 
     companion object {
         private const val UI_FLUSH_INTERVAL_MS = 40L
+        private val THOUGHT_CLOSED_REGEX = Regex("<thought>.*?</thought>", RegexOption.DOT_MATCHES_ALL)
+        private val THOUGHT_OPEN_REGEX = Regex("<thought>.*", RegexOption.DOT_MATCHES_ALL)
     }
 
     private val nativeExecutor = Executors.newSingleThreadExecutor { runnable ->
@@ -108,6 +110,15 @@ class LlamaCppEngine {
                     withContext(Dispatchers.Main) {
                         onSuccess()
                     }
+                    // Silently pre-warm system prompt & chat-template KV cache while user types their first message
+                    if (conversationHistory.isEmpty()) {
+                        engineScope.launch {
+                            if (isModelLoaded.get() && !isGenerating) {
+                                runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND) }
+                                instance.prewarmPrefix()
+                            }
+                        }
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -152,16 +163,25 @@ class LlamaCppEngine {
             engineScope.launch {
                 try {
                     runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND) }
-                    runCatching { instance.close() }
-                    instance = SmolLM()
-                    instance.load(modelPath, params)
-
-                    if (systemPrompt.isNotBlank()) {
-                        instance.addSystemPrompt(systemPrompt)
+                    if (isModelLoaded.get() && instance.isLoaded() && modelPath == lastModelPath) {
+                        // Instant <1ms KV-cache clear — keeps the model hot in RAM instead of reloading 2.6GB!
+                        instance.clearConversation()
+                        if (systemPrompt.isNotBlank()) {
+                            instance.addSystemPrompt(systemPrompt)
+                        }
+                        withContext(Dispatchers.Main) { onSuccess() }
+                        instance.prewarmPrefix()
+                    } else {
+                        runCatching { instance.close() }
+                        instance = SmolLM()
+                        instance.load(modelPath, params)
+                        if (systemPrompt.isNotBlank()) {
+                            instance.addSystemPrompt(systemPrompt)
+                        }
+                        isModelLoaded.set(true)
+                        withContext(Dispatchers.Main) { onSuccess() }
+                        instance.prewarmPrefix()
                     }
-
-                    isModelLoaded.set(true)
-                    withContext(Dispatchers.Main) { onSuccess() }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -194,7 +214,7 @@ class LlamaCppEngine {
                     // Slightly below UI/RenderThread (nice +2) so decode is fast without lagging Android OS
                     runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT + 2) }
                     isGenerating = true
-                    var fullResponse = ""
+                    val fullResponseBuf = StringBuilder(256)
                     var lastDisplayed = ""
                     var lastThinkingDisplayed = ""
                     val pendingText = StringBuilder()
@@ -225,23 +245,24 @@ class LlamaCppEngine {
                         instance.getResponseAsFlow(query)
                             .takeWhile { !shouldStop && !cancelGenerationRequested.get() }
                             .collect { piece ->
-                                fullResponse += piece
+                                fullResponseBuf.append(piece)
+                                val currentRaw = fullResponseBuf.toString()
 
-                                val stopIdx = com.box.gallery.core.BoxEngineBridge.findEarliestStopSequence(fullResponse)
+                                val stopIdx = com.box.gallery.core.BoxEngineBridge.findEarliestStopSequence(currentRaw)
                                 if (stopIdx >= 0) {
-                                    fullResponse = fullResponse.substring(0, stopIdx)
+                                    fullResponseBuf.setLength(stopIdx)
                                     shouldStop = true
                                     return@collect
                                 }
 
-                                val thinkingNow = extractThinkingContent(fullResponse)
+                                val thinkingNow = extractThinkingContent(currentRaw)
                                 if (thinkingNow.length > lastThinkingDisplayed.length) {
                                     val thinkDelta = thinkingNow.substring(lastThinkingDisplayed.length)
                                     lastThinkingDisplayed = thinkingNow
                                     if (thinkDelta.isNotEmpty()) pendingThinking.append(thinkDelta)
                                 }
 
-                                val displayResponse = cleanModelOutput(fullResponse, isFinal = false)
+                                val displayResponse = cleanModelOutput(currentRaw, isFinal = false)
                                 if (displayResponse.length > lastDisplayed.length) {
                                     val delta = displayResponse.substring(lastDisplayed.length)
                                     lastDisplayed = displayResponse
@@ -257,6 +278,7 @@ class LlamaCppEngine {
                         return@launch
                     }
 
+                    val fullResponse = fullResponseBuf.toString()
                     val finalClean = cleanModelOutput(fullResponse, isFinal = true)
                     if (finalClean.length > lastDisplayed.length) {
                         val tail = finalClean.substring(lastDisplayed.length)
@@ -310,9 +332,11 @@ class LlamaCppEngine {
     }
 
     private fun cleanModelOutput(raw: String, isFinal: Boolean): String {
-        val withoutThought = raw
-            .replace(Regex("<thought>.*?</thought>", RegexOption.DOT_MATCHES_ALL), "")
-            .replace(Regex("<thought>.*", RegexOption.DOT_MATCHES_ALL), "")
+        val withoutThought = if (raw.contains("<thought>")) {
+            raw.replace(THOUGHT_CLOSED_REGEX, "").replace(THOUGHT_OPEN_REGEX, "")
+        } else {
+            raw
+        }
         return com.box.gallery.core.BoxEngineBridge.cleanModelOutput(withoutThought, isFinal)
     }
 

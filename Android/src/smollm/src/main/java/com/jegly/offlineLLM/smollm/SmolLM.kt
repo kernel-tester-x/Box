@@ -181,6 +181,18 @@ class SmolLM {
         return benchModel(nativePtr, pp, tg, pl, nr)
     }
 
+    fun prewarmPrefix() {
+        if (nativePtr != 0L) {
+            runCatching { prewarmPrefix(nativePtr) }
+        }
+    }
+
+    fun clearConversation() {
+        if (nativePtr != 0L) {
+            runCatching { clearConversation(nativePtr) }
+        }
+    }
+
     fun close() {
         if (nativePtr != 0L) {
             close(nativePtr)
@@ -208,4 +220,6 @@ class SmolLM {
     private external fun completionLoop(modelPtr: Long): String
     private external fun stopCompletion(modelPtr: Long)
     private external fun benchModel(modelPtr: Long, pp: Int, tg: Int, pl: Int, nr: Int): String
+    private external fun prewarmPrefix(modelPtr: Long)
+    private external fun clearConversation(modelPtr: Long)
 }

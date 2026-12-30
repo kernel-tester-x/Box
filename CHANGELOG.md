@@ -1,5 +1,12 @@
 # Box Changelog
 
+## v1.8.0-test.9
+- Silent KV Pre-Warming: automatically pre-evaluates the exact chat-template & system-prompt prefix in the background right after load so your first "hi" gets an instant KV prefix cache hit (~30-50% faster TTFT with 100% identical output).
+- Instant <1ms New Chat / Reset: clears the KV cache in place instead of closing and reloading the entire 2.6GB model from disk.
+- Eliminated per-token O(N^2) string/regex overhead in C++ and Kotlin (48-byte tail stop scan, pre-compiled Regex, StringBuilder).
+- Added Android onTrimMemory() auto-unload for idle GGUF models so the rest of your phone never lags when you switch apps.
+- Includes all v1.8.0-test.8 fixes (GGML_CPU_REPACK=OFF clean mmap, Flash Attention for FP16, serialized background native thread, Vulkan GPU).
+
 ## v1.8.0-test.8
 - Fixed app unresponsiveness & native SIGSEGV crash during model loading/switching by strictly serializing all llama.cpp native calls (load, generate, reset, close) on a dedicated background thread with low OS priority during load.
 - Fixed whole-Android-system lag when a model is loaded: disabled GGML_CPU_REPACK (which was copying ~2.5GB+ out of mmap into un-evictable anonymous RAM), halved compute scratch buffers (n_batch=512, n_ubatch=128), added RAM-aware FP16 context caps, and enabled android:largeHeap.

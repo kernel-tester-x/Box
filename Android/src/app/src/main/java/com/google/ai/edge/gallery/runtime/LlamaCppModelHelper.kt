@@ -142,6 +142,15 @@ object LlamaCppModelHelper : LlmModelHelper {
         engine?.stopGeneration()
     }
 
+    /** Unload idle GGUF engines when Android signals critical memory pressure so the OS never lags. */
+    fun unloadIdleEngines() {
+        val idleKeys = engines.filterValues { !it.isGenerating }.keys.toList()
+        for (key in idleKeys) {
+            engines.remove(key)?.unloadModel()
+            Log.i(TAG, "onTrimMemory: unloaded idle GGUF model '$key' to keep Android OS responsive")
+        }
+    }
+
     override fun runInference(
         model: Model,
         input: String,

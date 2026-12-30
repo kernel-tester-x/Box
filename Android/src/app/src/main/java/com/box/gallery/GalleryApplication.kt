@@ -43,4 +43,11 @@ class GalleryApplication : Application() {
 
     SecurityAuditLog.log(this, "APPLICATION_CREATED")
   }
+
+  override fun onTrimMemory(level: Int) {
+    super.onTrimMemory(level)
+    if (level >= TRIM_MEMORY_BACKGROUND || level == TRIM_MEMORY_RUNNING_CRITICAL) {
+      com.google.ai.edge.gallery.runtime.LlamaCppModelHelper.unloadIdleEngines()
+    }
+  }
 }

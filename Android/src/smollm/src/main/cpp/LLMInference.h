@@ -19,6 +19,8 @@ public:
     void startCompletion(const char *query);
     std::string completionLoop();
     void stopCompletion();
+    void prewarmPrefix();
+    void clearConversation();
     std::string benchModel(int pp, int tg, int pl, int nr);
     ~LLMInference();
 
