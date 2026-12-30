@@ -135,7 +135,15 @@ import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.AutoAwesome
+import com.box.gallery.ui.atomic.AtomicAddToChatSheet
+import com.box.gallery.ui.atomic.ReasoningEffort
+import com.box.gallery.ui.glass.Capsule
+import com.box.gallery.ui.glass.flatWash
 import com.box.gallery.ui.glass.glass
+import com.box.gallery.ui.theme.ClearType
+import com.google.ai.edge.gallery.data.BuiltInTaskId
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Lightbulb
 import com.box.gallery.ui.glass.pressable
 import com.box.gallery.ui.theme.Candy
 import com.box.gallery.ui.theme.clear
@@ -188,6 +196,13 @@ fun MessageInputText(
   showStopButtonWhenInProgress: Boolean = false,
   onImageLimitExceeded: () -> Unit = {},
   showDocumentPicker: Boolean = false,
+  onBrowseModels: (String) -> Unit = {},
+  thinkingEnabled: Boolean = true,
+  reasoningEffort: ReasoningEffort = ReasoningEffort.MEDIUM,
+  webSearchEnabled: Boolean = false,
+  onThinkingToggle: (Boolean) -> Unit = {},
+  onReasoningEffortChange: (ReasoningEffort) -> Unit = {},
+  onWebSearchToggle: (Boolean) -> Unit = {},
 ) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
@@ -334,6 +349,46 @@ fun MessageInputText(
   }
 
   Column {
+    if (task.id == BuiltInTaskId.LLM_CHAT && (webSearchEnabled || !thinkingEnabled)) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 16.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        if (webSearchEnabled) {
+          Row(
+            modifier = Modifier
+              .clip(Capsule)
+              .background(Candy.Sky.copy(alpha = 0.18f))
+              .clickable { onWebSearchToggle(false) }
+              .padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+          ) {
+            Icon(Icons.Outlined.Language, contentDescription = null, tint = Candy.Sky, modifier = Modifier.size(13.dp))
+            Text("Web search", style = ClearType.Caption, color = Candy.Sky)
+            Icon(Icons.Rounded.Close, contentDescription = null, tint = Candy.Sky, modifier = Modifier.size(12.dp))
+          }
+        }
+        if (!thinkingEnabled) {
+          Row(
+            modifier = Modifier
+              .clip(Capsule)
+              .background(clear.ink.copy(alpha = 0.08f))
+              .clickable { onThinkingToggle(true) }
+              .padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+          ) {
+            Icon(Icons.Outlined.Lightbulb, contentDescription = null, tint = clear.inkSoft, modifier = Modifier.size(13.dp))
+            Text("Thinking off", style = ClearType.Caption, color = clear.inkSoft)
+          }
+        }
+      }
+    }
+
     // A preview panel for the selected images, audio clips, and attached documents.
     if (pickedImages.isNotEmpty() || pickedAudioClips.isNotEmpty() || pendingDocument != null) {
       Row(
@@ -503,7 +558,7 @@ fun MessageInputText(
                 }
 
                 DropdownMenu(
-                  expanded = showAddContentMenu,
+                  expanded = showAddContentMenu && task.id != BuiltInTaskId.LLM_CHAT,
                   onDismissRequest = { showAddContentMenu = false },
                   containerColor = if (clear.dark) Color(0xFF21201E) else Color(0xFFFDFCF9),
                 ) {
@@ -708,7 +763,7 @@ fun MessageInputText(
                 modifier = Modifier.weight(1f).semantics { contentDescription = cdPromptInput },
                 placeholder = {
                   Text(
-                    text = "Ask Box",
+                    text = if (task.id == BuiltInTaskId.LLM_CHAT) "Ask AI anything" else "Ask Box",
                     color = clear.inkSoft,
                     style = bodyLargeNarrow,
                     maxLines = 1,
@@ -821,6 +876,65 @@ fun MessageInputText(
   }
 
   // A bottom sheet to show the text input history to pick from.
+  if (showAddContentMenu && task.id == BuiltInTaskId.LLM_CHAT) {
+    AtomicAddToChatSheet(
+      supportsPhoto = modelManagerUiState.selectedModel.llmSupportImage,
+      thinkingEnabled = thinkingEnabled,
+      reasoningEffort = reasoningEffort,
+      webSearchEnabled = webSearchEnabled,
+      onDismiss = { showAddContentMenu = false },
+      onPickPhoto = {
+        showAddContentMenu = false
+        pickMedia.launch(
+          PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+      },
+      onTakePhoto = {
+        when (PackageManager.PERMISSION_GRANTED) {
+          ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) -> {
+            showAddContentMenu = false
+            showCameraCaptureBottomSheet = true
+          }
+          else -> {
+            takePicturePermissionLauncher.launch(Manifest.permission.CAMERA)
+          }
+        }
+      },
+      onBrowsePhotoModels = {
+        showAddContentMenu = false
+        onBrowseModels("vision")
+      },
+      onAddFiles = {
+        showAddContentMenu = false
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+          addCategory(Intent.CATEGORY_OPENABLE)
+          type = "*/*"
+          putExtra(
+            Intent.EXTRA_MIME_TYPES,
+            arrayOf(
+              "text/plain",
+              "text/markdown",
+              "text/csv",
+              "application/json",
+              "application/pdf",
+              "text/xml",
+              "text/html",
+              "text/x-python",
+              "text/javascript",
+              "text/x-java-source",
+              "text/x-kotlin",
+            ),
+          )
+          putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
+        }
+        pickDocument.launch(intent)
+      },
+      onThinkingToggle = onThinkingToggle,
+      onReasoningEffortChange = onReasoningEffortChange,
+      onWebSearchToggle = onWebSearchToggle,
+    )
+  }
+
   if (showTextInputHistorySheet) {
     TextInputHistorySheet(
       history = modelManagerUiState.textInputHistory,
