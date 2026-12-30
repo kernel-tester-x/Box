@@ -1,0 +1,194 @@
+name: Box Rust Core + Android Debug CI
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build_box_debug:
+    name: Build Rust Engine (UniFFI) + Box Release APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository with native submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install Vulkan headers for GGML_VULKAN GPU offload
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libvulkan-dev
+          mkdir -p /tmp/vulkan-headers
+          cp -r /usr/include/vulkan /tmp/vulkan-headers/
+          [ -d /usr/include/vk_video ] && cp -r /usr/include/vk_video /tmp/vulkan-headers/ || true
+
+      - name: Install Android SDK Platforms 36/37, NDK 27.2.12479018, and CMake 3.22.1
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-36" \
+            "platforms;android-37.0" \
+            "ndk;27.2.12479018" \
+            "cmake;3.22.1"
+
+      - name: Install Rust stable, Android arm64 target, and rustfmt
+        run: |
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup component add rustfmt
+          rustup target add aarch64-linux-android
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine -> target
+
+      - name: Cache cargo-ndk binary
+        id: cache-cargo-ndk
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-ndk
+          key: cargo-ndk-bin-linux-x86_64-v1
+
+      - name: Install cargo-ndk
+        if: steps.cache-cargo-ndk.outputs.cache-hit != 'true'
+        run: cargo install cargo-ndk --locked
+
+      - name: Format check, unit test, build 16 KB libbox_engine.so, and generate UniFFI Kotlin bindings
+        working-directory: ./engine
+        env:
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384"
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+          cargo fmt --check
+          cargo test -p box-engine --lib --locked
+          cargo ndk -t arm64-v8a --platform 35 -o ../Android/src/app/src/main/jniLibs \
+            build --release --locked -p box-engine --lib
+          READELF="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          "$READELF" -lW ../Android/src/app/src/main/jniLibs/arm64-v8a/libbox_engine.so | grep -E "LOAD|Align"
+          cargo run --locked -p box-engine-bindgen -- generate \
+            --library ../Android/src/app/src/main/jniLibs/arm64-v8a/libbox_engine.so \
+            --language kotlin \
+            --no-format \
+            --out-dir ../Android/src/app/src/main/java
+
+      - name: Cache Android debug keystore for in-place upgrades
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: box-android-debug-keystore-v1
+
+      - name: Build Compressed Release APK (signed with permanent keystore)
+        working-directory: ./Android/src
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+          ls -lh app/build/outputs/apk/release/*.apk
+          unzip -l app/build/outputs/apk/release/*.apk | grep -q "lib/arm64-v8a/libbox_engine.so"
+
+      - name: Publish Direct APK, Smart Delta Patch & Changelog to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION_NAME=$(grep -m1 'versionName' Android/src/app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          TAG="v${VERSION_NAME}"
+          APK_NAME="Box-${TAG}-arm64-v8a.apk"
+          cp Android/src/app/build/outputs/apk/release/app-release.apk "${APK_NAME}"
+          APK_SIZE=$(stat -c%s "${APK_NAME}")
+
+          ASSETS=("${APK_NAME}")
+          PREV_TAGS=$(gh release list --limit 10 --json tagName -q '.[].tagName' | grep -v "^${TAG}$" | head -n 5 || true)
+          for PREV_TAG in ${PREV_TAGS}; do
+            PREV_APK="Box-${PREV_TAG}-arm64-v8a.apk"
+            if gh release download "${PREV_TAG}" --pattern "${PREV_APK}" --output "${PREV_APK}" 2>/dev/null; then
+              PATCH_NAME="Box-patch-${PREV_TAG}-to-${TAG}.boxpatch"
+              python3 scripts/make_boxpatch.py "${PREV_APK}" "${APK_NAME}" "${PATCH_NAME}"
+              PATCH_SIZE=$(stat -c%s "${PATCH_NAME}")
+              if [ "${PATCH_SIZE}" -lt $((APK_SIZE * 75 / 100)) ]; then
+                ASSETS+=("${PATCH_NAME}")
+              fi
+              rm -f "${PREV_APK}"
+            fi
+          done
+
+          python3 - "${TAG}" << 'PYEOF'
+          import sys, pathlib
+          tag = sys.argv[1].strip().lower()
+          p = pathlib.Path("CHANGELOG.md")
+          out, capturing = [], False
+          if p.exists():
+              for line in p.read_text(encoding="utf-8").splitlines():
+                  s = line.strip()
+                  if s.startswith("## "):
+                      if capturing:
+                          break
+                      if s.lower() == f"## {tag}":
+                          capturing = True
+                  elif capturing:
+                      out.append(line)
+          notes = chr(10).join(out).strip()
+          pathlib.Path("RELEASE_NOTES.md").write_text(notes or f"Box {sys.argv[1]}", encoding="utf-8")
+          PYEOF
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${ASSETS[@]}" --clobber
+            gh release edit "${TAG}" --notes-file RELEASE_NOTES.md
+          else
+            gh release create "${TAG}" "${ASSETS[@]}" --title "Box ${TAG}" --notes-file RELEASE_NOTES.md --latest
+          fi
+
+      - name: Upload Release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: box-rust-release-apk
+          path: Android/src/app/build/outputs/apk/release/*.apk
+
+  emulator_smoke_test:
+    name: Automated Android Emulator Smoke Test (Crash & ANR Check)
+    needs: build_box_debug
+    runs-on: macos-15
+    steps:
+      - name: Download built Release APK
+        uses: actions/download-artifact@v4
+        with:
+          name: box-rust-release-apk
+          path: apk_out
+
+      - name: Boot Android API 35 arm64 Emulator & Smoke-Test Box
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: arm64-v8a
+          target: google_apis
+          profile: pixel_6
+          ram-size: 4096M
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            adb install -r apk_out/app-release.apk
+            adb logcat -c
+            adb shell monkey -p com.box.gallery -c android.intent.category.LAUNCHER 1
+            sleep 12
+            PID=$(adb shell pidof com.box.gallery || true)
+            echo "=== BOX PID: ${PID} ==="
+            adb logcat -d | grep -E "com.box.gallery|offlineLLM-Cpp|AGLlmChatModelHelper|BoxAppUpdater|FATAL EXCEPTION|ANR in|SIGSEGV" | tail -n 120 || true
+            if [ -z "${PID}" ]; then
+              echo "ERROR: com.box.gallery crashed on launch!"
+              exit 1
+            fi
