@@ -286,6 +286,14 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
     _formattedMessages = std::vector<char>(llama_n_ctx(_ctx));
     _messages.clear();
     _cachedTokens.clear();
+    _specPending.clear();
+    _hasFirstDecode = false;
+    if (_specBatchInit) {
+        llama_batch_free(_specBatch);
+        _specBatchInit = false;
+    }
+    _specBatch = llama_batch_init(8, 0, 1);
+    _specBatchInit = true;
 
     if (chatTemplate == nullptr || strlen(chatTemplate) == 0) {
         _chatTemplate = llama_model_chat_template(_model, nullptr);
@@ -344,6 +352,8 @@ LLMInference::startCompletion(const char *query) {
     _responseNumTokens = 0;
     _response.clear();
     _cacheResponseTokens.clear();
+    _specPending.clear();
+    _hasFirstDecode = false;
 
     auto formatMessages = [&]() -> std::string {
         int new_len = llama_chat_apply_template(
@@ -496,24 +506,11 @@ LLMInference::_isValidUtf8(const char *response) {
 }
 
 std::string
-LLMInference::completionLoop() {
-    uint32_t contextSize = llama_n_ctx(_ctx);
-    _nCtxUsed = llama_memory_seq_pos_max(llama_get_memory(_ctx), 0) + 1;
-    if (_nCtxUsed + _batch->n_tokens > contextSize) {
-        throw std::runtime_error("context size reached");
-    }
-
-    auto start = ggml_time_us();
-    if (llama_decode(_ctx, *_batch) != 0) {
-        throw std::runtime_error("llama_decode() failed");
-    }
-
-    _currToken = llama_sampler_sample(_sampler, _ctx, -1);
-
+LLMInference::_emitToken(llama_token tok, int64_t elapsedUs) {
     const auto *vocab = llama_model_get_vocab(_model);
-    bool is_eog = llama_vocab_is_eog(vocab, _currToken);
+    bool is_eog = llama_vocab_is_eog(vocab, tok);
 
-    std::string piece = smol_token_to_piece(vocab, _currToken, true);
+    std::string piece = smol_token_to_piece(vocab, tok, true);
 
     static const std::vector<std::string> stop_sequences = {
         "<|im_end|>", "<|endoftext|>", "<|eot_id|>",
@@ -529,6 +526,7 @@ LLMInference::completionLoop() {
     }
 
     if (is_eog) {
+        _specPending.clear();
         if (_storeChats && !_response.empty()) {
             addChatMessage(_response.c_str(), "assistant");
         }
@@ -536,13 +534,10 @@ LLMInference::completionLoop() {
         return "[EOG]";
     }
 
-    auto end = ggml_time_us();
-    _responseGenerationTime += (end - start);
+    _responseGenerationTime += elapsedUs;
     _responseNumTokens += 1;
     _cacheResponseTokens += piece;
-    _cachedTokens.push_back(_currToken);
-
-    *_batch = llama_batch_get_one(&_currToken, 1);
+    _cachedTokens.push_back(tok);
 
     if (_isValidUtf8(_cacheResponseTokens.c_str())) {
         _response += _cacheResponseTokens;
@@ -554,6 +549,108 @@ LLMInference::completionLoop() {
     return "";
 }
 
+std::string
+LLMInference::completionLoop() {
+    auto *mem = llama_get_memory(_ctx);
+
+    // Emit already-verified speculative tokens before running another decode step
+    if (!_specPending.empty()) {
+        llama_token tok = _specPending.front();
+        _specPending.erase(_specPending.begin());
+        _nCtxUsed = llama_memory_seq_pos_max(mem, 0) + 1;
+        return _emitToken(tok, 0);
+    }
+
+    uint32_t contextSize = llama_n_ctx(_ctx);
+    _nCtxUsed = llama_memory_seq_pos_max(mem, 0) + 1;
+    if (_nCtxUsed + _batch->n_tokens > contextSize) {
+        throw std::runtime_error("context size reached");
+    }
+
+    const auto *vocab = llama_model_get_vocab(_model);
+
+    // Mathematically lossless draft-less N-gram speculative decoding:
+    // Reuse repeated 3-gram continuations from prompt/response history, verify in one batch,
+    // and roll back rejected KV positions so output matches standard decoding token-for-token.
+    if (_hasFirstDecode && _specBatchInit && _batch->n_tokens == 1 &&
+        _cachedTokens.size() >= 6 && (_nCtxUsed + 4 < static_cast<int>(contextSize))) {
+        constexpr size_t kMaxDraft = 3;
+        const size_t n = _cachedTokens.size();
+        const llama_token p0 = _cachedTokens[n - 3];
+        const llama_token p1 = _cachedTokens[n - 2];
+        const llama_token p2 = _cachedTokens[n - 1];
+        const size_t minSearch = n > 2048 ? n - 2048 : 2;
+
+        std::vector<llama_token> draft;
+        draft.reserve(kMaxDraft);
+        for (size_t i = n - 4; i >= minSearch; --i) {
+            if (_cachedTokens[i - 2] == p0 &&
+                _cachedTokens[i - 1] == p1 &&
+                _cachedTokens[i] == p2) {
+                for (size_t j = 0; j < kMaxDraft && (i + 1 + j) < (n - 3); ++j) {
+                    llama_token cand = _cachedTokens[i + 1 + j];
+                    if (llama_vocab_is_eog(vocab, cand)) break;
+                    draft.push_back(cand);
+                }
+                if (!draft.empty()) break;
+            }
+            if (i == minSearch) break;
+        }
+
+        if (!draft.empty()) {
+            const llama_pos basePos = static_cast<llama_pos>(_nCtxUsed);
+            smol_batch_clear(_specBatch);
+            smol_batch_add(_specBatch, _currToken, basePos, { 0 }, true);
+            for (size_t j = 0; j < draft.size(); ++j) {
+                smol_batch_add(_specBatch, draft[j], basePos + 1 + static_cast<llama_pos>(j), { 0 }, true);
+            }
+
+            auto start = ggml_time_us();
+            if (llama_decode(_ctx, _specBatch) != 0) {
+                throw std::runtime_error("llama_decode() failed during speculative verification");
+            }
+
+            llama_token a0 = llama_sampler_sample(_sampler, _ctx, 0);
+            llama_token lastAccepted = a0;
+            size_t acceptedDrafts = 0;
+
+            if (!llama_vocab_is_eog(vocab, a0)) {
+                for (size_t j = 0; j < draft.size(); ++j) {
+                    if (lastAccepted == draft[j]) {
+                        llama_token nextTok = llama_sampler_sample(_sampler, _ctx, static_cast<int32_t>(j + 1));
+                        _specPending.push_back(nextTok);
+                        lastAccepted = nextTok;
+                        acceptedDrafts = j + 1;
+                        if (llama_vocab_is_eog(vocab, nextTok)) break;
+                    } else {
+                        break;
+                    }
+                }
+            }
+
+            if (acceptedDrafts < draft.size()) {
+                llama_memory_seq_rm(mem, 0, basePos + 1 + static_cast<llama_pos>(acceptedDrafts), -1);
+            }
+
+            auto end = ggml_time_us();
+            _currToken = lastAccepted;
+            *_batch = llama_batch_get_one(&_currToken, 1);
+            return _emitToken(a0, end - start);
+        }
+    }
+
+    auto start = ggml_time_us();
+    if (llama_decode(_ctx, *_batch) != 0) {
+        throw std::runtime_error("llama_decode() failed");
+    }
+    _hasFirstDecode = true;
+
+    _currToken = llama_sampler_sample(_sampler, _ctx, -1);
+    auto end = ggml_time_us();
+    *_batch = llama_batch_get_one(&_currToken, 1);
+    return _emitToken(_currToken, end - start);
+}
+
 void
 LLMInference::stopCompletion() {
     if (_storeChats && !_response.empty()) {
@@ -561,12 +658,18 @@ LLMInference::stopCompletion() {
     }
     _response.clear();
     _cacheResponseTokens.clear();
+    _specPending.clear();
+    _hasFirstDecode = false;
 }
 
 LLMInference::~LLMInference() {
     for (llama_chat_message &message: _messages) {
         free(const_cast<char *>(message.role));
         free(const_cast<char *>(message.content));
+    }
+    if (_specBatchInit) {
+        llama_batch_free(_specBatch);
+        _specBatchInit = false;
     }
     if (_ctx) llama_free(_ctx);
     if (_model) llama_model_free(_model);
