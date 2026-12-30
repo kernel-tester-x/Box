@@ -63,6 +63,33 @@ open class LlmChatViewModelBase() : ChatViewModel() {
   private val _currentSystemPrompt = MutableStateFlow("")
   val currentSystemPrompt: StateFlow<String> = _currentSystemPrompt.asStateFlow()
 
+  // Atomic Chat in-chat feature toggles
+  private val _thinkingEnabled = MutableStateFlow(true)
+  val thinkingEnabled: StateFlow<Boolean> = _thinkingEnabled.asStateFlow()
+
+  private val _reasoningEffort = MutableStateFlow(com.box.gallery.ui.atomic.ReasoningEffort.MEDIUM)
+  val reasoningEffort: StateFlow<com.box.gallery.ui.atomic.ReasoningEffort> = _reasoningEffort.asStateFlow()
+
+  private val _webSearchEnabled = MutableStateFlow(false)
+  val webSearchEnabled: StateFlow<Boolean> = _webSearchEnabled.asStateFlow()
+
+  fun setThinkingEnabled(enabled: Boolean) { _thinkingEnabled.value = enabled }
+  fun setReasoningEffort(effort: com.box.gallery.ui.atomic.ReasoningEffort) { _reasoningEffort.value = effort }
+  fun setWebSearchEnabled(enabled: Boolean) { _webSearchEnabled.value = enabled }
+
+  fun getCurrentConversationId(): String? = currentConversationId
+
+  fun observeConversations(): kotlinx.coroutines.flow.Flow<List<com.google.ai.edge.gallery.data.local.entities.Conversation>> =
+    if (::chatRepository.isInitialized) chatRepository.getAllConversations()
+    else kotlinx.coroutines.flow.flowOf(emptyList())
+
+  fun deleteConversationFromDrawer(conversation: com.google.ai.edge.gallery.data.local.entities.Conversation) {
+    if (!::chatRepository.isInitialized) return
+    viewModelScope.launch(Dispatchers.IO) {
+      runCatching { chatRepository.deleteConversation(conversation) }
+    }
+  }
+
   fun setCurrentSystemPrompt(prompt: String) {
     _currentSystemPrompt.value = prompt
   }
@@ -219,6 +246,7 @@ open class LlmChatViewModelBase() : ChatViewModel() {
     onDone: () -> Unit = {},
     onError: (String) -> Unit,
     allowThinking: Boolean = false,
+    context: Context? = null,
   ) {
     val accelerator = model.getStringConfigValue(key = ConfigKeys.ACCELERATOR, defaultValue = "")
     viewModelScope.launch(Dispatchers.Default) {
@@ -435,14 +463,48 @@ open class LlmChatViewModelBase() : ChatViewModel() {
           onError(message)
         }
 
-        val enableThinking =
-          allowThinking &&
-            model.getBooleanConfigValue(key = ConfigKeys.ENABLE_THINKING, defaultValue = false)
-        val extraContext = if (enableThinking) mapOf("enable_thinking" to "true") else null
+        val configThinking = model.getBooleanConfigValue(key = ConfigKeys.ENABLE_THINKING, defaultValue = model.llmSupportThinking)
+        val enableThinking = allowThinking && _thinkingEnabled.value && (configThinking || model.llmSupportThinking)
+        val extraContext = if (enableThinking) {
+          mapOf("enable_thinking" to "true", "reasoning_effort" to _reasoningEffort.value.name.lowercase())
+        } else null
+
+        // Optional Web Search augmentation (strictly respects Box OfflineMode)
+        var effectiveInput = input
+        if (_webSearchEnabled.value && context != null && input.isNotBlank()) {
+          val searchResult = com.box.gallery.ui.atomic.AtomicWebSearchEngine.search(context, input)
+          searchResult.onSuccess { results ->
+            if (results.isNotEmpty()) {
+              addMessage(
+                model = model,
+                message = com.google.ai.edge.gallery.ui.common.chat.ChatMessageInfo(
+                  content = "Web search · ${results.size} sources found"
+                ),
+              )
+              effectiveInput = com.box.gallery.ui.atomic.AtomicWebSearchEngine.buildAugmentedPrompt(input, results)
+            }
+          }.onFailure { err ->
+            addMessage(
+              model = model,
+              message = com.google.ai.edge.gallery.ui.common.chat.ChatMessageInfo(
+                content = err.message ?: "Web search unavailable"
+              ),
+            )
+          }
+        }
+
+        // Apply native Qwen3/reasoning toggle hint for GGUF models
+        if (model.downloadFileName.endsWith(".gguf", ignoreCase = true) && model.llmSupportThinking) {
+          if (!enableThinking) {
+            effectiveInput = "/no_think\n$effectiveInput"
+          } else if (_reasoningEffort.value == com.box.gallery.ui.atomic.ReasoningEffort.HIGH) {
+            effectiveInput = "Think deeply and carefully step by step before answering.\n\n$effectiveInput"
+          }
+        }
 
         model.runtimeHelper.runInference(
           model = model,
-          input = input,
+          input = effectiveInput,
           images = images,
           audioClips = audioClips,
           resultListener = resultListener,

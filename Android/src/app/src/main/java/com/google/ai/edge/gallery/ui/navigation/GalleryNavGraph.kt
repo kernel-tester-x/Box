@@ -188,6 +188,7 @@ fun GalleryNavHost(
   var enableHomeScreenAnimation by remember { mutableStateOf(false) }
   var enableModelListAnimation by remember { mutableStateOf(true) }
   var lastNavigatedModelName = remember { "" }
+  var modelListInitialFilter by remember { mutableStateOf("") }
 
   // Track whether app is in foreground.
   DisposableEffect(lifecycleOwner) {
@@ -235,6 +236,7 @@ fun GalleryNavHost(
           enableAnimation = enableHomeScreenAnimation,
           navigateToTaskScreen = { task ->
             pickedTask = task
+            modelListInitialFilter = ""
             enableModelListAnimation = true
             val isBuiltIn = task.models.size == 1 && task.models.first().url.isEmpty()
             if (isBuiltIn) {
@@ -286,11 +288,13 @@ fun GalleryNavHost(
           viewModel = modelManagerViewModel,
           task = it,
           enableAnimation = enableModelListAnimation,
+          initialFilter = modelListInitialFilter,
           onModelClicked = { model ->
             navController.navigate("$ROUTE_MODEL/${it.id}/${model.name}")
           },
           navigateUp = {
             enableHomeScreenAnimation = false
+            modelListInitialFilter = ""
             navController.navigateUp()
           },
         )
@@ -346,6 +350,32 @@ fun GalleryNavHost(
                   },
                   conversationId = conversationId,
                   autoResumeConversation = autoResume,
+                  onBrowseModels = { filter ->
+                    pickedTask = modelManagerViewModel.getTaskById(BuiltInTaskId.LLM_CHAT)
+                    modelListInitialFilter = filter
+                    navController.navigate(ROUTE_MODEL_LIST)
+                  },
+                  onOpenConversation = { targetModelName, targetConvId ->
+                    val resolvedModel = modelManagerViewModel.getModelByName(targetModelName)
+                      ?: modelManagerViewModel.getSelectedModel()
+                    if (resolvedModel != null) {
+                      lastNavigatedModelName = ""
+                      navController.navigate("$ROUTE_MODEL/${BuiltInTaskId.LLM_CHAT}/${resolvedModel.name}?conversationId=$targetConvId&autoResume=false") {
+                        popUpTo("$ROUTE_MODEL/{taskId}/{modelName}?conversationId={conversationId}&autoResume={autoResume}") {
+                          inclusive = true
+                        }
+                      }
+                    }
+                  },
+                  onOpenImagesWorkspace = {
+                    val imgTask = modelManagerViewModel.getTaskById(BuiltInTaskId.LLM_ASK_IMAGE)
+                      ?: modelManagerViewModel.uiState.value.tasks.firstOrNull { it.label.contains("Image", ignoreCase = true) }
+                    if (imgTask != null) {
+                      pickedTask = imgTask
+                      modelListInitialFilter = ""
+                      navController.navigate(ROUTE_MODEL_LIST)
+                    }
+                  },
                 )
             )
           } else {

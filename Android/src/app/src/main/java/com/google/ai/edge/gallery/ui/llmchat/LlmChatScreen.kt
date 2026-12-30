@@ -81,6 +81,9 @@ fun LlmChatScreen(
   showAudioPicker: Boolean = false,
   conversationId: String? = null,
   autoResumeConversation: Boolean = true,
+  onBrowseModels: (String) -> Unit = {},
+  onOpenConversation: (String, String) -> Unit = { _, _ -> },
+  onOpenImagesWorkspace: () -> Unit = {},
 ) {
   ChatViewWrapper(
     viewModel = viewModel,
@@ -103,6 +106,9 @@ fun LlmChatScreen(
     showAudioPicker = showAudioPicker,
     conversationId = conversationId,
     autoResumeConversation = autoResumeConversation,
+    onBrowseModels = onBrowseModels,
+    onOpenConversation = onOpenConversation,
+    onOpenImagesWorkspace = onOpenImagesWorkspace,
   )
 }
 
@@ -203,6 +209,9 @@ fun ChatViewWrapper(
   showAudioPicker: Boolean = false,
   conversationId: String? = null,
   autoResumeConversation: Boolean = true,
+  onBrowseModels: (String) -> Unit = {},
+  onOpenConversation: (String, String) -> Unit = { _, _ -> },
+  onOpenImagesWorkspace: () -> Unit = {},
 ) {
   val context = LocalContext.current
   val task = modelManagerViewModel.getTaskById(id = taskId)!!
@@ -260,6 +269,7 @@ fun ChatViewWrapper(
             )
           },
           allowThinking = allowThinking,
+          context = context,
         )
 
         firebaseAnalytics?.logEvent(
@@ -318,6 +328,9 @@ fun ChatViewWrapper(
     showAudioPicker = showAudioPicker,
     conversationId = conversationId,
     autoResumeConversation = autoResumeConversation,
+    onBrowseModels = onBrowseModels,
+    onOpenConversation = onOpenConversation,
+    onOpenImagesWorkspace = onOpenImagesWorkspace,
   )
 }
 

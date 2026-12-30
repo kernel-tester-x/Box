@@ -47,8 +47,21 @@ fun ModelManager(
   enableAnimation: Boolean,
   navigateUp: () -> Unit,
   onModelClicked: (Model) -> Unit,
+  initialFilter: String = "",
   modifier: Modifier = Modifier,
 ) {
+  if (task.id == com.google.ai.edge.gallery.data.BuiltInTaskId.LLM_CHAT) {
+    BackHandler { navigateUp() }
+    com.box.gallery.ui.atomic.AtomicModelsScreen(
+      task = task,
+      viewModel = viewModel,
+      navigateUp = navigateUp,
+      onModelClicked = onModelClicked,
+      initialFilter = initialFilter,
+      modifier = modifier,
+    )
+    return
+  }
   // Model count.
   val modelCount by remember {
     derivedStateOf {
