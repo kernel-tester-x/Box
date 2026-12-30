@@ -1,5 +1,11 @@
 # Box Changelog
 
+## v1.8.0-test.11
+- Fixed `llama_model_load_from_file failed (gpu=0)` on Qwen3.5-4B: restored `GGML_CPU_REPACK=ON` alongside Arm KleidiAI (matching working v1.8.0-test.7), added `llama_backend_init()`, and added automatic `useMmap=false` fallback retry when mmap fails on Android 15/16/17.
+- Built-in `llama.cpp` Error Diagnostics + Copy button: hooks `llama_log_set(...)` directly into Box's Error dialog (scrollable, with free/total RAM, model size, and a one-tap Copy button) so any native error shows its exact root cause on screen with zero laptop/ADB needed.
+- First release built with automatic GitHub Releases changelog publishing and Cloud Android 15 Emulator smoke testing in CI.
+- Keeps all v1.8.0-test.10/9/8 upgrades: Gemma 4 LiteRT ANR fix, FP16 Flash Attention AUTO + 3-step fallback, Silent KV Pre-Warming, <1ms chat reset, halved scratch RAM (512/128), and onTrimMemory idle auto-unload.
+
 ## v1.8.0-test.10
 - Fixed `loadModel() failed` on Qwen3.5-4B and FP16 models: changed FP16 Flash Attention from forced ENABLED to AUTO with a guaranteed 3-step fallback (ending in F16 KV + Flash Attention DISABLED) and detailed error reporting.
 - Fixed 'Box isn't responding' (ANR) freeze/crash while loading or switching Gemma 4 / LiteRT-LM models: offloaded blocking model cleanup off the Main UI thread and lowered LiteRT-LM initialization thread priority.

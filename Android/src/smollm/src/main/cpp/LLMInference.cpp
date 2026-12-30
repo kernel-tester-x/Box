@@ -10,6 +10,10 @@
 #include <limits>
 #include <stdexcept>
 #include <type_traits>
+#include <mutex>
+#include <deque>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #define TAG "[offlineLLM-Cpp]"
 #define LOGi(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
@@ -181,6 +185,47 @@ ggml_type resolve_kv_cache_type(const char* name, ggml_type fallback) {
     return fallback;
 }
 
+std::mutex g_llamaLogMutex;
+std::deque<std::string> g_llamaErrLines;
+std::once_flag g_llamaInitOnce;
+
+void smol_llama_log_cb(enum ggml_log_level level, const char* text, void* /*user_data*/) {
+    if (!text || !*text) return;
+    int prio = ANDROID_LOG_INFO;
+    if (level == GGML_LOG_LEVEL_ERROR) prio = ANDROID_LOG_ERROR;
+    else if (level == GGML_LOG_LEVEL_WARN) prio = ANDROID_LOG_WARN;
+    __android_log_print(prio, TAG, "%s", text);
+
+    if (level == GGML_LOG_LEVEL_ERROR || level == GGML_LOG_LEVEL_WARN) {
+        std::string line(text);
+        while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) {
+            line.pop_back();
+        }
+        if (!line.empty()) {
+            std::lock_guard<std::mutex> lock(g_llamaLogMutex);
+            g_llamaErrLines.push_back(std::move(line));
+            if (g_llamaErrLines.size() > 10) {
+                g_llamaErrLines.pop_front();
+            }
+        }
+    }
+}
+
+void clear_captured_llama_errors() {
+    std::lock_guard<std::mutex> lock(g_llamaLogMutex);
+    g_llamaErrLines.clear();
+}
+
+std::string get_captured_llama_errors() {
+    std::lock_guard<std::mutex> lock(g_llamaLogMutex);
+    std::string out;
+    for (const auto& l : g_llamaErrLines) {
+        if (!out.empty()) out += "\n";
+        out += l;
+    }
+    return out;
+}
+
 } // namespace
 
 void
@@ -205,7 +250,17 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
          model_path, minP, temperature, topP, topK, repeatPenalty, storeChats, contextSize,
          nThreads, useMmap, useMlock, useGpu, kvCacheType ? kvCacheType : "turbo3");
 
-    ggml_backend_load_all();
+    std::call_once(g_llamaInitOnce, []() {
+        llama_log_set(smol_llama_log_cb, nullptr);
+        llama_backend_init();
+        ggml_backend_load_all();
+    });
+    clear_captured_llama_errors();
+
+    struct stat fileSt {};
+    const bool fileExists = (model_path && stat(model_path, &fileSt) == 0);
+    const bool fileReadable = (model_path && access(model_path, R_OK) == 0);
+    const long long fileSizeMb = fileExists ? (static_cast<long long>(fileSt.st_size) / (1024LL * 1024LL)) : -1LL;
 
     std::string lastErr = "loadModel() failed";
     auto initWithGpu = [&](bool tryGpu) -> bool {
@@ -217,8 +272,18 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
         model_params.n_gpu_layers = tryGpu ? 99 : 0;
 
         _model = llama_model_load_from_file(model_path, model_params);
+        if (!_model && useMmap) {
+            LOGe("llama_model_load_from_file failed with mmap=1 (gpu=%d), retrying with mmap=0", tryGpu ? 1 : 0);
+            set_model_mmap_mlock(model_params, false, false);
+            _model = llama_model_load_from_file(model_path, model_params);
+        }
         if (!_model) {
-            lastErr = std::string("llama_model_load_from_file failed (gpu=") + (tryGpu ? "1" : "0") + ")";
+            std::string logs = get_captured_llama_errors();
+            lastErr = std::string("llama_model_load_from_file failed (gpu=") + (tryGpu ? "1" : "0") +
+                      ", size=" + std::to_string(fileSizeMb) + "MB, read=" + (fileReadable ? "1" : "0") + ")";
+            if (!logs.empty()) {
+                lastErr += "\n" + logs;
+            }
             LOGe("%s", lastErr.c_str());
             return false;
         }
@@ -272,8 +337,12 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
         }
 
         if (!_ctx) {
+            std::string logs = get_captured_llama_errors();
             lastErr = "llama_init_from_model failed (gpu=" + std::string(tryGpu ? "1" : "0") +
                       ", ctx=" + std::to_string(contextSize) + ", kv=" + kvMode + ")";
+            if (!logs.empty()) {
+                lastErr += "\n" + logs;
+            }
             LOGe("%s", lastErr.c_str());
         }
         return _ctx != nullptr;

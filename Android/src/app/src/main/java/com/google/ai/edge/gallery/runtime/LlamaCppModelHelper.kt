@@ -97,7 +97,12 @@ object LlamaCppModelHelper : LlmModelHelper {
             },
             onError = { e ->
                 Log.e(TAG, "Failed to load GGUF model", e)
-                onDone(e.message ?: "Failed to load GGUF model")
+                val curMem = android.app.ActivityManager.MemoryInfo()
+                am?.getMemoryInfo(curMem)
+                val availMb = curMem.availMem / (1024L * 1024L)
+                val totalMb = curMem.totalMem / (1024L * 1024L)
+                val diag = "${e.message ?: "Failed to load GGUF model"}\n[RAM: ${availMb}MB free / ${totalMb}MB total | kv=$kvCacheType | ctx=$maxContext | gpu=$useGpu]"
+                onDone(diag)
             }
         )
     }
