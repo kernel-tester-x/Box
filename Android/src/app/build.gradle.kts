@@ -38,8 +38,8 @@ android {
     applicationId = "com.box.gallery"
     minSdk = 35
     targetSdk = 37
-    versionCode = 189
-    versionName = "1.8.0-test.14"
+    versionCode = 190
+    versionName = "1.8.0-test.15"
 
     // Needed for HuggingFace auth workflows.
     // Use the scheme of the "Redirect URLs" in HuggingFace app.

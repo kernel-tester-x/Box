@@ -50,7 +50,16 @@ import kotlinx.coroutines.CoroutineScope
 
 private const val TAG = "AGLlmChatModelHelper"
 
-data class LlmModelInstance(val engine: Engine, var conversation: Conversation)
+data class LlmModelInstance(
+  val engine: Engine,
+  var conversation: Conversation,
+  var systemInstruction: Contents? = null,
+  var tools: List<ToolProvider> = emptyList(),
+  var enableConversationConstrainedDecoding: Boolean = false,
+  var samplerConfig: SamplerConfig? = null,
+  var lastEnableThinking: Boolean? = null,
+  val history: MutableList<Message> = mutableListOf(),
+)
 
 object LlmChatModelHelper : LlmModelHelper {
   // Indexed by model name.
@@ -136,25 +145,34 @@ object LlmChatModelHelper : LlmModelHelper {
 
       ExperimentalFlags.enableConversationConstrainedDecoding =
         enableConversationConstrainedDecoding
+      val samplerConfig =
+        if (preferredBackend is Backend.NPU) {
+          null
+        } else {
+          SamplerConfig(
+            topK = topK,
+            topP = topP.toDouble(),
+            temperature = temperature.toDouble(),
+          )
+        }
       val conversation =
         engine.createConversation(
           ConversationConfig(
-            samplerConfig =
-              if (preferredBackend is Backend.NPU) {
-                null
-              } else {
-                SamplerConfig(
-                  topK = topK,
-                  topP = topP.toDouble(),
-                  temperature = temperature.toDouble(),
-                )
-              },
+            samplerConfig = samplerConfig,
             systemInstruction = systemInstruction,
             tools = tools,
           )
         )
       ExperimentalFlags.enableConversationConstrainedDecoding = false
-      model.instance = LlmModelInstance(engine = engine, conversation = conversation)
+      model.instance =
+        LlmModelInstance(
+          engine = engine,
+          conversation = conversation,
+          systemInstruction = systemInstruction,
+          tools = tools,
+          enableConversationConstrainedDecoding = enableConversationConstrainedDecoding,
+          samplerConfig = samplerConfig,
+        )
     } catch (e: Exception) {
       onDone(cleanUpMediapipeTaskErrorMessage(e.message ?: "Unknown error"))
       return
@@ -197,25 +215,32 @@ object LlmChatModelHelper : LlmModelHelper {
         )
       ExperimentalFlags.enableConversationConstrainedDecoding =
         enableConversationConstrainedDecoding
+      val samplerConfig =
+        if (accelerator == Accelerator.NPU.label) {
+          null
+        } else {
+          SamplerConfig(
+            topK = topK,
+            topP = topP.toDouble(),
+            temperature = temperature.toDouble(),
+          )
+        }
       val newConversation =
         engine.createConversation(
           ConversationConfig(
-            samplerConfig =
-              if (accelerator == Accelerator.NPU.label) {
-                null
-              } else {
-                SamplerConfig(
-                  topK = topK,
-                  topP = topP.toDouble(),
-                  temperature = temperature.toDouble(),
-                )
-              },
+            samplerConfig = samplerConfig,
             systemInstruction = systemInstruction,
             tools = tools,
           )
         )
       ExperimentalFlags.enableConversationConstrainedDecoding = false
       instance.conversation = newConversation
+      instance.systemInstruction = systemInstruction
+      instance.tools = tools
+      instance.enableConversationConstrainedDecoding = enableConversationConstrainedDecoding
+      instance.samplerConfig = samplerConfig
+      instance.lastEnableThinking = null
+      instance.history.clear()
 
       Log.d(TAG, "Resetting done")
     } catch (e: Exception) {
@@ -279,6 +304,22 @@ object LlmChatModelHelper : LlmModelHelper {
       cleanUpListeners[model.name] = cleanUpListener
     }
 
+    val enableThinking: Boolean? =
+      extraContext?.get("enable_thinking")?.let { it.equals("true", ignoreCase = true) }
+    val prevEnableThinking = instance.lastEnableThinking
+    var didRecreate = false
+    if (enableThinking != null && prevEnableThinking != null && prevEnableThinking != enableThinking) {
+      try {
+        recreateConversationForThinking(instance, enableThinking)
+        didRecreate = true
+      } catch (e: Exception) {
+        Log.e(TAG, "Failed to recreate conversation for enable_thinking=$enableThinking", e)
+      }
+    }
+    if (enableThinking != null) {
+      instance.lastEnableThinking = enableThinking
+    }
+
     val conversation = instance.conversation
 
     val contents = mutableListOf<Content>()
@@ -293,14 +334,43 @@ object LlmChatModelHelper : LlmModelHelper {
       contents.add(Content.Text(input))
     }
 
+    val userContents = Contents.of(contents)
+    val assistantReply = StringBuilder()
+    var loggedThoughtChunk = false
+
+    Log.d(
+      TAG,
+      "sendMessageAsync enable_thinking=$enableThinking (prev=$prevEnableThinking, recreated=$didRecreate, history=${instance.history.size})",
+    )
+
     conversation.sendMessageAsync(
-      Contents.of(contents),
+      userContents,
       object : MessageCallback {
         override fun onMessage(message: Message) {
-          resultListener(message.toString(), false, message.channels["thought"])
+          val textChunk = message.toString()
+          val thoughtChunk = message.channels["thought"]
+          if (textChunk.isNotEmpty()) {
+            assistantReply.append(textChunk)
+          }
+          if (!loggedThoughtChunk && !thoughtChunk.isNullOrEmpty()) {
+            loggedThoughtChunk = true
+            Log.d(
+              TAG,
+              "Thought channel active (${thoughtChunk.length} chars) enable_thinking=$enableThinking recreated=$didRecreate",
+            )
+          }
+          resultListener(textChunk, false, thoughtChunk)
         }
 
         override fun onDone() {
+          if (contents.isNotEmpty()) {
+            synchronized(instance.history) {
+              instance.history.add(Message.user(userContents))
+              if (assistantReply.isNotEmpty()) {
+                instance.history.add(Message.model(assistantReply.toString()))
+              }
+            }
+          }
           resultListener("", true, null)
         }
 
@@ -323,6 +393,34 @@ object LlmChatModelHelper : LlmModelHelper {
           }
         }
       },
+    )
+  }
+
+  @OptIn(ExperimentalApi::class)
+  private fun recreateConversationForThinking(instance: LlmModelInstance, enableThinking: Boolean) {
+    val replayMessages = synchronized(instance.history) { instance.history.toList() }
+    try {
+      instance.conversation.close()
+    } catch (e: Exception) {
+      Log.w(TAG, "Ignoring close error during thinking-mode conversation rebuild: ${e.message}")
+    }
+    ExperimentalFlags.enableConversationConstrainedDecoding =
+      instance.enableConversationConstrainedDecoding
+    val newConversation =
+      instance.engine.createConversation(
+        ConversationConfig(
+          samplerConfig = instance.samplerConfig,
+          systemInstruction = instance.systemInstruction,
+          initialMessages = replayMessages,
+          tools = instance.tools,
+        )
+      )
+    ExperimentalFlags.enableConversationConstrainedDecoding = false
+    instance.conversation = newConversation
+    instance.lastEnableThinking = enableThinking
+    Log.d(
+      TAG,
+      "Recreated LiteRT-LM conversation for enable_thinking=$enableThinking (replayed ${replayMessages.size} history messages)",
     )
   }
 

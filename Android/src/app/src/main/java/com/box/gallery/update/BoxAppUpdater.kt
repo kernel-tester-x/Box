@@ -64,10 +64,9 @@ object BoxAppUpdater {
   private const val OP_LITERAL = 2
 
   const val CURRENT_VERSION_NOTES: String =
-    "• Web Search & Idle Chat Fix: stopped premature memory-trim engine unload and added transparent auto-reinit so llama.cpp never errors mid-chat\n" +
-      "• Qwen3.5 Thinking Panel Fix: routes prefilled <think> reasoning 100% into the collapsible Thinking box on Turn 1 and Turn 2+ instead of leaking into normal output\n" +
-      "• Gemma & Qwen Thinking OFF Fix: real Boolean enable_thinking for LiteRT-LM Jinja, OFF by default until toggled ON, and zero stray thought leaks\n" +
-      "• Includes all v1.8.0-test.13 speed upgrades (Append-Only KV/DeltaNet cache, P-core threading, O(1) streaming)"
+    "• Gemma 4 Mid-Chat Thinking Fix: toggling Thinking ON/OFF mid-conversation now rebuilds the LiteRT-LM conversation preface with full history replay so Gemma 4 routes reasoning into the collapsible Thinking panel\n" +
+      "• LiteRT-LM Thought Diagnostics: logs enable_thinking state transitions and thought-channel activation for automated QA\n" +
+      "• Includes all v1.8.0-test.14 fixes (Web Search engine stability, Qwen3.5 Thinking panel routing, Thinking OFF fix)"
 
   suspend fun checkForUpdate(currentVersion: String): UpdateCheckResult =
     withContext(Dispatchers.IO) {

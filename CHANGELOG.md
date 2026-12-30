@@ -1,3 +1,7 @@
+## v1.8.0-test.15 (2026-12-30)
+- **Gemma 4 Mid-Chat Thinking Toggle Fix**: LiteRT-LM evaluates `enable_thinking` at conversation preface time, so toggling Thinking ON/OFF after Turn 1 previously stayed locked to Turn 1's state. `LlmChatModelHelper` now tracks `lastEnableThinking` + conversation `history` and transparently rebuilds the `Conversation` with `initialMessages` replay whenever Thinking is toggled mid-chat—preserving full context while activating Gemma 4's collapsible Thinking panel.
+- **LiteRT-LM Thought Diagnostics**: Added compact `AGLlmChatModelHelper` telemetry logging `enable_thinking` transitions, history replay count, and thought-channel activation.
+
 ## v1.8.0-test.14 (2026-12-30)
 - **Web Search & Idle Chat Engine Stability**: Stopped `GalleryApplication.onTrimMemory` from unloading active GGUF engines during foreground memory pressure (`TRIM_MEMORY_RUNNING_CRITICAL`), and added transparent auto-reinitialization in `LlamaCppModelHelper.runInference` so `"llama.cpp engine not initialized"` never interrupts Web Search or multi-turn chat.
 - **Qwen3.5 Thinking Panel Routing**: `LLMInference` now emits a synthetic `<think>\n` marker whenever the chat template prefills `<think>` (and opens `<think>\n` on Turn 2+ append-only deltas when Thinking is ON), so Qwen3.5 reasoning routes 100% into the dedicated collapsible Thinking box instead of leaking into the normal answer bubble.
