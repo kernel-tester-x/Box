@@ -6,6 +6,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -220,6 +221,7 @@ fun AtomicModelsScreen(
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .glass(shape = Squircle(18.dp), wash = c.glass, blur = 14.dp)
             .clip(Squircle(18.dp))
+            .border(0.75.dp, c.rim, Squircle(18.dp))
             .padding(4.dp),
           horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -278,8 +280,8 @@ fun AtomicModelsScreen(
             unfocusedTextColor = c.ink,
             focusedContainerColor = if (c.dark) Color(0xFF1A1A18).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.88f),
             unfocusedContainerColor = if (c.dark) Color(0xFF1A1A18).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.75f),
-            focusedBorderColor = Candy.Sky.copy(alpha = 0.45f),
-            unfocusedBorderColor = Color.Transparent,
+            focusedBorderColor = c.ink.copy(alpha = 0.35f),
+            unfocusedBorderColor = c.line,
             cursorColor = Candy.Terracotta,
           ),
         )
@@ -673,7 +675,7 @@ private fun AtomicCatalogModelCard(
       Box(
         modifier = Modifier
           .clip(Squircle(8.dp))
-          .background(if (c.dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f), Squircle(8.dp))
+          .border(1.dp, c.inkSoft.copy(alpha = 0.35f), Squircle(8.dp))
           .padding(horizontal = 8.dp, vertical = 3.dp),
       ) {
         Text(model.format, style = ClearType.Caption, color = c.ink, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
@@ -809,7 +811,7 @@ private fun AtomicInstalledModelCard(
       Box(
         modifier = Modifier
           .clip(Squircle(8.dp))
-          .background(if (c.dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f), Squircle(8.dp))
+          .border(1.dp, c.inkSoft.copy(alpha = 0.35f), Squircle(8.dp))
           .padding(horizontal = 8.dp, vertical = 3.dp),
       ) {
         Text(format, style = ClearType.Caption, color = c.ink, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
@@ -862,6 +864,7 @@ private fun AtomicInstalledModelCard(
             lightweight = true,
           )
           .clip(CircleShape)
+          .border(1.dp, c.line, CircleShape)
           .background(if (c.dark) Color(0xFF241B1B) else Color(0xFFFFEFEF)),
         contentAlignment = Alignment.Center,
       ) {
