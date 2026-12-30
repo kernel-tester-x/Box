@@ -59,6 +59,7 @@ private:
     llama_batch _specBatch{};
     bool _specBatchInit = false;
     bool _hasFirstDecode = false;
+    bool _pendingThinkOpen = false;
 
     std::string _emitToken(llama_token tok, int64_t elapsedUs);
     static bool _isValidUtf8(const char *response);

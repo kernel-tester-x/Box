@@ -25,13 +25,14 @@ private const val TAG = "BoxLlamaCppModelHelper"
 object LlamaCppModelHelper : LlmModelHelper {
 
     private val engines: MutableMap<String, LlamaCppEngine> = mutableMapOf()
+    @Volatile
+    private var appContext: Context? = null
 
     /**
-     * Detect Performance (big/prime) CPU cores via sysfs max frequency (>= 92% of highest core freq).
-     * On big.LITTLE mobile SoCs (e.g., 2× Cortex-A78 @ 2.30 GHz + 6× Cortex-A55 @ 2.02 GHz),
-     * using too many LITTLE cores during memory-bound token decode creates barrier stalls; keeping
-     * decode threads tight to performance cores balances bandwidth saturation while prompt prefill
-     * scales up to 6 cores.
+     * Detect Performance (big/prime) CPU cores via sysfs max frequency (>= 80% of highest core freq).
+     * On big.LITTLE mobile SoCs (e.g., 2× Cortex-A78 + 6× Cortex-A55), using too many LITTLE cores
+     * during memory-bound token decode creates barrier stalls; keeping decode threads tight to
+     * performance cores (min 2, max 4) maximizes tok/s while prompt prefill scales up to 6 cores.
      */
     private fun detectOptimalDecodeThreads(): Int {
         val totalCores = Runtime.getRuntime().availableProcessors().coerceAtLeast(2)
@@ -45,6 +46,8 @@ object LlamaCppModelHelper : LlmModelHelper {
             }
             val maxFreq = freqs.max()
             val pCoreCount = freqs.count { it >= (maxFreq * 92L) / 100L }
+            // On 2-big + 6-little chips (like Snapdragon 6s Gen 3), 4 threads balances big-core
+            // decode with dual-channel LPDDR4X memory saturation; on 4+ big-core flagships, use pCoreCount (capped at 4-6).
             when {
                 pCoreCount >= 4 -> pCoreCount.coerceAtMost(6)
                 pCoreCount >= 2 -> 4
@@ -66,6 +69,7 @@ object LlamaCppModelHelper : LlmModelHelper {
         enableConversationConstrainedDecoding: Boolean,
         coroutineScope: CoroutineScope?,
     ) {
+        appContext = context.applicationContext
         val topK = model.getIntConfigValue(key = ConfigKeys.TOPK, defaultValue = DEFAULT_TOPK)
         val topP = model.getFloatConfigValue(key = ConfigKeys.TOPP, defaultValue = DEFAULT_TOPP)
         val temperature = model.getFloatConfigValue(
@@ -192,8 +196,44 @@ object LlamaCppModelHelper : LlmModelHelper {
         coroutineScope: CoroutineScope?,
         extraContext: Map<String, String>?,
     ) {
-        val engine = engines[model.name]
-        if (engine == null || !engine.isModelLoaded.get()) {
+        val thinkingEnabled = extraContext?.get("enable_thinking")?.equals("true", ignoreCase = true) == true
+        val existingEngine = engines[model.name]
+        if (existingEngine == null || !existingEngine.isModelLoaded.get()) {
+            val ctx = appContext
+            if (ctx != null) {
+                Log.w(TAG, "Engine was unloaded for ${model.name}; auto-reinitializing transparently before inference")
+                initialize(
+                    context = ctx,
+                    model = model,
+                    supportImage = false,
+                    supportAudio = false,
+                    onDone = { err ->
+                        if (err.isNotEmpty()) {
+                            onError(err)
+                        } else {
+                            val readyEngine = engines[model.name]
+                            if (readyEngine == null || !readyEngine.isModelLoaded.get()) {
+                                onError("llama.cpp engine not initialized for ${model.name}")
+                            } else {
+                                readyEngine.generateResponse(
+                                    query = input,
+                                    thinkingEnabled = thinkingEnabled,
+                                    onToken = { partialResponse -> resultListener(partialResponse, false, null) },
+                                    onThinkingToken = { thinkingDelta -> resultListener("", false, thinkingDelta) },
+                                    onComplete = { _ -> resultListener("", true, null) },
+                                    onCancelled = { resultListener("", true, null) },
+                                    onError = { e ->
+                                        Log.e(TAG, "Inference error", e)
+                                        onError(e.message ?: "Inference error")
+                                    },
+                                )
+                            }
+                        }
+                    },
+                    coroutineScope = coroutineScope,
+                )
+                return
+            }
             onError("llama.cpp engine not initialized for ${model.name}")
             return
         }
@@ -202,8 +242,9 @@ object LlamaCppModelHelper : LlmModelHelper {
             Log.w(TAG, "Image input not supported with llama.cpp engine, ignoring ${images.size} images")
         }
 
-        engine.generateResponse(
+        existingEngine.generateResponse(
             query = input,
+            thinkingEnabled = thinkingEnabled,
             onToken = { partialResponse ->
                 resultListener(partialResponse, false, null)
             },

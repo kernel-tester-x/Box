@@ -58,16 +58,16 @@ object BoxAppUpdater {
   private const val CHANGELOG_RAW_URL =
     "https://raw.githubusercontent.com/kernel-tester-x/Box/test/atomic-chat-ui/CHANGELOG.md"
   private const val USER_AGENT = "Box-Android-Updater"
-
-  const val CURRENT_VERSION_NOTES: String =
-    "• Append-Only Hybrid KV/DeltaNet Cache: eliminates full re-prefill wipes on Qwen3.5 multi-turn chats for near-instant Turn 2+ replies with zero quality loss\n" +
-      "• Faster Prefill & Decode: n_ubatch=256 KleidiAI GEMM tiles, 6-thread prefill scaling, big.LITTLE P-core scheduling, Q8_0 KV fallback, and 4x lighter sampler overhead\n" +
-      "• O(1) Streaming Engine: removed per-token O(N²) string/JNI copies with 0ms first-token UI flush and eliminated GGUF double-open memory leak\n" +
-      "• Fixed Rust/Kotlin output cleaner truncating answers containing `<` (math, HTML, generics)"
   private const val MAGIC = "BOXP1"
   private const val OP_EOF = 0
   private const val OP_COPY = 1
   private const val OP_LITERAL = 2
+
+  const val CURRENT_VERSION_NOTES: String =
+    "• Web Search & Idle Chat Fix: stopped premature memory-trim engine unload and added transparent auto-reinit so llama.cpp never errors mid-chat\n" +
+      "• Qwen3.5 Thinking Panel Fix: routes prefilled <think> reasoning 100% into the collapsible Thinking box on Turn 1 and Turn 2+ instead of leaking into normal output\n" +
+      "• Gemma & Qwen Thinking OFF Fix: real Boolean enable_thinking for LiteRT-LM Jinja, OFF by default until toggled ON, and zero stray thought leaks\n" +
+      "• Includes all v1.8.0-test.13 speed upgrades (Append-Only KV/DeltaNet cache, P-core threading, O(1) streaming)"
 
   suspend fun checkForUpdate(currentVersion: String): UpdateCheckResult =
     withContext(Dispatchers.IO) {

@@ -454,6 +454,7 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
     _specPending.clear();
     _hasFirstDecode = false;
     _hasCompletedTurn = false;
+    _pendingThinkOpen = false;
     if (_specBatchInit) {
         llama_batch_free(_specBatch);
         _specBatchInit = false;
@@ -531,6 +532,7 @@ LLMInference::startCompletion(const char *query) {
     _cacheResponseTokens.clear();
     _specPending.clear();
     _hasFirstDecode = false;
+    _pendingThinkOpen = false;
 
     auto formatMessages = [&]() -> std::string {
         int new_len = llama_chat_apply_template(
@@ -581,20 +583,31 @@ LLMInference::startCompletion(const char *query) {
         queryString = queryString.substr(7);
     }
 
+    auto endsWithStr = [](const std::string &str, const std::string &suffix) {
+        return str.size() >= suffix.size() &&
+               str.compare(str.size() - suffix.size(), suffix.size(), suffix) == 0;
+    };
+    const bool templateHasThink = (_chatTemplate != nullptr && strstr(_chatTemplate, "<think>") != nullptr);
+
     auto applyThinkingControl = [&](std::string &prompt) {
-        if (!disableThinking) return;
+        if (!disableThinking) {
+            // When Thinking is ON on a <think>-prefilling model (e.g. Qwen3.5), ensure Turn 2+
+            // append-only prompts also open <think>\n, and mark _pendingThinkOpen so completionLoop
+            // emits "<think>\n" first -> UI routes 100% of thought tokens into the collapsible Thinking box.
+            if (templateHasThink && !endsWithStr(prompt, "<think>\n") && !endsWithStr(prompt, "<think>")) {
+                prompt += "<think>\n";
+            }
+            _pendingThinkOpen = endsWithStr(prompt, "<think>\n") || endsWithStr(prompt, "<think>");
+            return;
+        }
+        _pendingThinkOpen = false;
         // Force-close empty <think> block in assistant prefill so Qwen3/Qwen3.5/DeepSeek-R1
         // immediately emit the final answer with zero wasted thinking tokens.
-        auto endsWith = [&](const std::string &suffix) {
-            return prompt.size() >= suffix.size() &&
-                   prompt.compare(prompt.size() - suffix.size(), suffix.size(), suffix) == 0;
-        };
-        if (endsWith("<think>\n")) {
+        if (endsWithStr(prompt, "<think>\n")) {
             prompt += "\n</think>\n\n";
-        } else if (endsWith("<think>")) {
+        } else if (endsWithStr(prompt, "<think>")) {
             prompt += "\n\n</think>\n\n";
-        } else if (_chatTemplate != nullptr &&
-                   (_isChatMl || strstr(_chatTemplate, "<think>") != nullptr)) {
+        } else if (_chatTemplate != nullptr && (_isChatMl || templateHasThink)) {
             prompt += "<think>\n\n</think>\n\n";
         }
     };
@@ -799,6 +812,10 @@ LLMInference::_emitToken(llama_token tok, int64_t elapsedUs) {
 
 std::string
 LLMInference::completionLoop() {
+    if (_pendingThinkOpen) {
+        _pendingThinkOpen = false;
+        return "<think>\n";
+    }
     auto *mem = llama_get_memory(_ctx);
 
     // Emit already-verified speculative tokens before running another decode step
@@ -942,6 +959,7 @@ LLMInference::clearConversation() {
     _specPending.clear();
     _hasFirstDecode = false;
     _hasCompletedTurn = false;
+    _pendingThinkOpen = false;
     _nCtxUsed = 0;
     if (_ctx) {
         _formattedMessages.assign(llama_n_ctx(_ctx), 0);

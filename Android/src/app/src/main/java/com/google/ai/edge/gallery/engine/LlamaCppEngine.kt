@@ -230,6 +230,7 @@ class LlamaCppEngine {
 
     fun generateResponse(
         query: String,
+        thinkingEnabled: Boolean = true,
         onToken: (String) -> Unit,
         onThinkingToken: (String) -> Unit = {},
         onComplete: (GenerationResult) -> Unit,
@@ -312,7 +313,7 @@ class LlamaCppEngine {
                                                 chunk = chunk.trimStart('\r', '\n')
                                                 if (chunk.isNotEmpty()) thinkingLeadingTrimmed = true
                                             }
-                                            if (chunk.isNotEmpty()) pendingThinking.append(chunk)
+                                            if (thinkingEnabled && chunk.isNotEmpty()) pendingThinking.append(chunk)
                                             scanBuf.delete(0, closeIdx + activeCloseTag.length)
                                             inThinking = false
                                             activeCloseTag = ""
@@ -325,12 +326,20 @@ class LlamaCppEngine {
                                                     chunk = chunk.trimStart('\r', '\n')
                                                     if (chunk.isNotEmpty()) thinkingLeadingTrimmed = true
                                                 }
-                                                if (chunk.isNotEmpty()) pendingThinking.append(chunk)
+                                                if (thinkingEnabled && chunk.isNotEmpty()) pendingThinking.append(chunk)
                                                 scanBuf.delete(0, emitLen)
                                             }
                                             break
                                         }
                                     } else {
+                                        // Strip any stray closing </think> or </thought> tag so raw tags never leak into visible output
+                                        val strayCloseThink = cur.indexOf("</think>")
+                                        val strayCloseThought = cur.indexOf("</thought>")
+                                        val strayIdx = when {
+                                            strayCloseThink >= 0 && strayCloseThought >= 0 -> minOf(strayCloseThink, strayCloseThought)
+                                            strayCloseThink >= 0 -> strayCloseThink
+                                            else -> strayCloseThought
+                                        }
                                         val thinkIdx = cur.indexOf("<think>")
                                         val thoughtIdx = cur.indexOf("<thought>")
                                         val openIdx = when {
@@ -338,7 +347,22 @@ class LlamaCppEngine {
                                             thinkIdx >= 0 -> thinkIdx
                                             else -> thoughtIdx
                                         }
-                                        if (openIdx >= 0) {
+                                        if (strayIdx >= 0 && (openIdx < 0 || strayIdx < openIdx)) {
+                                            if (strayIdx > 0) {
+                                                var chunk = cur.substring(0, strayIdx)
+                                                if (!leadingTrimmed) {
+                                                    chunk = chunk.trimStart()
+                                                    if (chunk.isNotEmpty()) leadingTrimmed = true
+                                                }
+                                                if (chunk.isNotEmpty()) {
+                                                    pendingText.append(chunk)
+                                                    displayedLength += chunk.length
+                                                }
+                                            }
+                                            val strayLen = if (strayIdx == strayCloseThought) "</thought>".length else "</think>".length
+                                            scanBuf.delete(0, strayIdx + strayLen)
+                                            leadingTrimmed = false
+                                        } else if (openIdx >= 0) {
                                             if (openIdx > 0) {
                                                 var chunk = cur.substring(0, openIdx)
                                                 if (!leadingTrimmed) {

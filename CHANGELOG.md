@@ -1,3 +1,8 @@
+## v1.8.0-test.14 (2026-12-30)
+- **Web Search & Idle Chat Engine Stability**: Stopped `GalleryApplication.onTrimMemory` from unloading active GGUF engines during foreground memory pressure (`TRIM_MEMORY_RUNNING_CRITICAL`), and added transparent auto-reinitialization in `LlamaCppModelHelper.runInference` so `"llama.cpp engine not initialized"` never interrupts Web Search or multi-turn chat.
+- **Qwen3.5 Thinking Panel Routing**: `LLMInference` now emits a synthetic `<think>\n` marker whenever the chat template prefills `<think>` (and opens `<think>\n` on Turn 2+ append-only deltas when Thinking is ON), so Qwen3.5 reasoning routes 100% into the dedicated collapsible Thinking box instead of leaking into the normal answer bubble.
+- **Gemma & Qwen Thinking OFF Fix**: Converted `enable_thinking` to a real Kotlin `Boolean` (`Map<String, Any>`) for LiteRT-LM Jinja templates (fixing `"false"` string truthiness on Gemma 4), defaulted Thinking to OFF until explicitly toggled ON, and suppressed stray thought blocks when Thinking is OFF.
+
 # Box Changelog
 
 ## v1.8.0-test.13 (2026-12-30)

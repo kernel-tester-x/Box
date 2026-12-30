@@ -46,7 +46,7 @@ class GalleryApplication : Application() {
 
   override fun onTrimMemory(level: Int) {
     super.onTrimMemory(level)
-    if (level >= TRIM_MEMORY_BACKGROUND || level == TRIM_MEMORY_RUNNING_CRITICAL) {
+    if (level >= TRIM_MEMORY_COMPLETE) {
       com.google.ai.edge.gallery.runtime.LlamaCppModelHelper.unloadIdleEngines()
     }
   }

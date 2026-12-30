@@ -224,40 +224,32 @@ object LlmChatModelHelper : LlmModelHelper {
   }
 
   override fun cleanUp(model: Model, onDone: () -> Unit) {
-    val instance = model.instance as? LlmModelInstance ?: return
-    model.instance = null
+    if (model.instance == null) {
+      return
+    }
+
+    val instance = model.instance as LlmModelInstance
+
+    try {
+      instance.conversation.close()
+    } catch (e: Exception) {
+      Log.e(TAG, "Failed to close the conversation: ${e.message}")
+    }
+
+    try {
+      instance.engine.close()
+    } catch (e: Exception) {
+      Log.e(TAG, "Failed to close the engine: ${e.message}")
+    }
+
     val onCleanUp = cleanUpListeners.remove(model.name)
-
-    val doClose: () -> Unit = {
-      try {
-        instance.conversation.close()
-      } catch (e: Exception) {
-        Log.e(TAG, "Failed to close the conversation: ${e.message}")
-      }
-
-      try {
-        instance.engine.close()
-      } catch (e: Exception) {
-        Log.e(TAG, "Failed to close the engine: ${e.message}")
-      }
-
-      if (onCleanUp != null) {
-        onCleanUp()
-      }
-
-      onDone()
-      Log.d(TAG, "Clean up done.")
+    if (onCleanUp != null) {
+      onCleanUp()
     }
+    model.instance = null
 
-    // Never block the Android Main UI thread on native LiteRT teardown (prevents "Box isn't responding" ANR)
-    if (android.os.Looper.getMainLooper().isCurrentThread) {
-      Thread(doClose, "litert-cleanup").apply {
-        priority = Thread.MIN_PRIORITY
-        start()
-      }
-    } else {
-      doClose()
-    }
+    onDone()
+    Log.d(TAG, "Clean up done.")
   }
 
   override fun stopResponse(model: Model) {
@@ -322,7 +314,15 @@ object LlmChatModelHelper : LlmModelHelper {
           }
         }
       },
-      extraContext ?: emptyMap(),
+      buildMap<String, Any> {
+        extraContext?.forEach { (k, v) ->
+          when {
+            v.equals("true", ignoreCase = true) -> put(k, true)
+            v.equals("false", ignoreCase = true) -> put(k, false)
+            else -> put(k, v)
+          }
+        }
+      },
     )
   }
 

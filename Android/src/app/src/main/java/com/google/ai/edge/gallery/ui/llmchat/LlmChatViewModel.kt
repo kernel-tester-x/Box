@@ -64,7 +64,7 @@ open class LlmChatViewModelBase() : ChatViewModel() {
   val currentSystemPrompt: StateFlow<String> = _currentSystemPrompt.asStateFlow()
 
   // Atomic Chat in-chat feature toggles
-  private val _thinkingEnabled = MutableStateFlow(true)
+  private val _thinkingEnabled = MutableStateFlow(false)
   val thinkingEnabled: StateFlow<Boolean> = _thinkingEnabled.asStateFlow()
 
   private val _reasoningEffort = MutableStateFlow(com.box.gallery.ui.atomic.ReasoningEffort.MEDIUM)
@@ -332,7 +332,7 @@ open class LlmChatViewModelBase() : ChatViewModel() {
                 removeLastMessage(model = model)
               }
 
-              val thinkingText = partialThinkingResult
+              val thinkingText = if (allowThinking && _thinkingEnabled.value) partialThinkingResult else null
               val isThinking = thinkingText != null && thinkingText.isNotEmpty()
               var currentLastMessage = getLastMessage(model = model)
 
@@ -515,17 +515,21 @@ open class LlmChatViewModelBase() : ChatViewModel() {
           if (!enableThinking) {
             effectiveInput = "/no_think\n$effectiveInput"
           } else {
-            val effortHint = when (_reasoningEffort.value) {
-              com.box.gallery.ui.atomic.ReasoningEffort.LOW ->
-                "Briefly reason through the key steps inside <think>...</think> tags, then give a clear final answer."
-              com.box.gallery.ui.atomic.ReasoningEffort.MEDIUM ->
-                "Reason step by step inside <think>...</think> tags before giving your final answer."
-              com.box.gallery.ui.atomic.ReasoningEffort.HIGH ->
-                "Think deeply, verify every detail step by step inside <think>...</think> tags, then provide a thorough final answer."
-            }
             effectiveInput = if (isNativeReasoning) {
-              "/think\n$effortHint\n\n$effectiveInput"
+              when (_reasoningEffort.value) {
+                com.box.gallery.ui.atomic.ReasoningEffort.LOW -> "/think\nKeep your reasoning brief.\n$effectiveInput"
+                com.box.gallery.ui.atomic.ReasoningEffort.MEDIUM -> "/think\n$effectiveInput"
+                com.box.gallery.ui.atomic.ReasoningEffort.HIGH -> "/think\nThink deeply and verify every detail step by step.\n$effectiveInput"
+              }
             } else {
+              val effortHint = when (_reasoningEffort.value) {
+                com.box.gallery.ui.atomic.ReasoningEffort.LOW ->
+                  "Briefly reason inside <think>...</think> tags, then give a clear final answer."
+                com.box.gallery.ui.atomic.ReasoningEffort.MEDIUM ->
+                  "Reason step by step inside <think>...</think> tags before giving your final answer."
+                com.box.gallery.ui.atomic.ReasoningEffort.HIGH ->
+                  "Think deeply step by step inside <think>...</think> tags, then provide a thorough final answer."
+              }
               "$effortHint\n\n$effectiveInput"
             }
           }
