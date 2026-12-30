@@ -1,3 +1,6 @@
+## v1.8.0-test.16 (2026-12-30)
+- **GGUF Web Search & Long Prompt Fix (`LLMInference.cpp`)**: Chunked initial `llama_decode()` prompt prefill into `llama_n_batch(_ctx)` (512-token) slices instead of submitting all new tokens in one batch. Fixes `decode: n_tokens exceeds n_batch = 512` crashes and forced session re-initialization when Web Search injects 5 results or when sending long prompts (> 512 tokens) on Qwen3.5 and other GGUF models.
+
 ## v1.8.0-test.15 (2026-12-30)
 - **Gemma 4 Mid-Chat Thinking Toggle Fix**: LiteRT-LM evaluates `enable_thinking` at conversation preface time, so toggling Thinking ON/OFF after Turn 1 previously stayed locked to Turn 1's state. `LlmChatModelHelper` now tracks `lastEnableThinking` + conversation `history` and transparently rebuilds the `Conversation` with `initialMessages` replay whenever Thinking is toggled mid-chat—preserving full context while activating Gemma 4's collapsible Thinking panel.
 - **LiteRT-LM Thought Diagnostics**: Added compact `AGLlmChatModelHelper` telemetry logging `enable_thinking` transitions, history replay count, and thought-channel activation.

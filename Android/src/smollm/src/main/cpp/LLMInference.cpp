@@ -909,8 +909,21 @@ LLMInference::completionLoop() {
 
     const bool isFirstStep = !_hasFirstDecode;
     auto start = ggml_time_us();
-    if (llama_decode(_ctx, *_batch) != 0) {
-        throw std::runtime_error("llama_decode() failed");
+    if (isFirstStep && _batch != nullptr && _batch->n_tokens > 0) {
+        const int32_t maxBatch = std::max<int32_t>(1, static_cast<int32_t>(llama_n_batch(_ctx)));
+        const int32_t totalTokens = _batch->n_tokens;
+        llama_token *baseTokens = _batch->token;
+        for (int32_t offset = 0; offset < totalTokens; offset += maxBatch) {
+            const int32_t chunkLen = std::min<int32_t>(maxBatch, totalTokens - offset);
+            llama_batch chunk = llama_batch_get_one(baseTokens + offset, chunkLen);
+            if (llama_decode(_ctx, chunk) != 0) {
+                throw std::runtime_error("llama_decode() failed");
+            }
+        }
+    } else {
+        if (llama_decode(_ctx, *_batch) != 0) {
+            throw std::runtime_error("llama_decode() failed");
+        }
     }
     _hasFirstDecode = true;
 
@@ -1022,6 +1035,7 @@ LLMInference::~LLMInference() {
     if (_ownsChatTemplate && _chatTemplate != nullptr) {
         free(const_cast<char *>(_chatTemplate));
         _chatTemplate = nullptr;
+        _ownsChatTemplate = false;
     }
     if (_specBatchInit) {
         llama_batch_free(_specBatch);

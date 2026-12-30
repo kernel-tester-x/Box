@@ -64,9 +64,8 @@ object BoxAppUpdater {
   private const val OP_LITERAL = 2
 
   const val CURRENT_VERSION_NOTES: String =
-    "• Gemma 4 Mid-Chat Thinking Fix: toggling Thinking ON/OFF mid-conversation now rebuilds the LiteRT-LM conversation preface with full history replay so Gemma 4 routes reasoning into the collapsible Thinking panel\n" +
-      "• LiteRT-LM Thought Diagnostics: logs enable_thinking state transitions and thought-channel activation for automated QA\n" +
-      "• Includes all v1.8.0-test.14 fixes (Web Search engine stability, Qwen3.5 Thinking panel routing, Thinking OFF fix)"
+    "• GGUF Web Search & Long Prompt Fix: chunks initial llama_decode() prompt prefill into 512-token (n_batch) slices so Web Search (5 sources) and long prompts never hit 'n_tokens exceeds n_batch = 512' or force session re-init on Qwen3.5 / GGUF models\n" +
+      "• Includes all v1.8.0-test.15 fixes (Gemma 4 mid-chat Thinking ON/OFF history replay, Qwen3.5 Thinking panel routing)"
 
   suspend fun checkForUpdate(currentVersion: String): UpdateCheckResult =
     withContext(Dispatchers.IO) {
