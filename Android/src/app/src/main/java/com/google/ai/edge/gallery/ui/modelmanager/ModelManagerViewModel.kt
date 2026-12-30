@@ -279,6 +279,31 @@ constructor(
     }
   }
 
+  /**
+   * Registers an Atomic Catalog or Hugging Face model into the given task so download,
+   * initialization, and chat persistence work natively through Box's pipeline.
+   */
+  fun registerCatalogModel(task: Task, model: Model): Model {
+    val existing = task.models.firstOrNull { it.name == model.name }
+    val target = existing ?: model.also {
+      it.preProcess()
+      task.models.add(it)
+      task.updateTrigger.value = System.currentTimeMillis()
+    }
+    val curStatuses = _uiState.value.modelDownloadStatus.toMutableMap()
+    if (!curStatuses.containsKey(target.name)) {
+      curStatuses[target.name] = getModelDownloadStatus(target)
+      _uiState.update {
+        it.copy(
+          tasks = it.tasks.toList(),
+          modelDownloadStatus = curStatuses,
+          modelImportingUpdateTrigger = System.currentTimeMillis(),
+        )
+      }
+    }
+    return target
+  }
+
   fun downloadModel(task: Task?, model: Model) {
     // Update status.
     setDownloadStatus(
