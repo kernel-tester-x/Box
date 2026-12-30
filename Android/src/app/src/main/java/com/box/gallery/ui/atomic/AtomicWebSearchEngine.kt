@@ -9,6 +9,7 @@ import org.json.JSONObject
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLDecoder
 import java.net.URLEncoder
 
 private const val TAG = "AtomicWebSearch"
@@ -24,7 +25,8 @@ data class WebSearchResult(
 
 /**
  * Offline-first-respecting web search engine for Box Chat.
- * Defaults to free no-key DuckDuckGo Lite search, with optional Tavily or Brave API key in Settings.
+ * Defaults to a resilient no-key fallback chain (DuckDuckGo HTML -> DuckDuckGo Lite -> Wikipedia API),
+ * with optional Tavily or Brave API key in Settings.
  * Strictly blocked whenever Box's OfflineMode is enabled.
  */
 object AtomicWebSearchEngine {
@@ -60,47 +62,81 @@ object AtomicWebSearchEngine {
         when {
           provider == "tavily" && apiKey.isNotBlank() -> searchTavily(cleanQuery, apiKey, maxResults)
           provider == "brave" && apiKey.isNotBlank() -> searchBrave(cleanQuery, apiKey, maxResults)
-          else -> searchDuckDuckGoLite(cleanQuery, maxResults)
+          else -> searchResilientNoKey(cleanQuery, maxResults)
         }
       }
     }
 
+  /**
+   * Lepton-style citation-grounded augmentation prompt.
+   * Explicitly informs the on-device LLM that live web search has ALREADY been executed
+   * so it never claims it lacks internet access or search tools.
+   */
   fun buildAugmentedPrompt(userQuery: String, results: List<WebSearchResult>): String {
     if (results.isEmpty()) return userQuery
     val sb = StringBuilder()
-    sb.appendLine("Use the following fresh web search results to answer the user accurately. Cite sources by title/domain when relevant.")
+    sb.appendLine("[LIVE WEB SEARCH RESULTS — ALREADY RETRIEVED BY BOX APP]")
+    sb.appendLine("Important: Live web search has ALREADY been performed for you. Do NOT say you lack internet access, real-time data, or web search tools.")
+    sb.appendLine("Answer the user's question directly and accurately using the sources below, and cite supporting facts inline as [1], [2], etc.")
     sb.appendLine()
     results.forEachIndexed { idx, r ->
-      sb.appendLine("[${idx + 1}] ${r.title}")
+      val domain = extractDomain(r.url)
+      val header = if (domain.isNotBlank()) "[${idx + 1}] ${r.title} ($domain)" else "[${idx + 1}] ${r.title}"
+      sb.appendLine(header)
       if (r.url.isNotBlank()) sb.appendLine("URL: ${r.url}")
-      if (r.snippet.isNotBlank()) sb.appendLine("Snippet: ${r.snippet}")
+      if (r.snippet.isNotBlank()) sb.appendLine("Excerpt: ${r.snippet}")
       sb.appendLine()
     }
+    sb.appendLine("[END WEB SEARCH RESULTS]")
+    sb.appendLine()
     sb.appendLine("User question: $userQuery")
     return sb.toString()
   }
 
-  private fun searchDuckDuckGoLite(query: String, maxResults: Int): List<WebSearchResult> {
+  private fun searchResilientNoKey(query: String, maxResults: Int): List<WebSearchResult> {
+    val ddgHtml = runCatching { searchDuckDuckGoHtml(query, maxResults) }.getOrNull().orEmpty()
+    if (ddgHtml.isNotEmpty()) return ddgHtml
+
+    val ddgLite = runCatching { searchDuckDuckGoLite(query, maxResults) }.getOrNull().orEmpty()
+    if (ddgLite.isNotEmpty()) return ddgLite
+
+    val wiki = runCatching { searchWikipedia(query, maxResults) }.getOrNull().orEmpty()
+    if (wiki.isNotEmpty()) return wiki
+
+    return emptyList()
+  }
+
+  private fun searchDuckDuckGoHtml(query: String, maxResults: Int): List<WebSearchResult> {
     val encoded = URLEncoder.encode(query, "UTF-8")
-    val conn = (URL("https://lite.duckduckgo.com/lite/?q=$encoded").openConnection() as HttpURLConnection).apply {
-      requestMethod = "GET"
+    val conn = (URL("https://html.duckduckgo.com/html/").openConnection() as HttpURLConnection).apply {
+      requestMethod = "POST"
+      doOutput = true
       connectTimeout = 8000
       readTimeout = 10000
-      setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/128.0 Mobile Safari/537.36")
-      setRequestProperty("Accept", "text/html")
+      setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36")
+      setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+      setRequestProperty("Accept", "text/html,application/xhtml+xml")
+      setRequestProperty("Accept-Language", "en-US,en;q=0.9")
     }
     val html = try {
+      OutputStreamWriter(conn.outputStream).use { it.write("q=$encoded&kl=wt-wt") }
       if (conn.responseCode in 200..299) {
         conn.inputStream.bufferedReader().use { it.readText() }
       } else {
-        throw RuntimeException("DuckDuckGo HTTP ${conn.responseCode}")
+        throw RuntimeException("DuckDuckGo HTML HTTP ${conn.responseCode}")
       }
     } finally {
       conn.disconnect()
     }
 
-    val linkRegex = Regex("""<a[^>]+class="result-link"[^>]+href="([^"]+)"[^>]*>(.*?)</a>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-    val snippetRegex = Regex("""<td[^>]+class="result-snippet"[^>]*>(.*?)</td>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    val linkRegex = Regex(
+      """<a\b(?=[^>]*class=["'][^"']*result__a[^"']*["'])(?=[^>]*href=["']([^"']+)["'])[^>]*>(.*?)</a>""",
+      setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+    )
+    val snippetRegex = Regex(
+      """<(?:a|div|span)\b[^>]*class=["'][^"']*result__snippet[^"']*["'][^>]*>(.*?)</(?:a|div|span)>""",
+      setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+    )
 
     val links = linkRegex.findAll(html).toList()
     val snippets = snippetRegex.findAll(html).toList()
@@ -108,14 +144,91 @@ object AtomicWebSearchEngine {
     val results = mutableListOf<WebSearchResult>()
     for (i in links.indices) {
       if (results.size >= maxResults) break
-      val href = stripHtml(links[i].groupValues[1])
+      val rawHref = stripHtml(links[i].groupValues[1])
+      val href = unwrapDdgRedirect(rawHref)
       val title = stripHtml(links[i].groupValues[2])
       val snippet = snippets.getOrNull(i)?.groupValues?.getOrNull(1)?.let { stripHtml(it) } ?: ""
       if (title.isNotBlank()) {
-        results.add(WebSearchResult(title = title, url = href, snippet = snippet))
+        results.add(WebSearchResult(title = title, url = href, snippet = snippet.take(400)))
+      }
+    }
+    Log.d(TAG, "DuckDuckGo HTML returned ${results.size} results for '$query'")
+    return results
+  }
+
+  private fun searchDuckDuckGoLite(query: String, maxResults: Int): List<WebSearchResult> {
+    val encoded = URLEncoder.encode(query, "UTF-8")
+    val conn = (URL("https://lite.duckduckgo.com/lite/").openConnection() as HttpURLConnection).apply {
+      requestMethod = "POST"
+      doOutput = true
+      connectTimeout = 8000
+      readTimeout = 10000
+      setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36")
+      setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+      setRequestProperty("Accept", "text/html")
+    }
+    val html = try {
+      OutputStreamWriter(conn.outputStream).use { it.write("q=$encoded") }
+      if (conn.responseCode in 200..299) {
+        conn.inputStream.bufferedReader().use { it.readText() }
+      } else {
+        throw RuntimeException("DuckDuckGo Lite HTTP ${conn.responseCode}")
+      }
+    } finally {
+      conn.disconnect()
+    }
+
+    val linkRegex = Regex(
+      """<a\b(?=[^>]*class=["'][^"']*result-link[^"']*["'])(?=[^>]*href=["']([^"']+)["'])[^>]*>(.*?)</a>""",
+      setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+    )
+    val snippetRegex = Regex(
+      """<td\b[^>]*class=["'][^"']*result-snippet[^"']*["'][^>]*>(.*?)</td>""",
+      setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+    )
+
+    val links = linkRegex.findAll(html).toList()
+    val snippets = snippetRegex.findAll(html).toList()
+
+    val results = mutableListOf<WebSearchResult>()
+    for (i in links.indices) {
+      if (results.size >= maxResults) break
+      val href = unwrapDdgRedirect(stripHtml(links[i].groupValues[1]))
+      val title = stripHtml(links[i].groupValues[2])
+      val snippet = snippets.getOrNull(i)?.groupValues?.getOrNull(1)?.let { stripHtml(it) } ?: ""
+      if (title.isNotBlank()) {
+        results.add(WebSearchResult(title = title, url = href, snippet = snippet.take(400)))
       }
     }
     Log.d(TAG, "DuckDuckGo Lite returned ${results.size} results for '$query'")
+    return results
+  }
+
+  private fun searchWikipedia(query: String, maxResults: Int): List<WebSearchResult> {
+    val encoded = URLEncoder.encode(query, "UTF-8")
+    val url = "https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&utf8=1&srlimit=$maxResults&srsearch=$encoded"
+    val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+      requestMethod = "GET"
+      connectTimeout = 8000
+      readTimeout = 10000
+      setRequestProperty("User-Agent", "BoxAndroidApp/1.8 (https://github.com/kernel-tester-x/Box)")
+      setRequestProperty("Accept", "application/json")
+    }
+    val raw = try {
+      if (conn.responseCode in 200..299) conn.inputStream.bufferedReader().use { it.readText() }
+      else throw RuntimeException("Wikipedia HTTP ${conn.responseCode}")
+    } finally {
+      conn.disconnect()
+    }
+    val arr = JSONObject(raw).optJSONObject("query")?.optJSONArray("search") ?: return emptyList()
+    val results = List(arr.length()) { i ->
+      val o = arr.getJSONObject(i)
+      val title = o.optString("title")
+      val snippet = stripHtml(o.optString("snippet"))
+      val pageUrl = "https://en.wikipedia.org/wiki/${URLEncoder.encode(title.replace(" ", "_"), "UTF-8")}"
+      WebSearchResult(title = title, url = pageUrl, snippet = snippet.take(400))
+    }.filter { it.title.isNotBlank() }
+    Log.d(TAG, "Wikipedia fallback returned ${results.size} results for '$query'")
     return results
   }
 
@@ -146,7 +259,7 @@ object AtomicWebSearchEngine {
       WebSearchResult(
         title = o.optString("title"),
         url = o.optString("url"),
-        snippet = o.optString("content").take(380),
+        snippet = o.optString("content").take(400),
       )
     }
   }
@@ -172,10 +285,21 @@ object AtomicWebSearchEngine {
       WebSearchResult(
         title = o.optString("title"),
         url = o.optString("url"),
-        snippet = o.optString("description").take(380),
+        snippet = o.optString("description").take(400),
       )
     }
   }
+
+  private fun unwrapDdgRedirect(href: String): String {
+    val idx = href.indexOf("uddg=")
+    if (idx < 0) return href
+    val start = idx + 5
+    val end = href.indexOf('&', start).let { if (it < 0) href.length else it }
+    return runCatching { URLDecoder.decode(href.substring(start, end), "UTF-8") }.getOrDefault(href)
+  }
+
+  private fun extractDomain(url: String): String =
+    runCatching { URL(url).host.removePrefix("www.") }.getOrDefault("")
 
   private fun stripHtml(input: String): String =
     input
