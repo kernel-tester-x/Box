@@ -59,6 +59,12 @@ set(GGML_DIR ${LLAMA_DIR}/ggml)
 set(COMMON_DIR ${LLAMA_DIR}/common)
 set(VENDOR_DIR ${LLAMA_DIR}/vendor)
 
+if (TARGET llama-common)
+    set(LLAMA_COMMON_TARGET llama-common)
+else()
+    set(LLAMA_COMMON_TARGET common)
+endif()
+
 target_compile_options(
         llama
         PUBLIC
@@ -105,7 +111,7 @@ function(build_library target_name)
     )
     target_link_libraries(
             ${target_name}
-            android log llama common
+            android log llama ${LLAMA_COMMON_TARGET}
     )
     target_link_options(
             ${target_name}
