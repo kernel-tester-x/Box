@@ -70,6 +70,7 @@ fun ModelPickerChip(
   initialModel: Model,
   modelManagerViewModel: ModelManagerViewModel,
   onModelSelected: (prev: Model, cur: Model) -> Unit,
+  onBrowseModels: () -> Unit = {},
 ) {
   var showModelPicker by remember { mutableStateOf(false) }
   var modelPickerModel by remember { mutableStateOf<Model?>(null) }
@@ -140,16 +141,34 @@ fun ModelPickerChip(
 
   val curModelPickerModel = modelPickerModel
   if (showModelPicker && curModelPickerModel != null) {
-    ModalBottomSheet(onDismissRequest = { showModelPicker = false }, sheetState = sheetState) {
-      ModelPicker(
+    if (task.id == com.google.ai.edge.gallery.data.BuiltInTaskId.LLM_CHAT) {
+      com.box.gallery.ui.atomic.AtomicModelSwitcherSheet(
         task = task,
+        currentModel = initialModel,
         modelManagerViewModel = modelManagerViewModel,
+        onDismiss = { showModelPicker = false },
         onModelSelected = { selectedModel ->
           showModelPicker = false
           val prevSelectedModel = modelManagerUiState.selectedModel
           onModelSelected(prevSelectedModel, selectedModel)
         },
+        onBrowseModels = {
+          showModelPicker = false
+          onBrowseModels()
+        },
       )
+    } else {
+      ModalBottomSheet(onDismissRequest = { showModelPicker = false }, sheetState = sheetState) {
+        ModelPicker(
+          task = task,
+          modelManagerViewModel = modelManagerViewModel,
+          onModelSelected = { selectedModel ->
+            showModelPicker = false
+            val prevSelectedModel = modelManagerUiState.selectedModel
+            onModelSelected(prevSelectedModel, selectedModel)
+          },
+        )
+      }
     }
   }
 }

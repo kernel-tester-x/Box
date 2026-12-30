@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ShortText
 import androidx.compose.material.icons.rounded.MapsUgc
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -80,6 +81,8 @@ fun ModelPageAppBar(
   allowEditingSystemPrompt: Boolean = false,
   curSystemPrompt: String = "",
   onSystemPromptChanged: (String) -> Unit = {},
+  onBrowseModels: () -> Unit = {},
+  onMenuClicked: (() -> Unit)? = null,
 ) {
   var showConfigDialog by remember { mutableStateOf(false) }
   val modelManagerUiState by modelManagerViewModel.uiState.collectAsState()
@@ -127,23 +130,38 @@ fun ModelPageAppBar(
             initialModel = model,
             modelManagerViewModel = modelManagerViewModel,
             onModelSelected = onModelSelected,
+            onBrowseModels = onBrowseModels,
           )
         }
       }
     },
     modifier = modifier.padding(horizontal = 8.dp),
     navigationIcon = {
-      val enableBackButton = !isModelInitializing && !inProgress
-      LiquidGlassIconButton(
-        onClick = onBackClicked,
-        enabled = enableBackButton,
-        contentDescription = stringResource(R.string.cd_navigate_back_icon),
-      ) {
-        Icon(
-          imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-          contentDescription = null,
-          modifier = Modifier.size(20.dp),
-        )
+      if (onMenuClicked != null) {
+        LiquidGlassIconButton(
+          onClick = onMenuClicked,
+          enabled = !inProgress,
+          contentDescription = "Chat history",
+        ) {
+          Icon(
+            imageVector = androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ShortText,
+            contentDescription = null,
+            modifier = Modifier.size(22.dp),
+          )
+        }
+      } else {
+        val enableBackButton = !isModelInitializing && !inProgress
+        LiquidGlassIconButton(
+          onClick = onBackClicked,
+          enabled = enableBackButton,
+          contentDescription = stringResource(R.string.cd_navigate_back_icon),
+        ) {
+          Icon(
+            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+          )
+        }
       }
     },
     actions = {

@@ -47,4 +47,7 @@ data class CustomTaskDataForBuiltinTask(
   val onNavUp: () -> Unit,
   val conversationId: String? = null,
   val autoResumeConversation: Boolean = true,
+  val onBrowseModels: (filter: String) -> Unit = {},
+  val onOpenConversation: (modelName: String, conversationId: String) -> Unit = { _, _ -> },
+  val onOpenImagesWorkspace: () -> Unit = {},
 )
