@@ -530,6 +530,7 @@ fun MessageInputText(
                 Modifier.fillMaxWidth()
                   .padding(horizontal = 12.dp, vertical = 8.dp)
                   .glass(shape = pillShape, wash = clear.capsule, blur = 18.dp).clip(pillShape)
+                  .border(1.dp, clear.rim, pillShape)
                   .padding(horizontal = 8.dp, vertical = 5.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(6.dp),
