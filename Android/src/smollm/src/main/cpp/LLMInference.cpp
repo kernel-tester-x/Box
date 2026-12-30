@@ -387,11 +387,39 @@ LLMInference::startCompletion(const char *query) {
     };
 
     std::string queryString(query);
+    bool disableThinking = false;
+    if (queryString.rfind("/no_think\n", 0) == 0) {
+        disableThinking = true;
+        queryString = queryString.substr(10);
+    } else if (queryString.rfind("/think\n", 0) == 0) {
+        queryString = queryString.substr(7);
+    }
+
+    auto applyThinkingControl = [&](std::string &prompt) {
+        if (!disableThinking) return;
+        // Force-close empty <think> block in assistant prefill so Qwen3/Qwen3.5/DeepSeek-R1
+        // immediately emit the final answer with zero wasted thinking tokens.
+        auto endsWith = [&](const std::string &suffix) {
+            return prompt.size() >= suffix.size() &&
+                   prompt.compare(prompt.size() - suffix.size(), suffix.size(), suffix) == 0;
+        };
+        if (endsWith("<think>\n")) {
+            prompt += "\n</think>\n\n";
+        } else if (endsWith("<think>")) {
+            prompt += "\n\n</think>\n\n";
+        } else if (_chatTemplate != nullptr &&
+                   (strstr(_chatTemplate, "<|im_start|>") != nullptr ||
+                    strstr(_chatTemplate, "<think>") != nullptr)) {
+            prompt += "<think>\n\n</think>\n\n";
+        }
+    };
+
     if (queryString.find("<turn|") != std::string::npos || queryString.find("<start_of_turn>") != std::string::npos) {
         _promptTokens = smol_tokenize(llama_model_get_vocab(_model), queryString, true, true);
     } else {
-        addChatMessage(query, "user");
+        addChatMessage(queryString.c_str(), "user");
         std::string prompt = formatMessages();
+        applyThinkingControl(prompt);
         _promptTokens = smol_tokenize(llama_model_get_vocab(_model), prompt, true, true);
 
         uint32_t maxPromptTokens = llama_n_ctx(_ctx) > 64 ? llama_n_ctx(_ctx) - 64 : llama_n_ctx(_ctx);
@@ -401,6 +429,7 @@ LLMInference::startCompletion(const char *query) {
             free(const_cast<char *>(_messages[dropIdx].content));
             _messages.erase(_messages.begin() + dropIdx);
             prompt = formatMessages();
+            applyThinkingControl(prompt);
             _promptTokens = smol_tokenize(llama_model_get_vocab(_model), prompt, true, true);
         }
     }

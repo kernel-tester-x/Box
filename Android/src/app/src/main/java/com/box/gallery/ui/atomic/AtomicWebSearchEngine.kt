@@ -25,7 +25,7 @@ data class WebSearchResult(
 
 /**
  * Offline-first-respecting web search engine for Box Chat.
- * Defaults to a resilient no-key fallback chain (DuckDuckGo HTML -> DuckDuckGo Lite -> Wikipedia API),
+ * Defaults to a resilient no-key fallback chain (DuckDuckGo HTML -> DuckDuckGo Lite -> Google News RSS -> Wikipedia API),
  * with optional Tavily or Brave API key in Settings.
  * Strictly blocked whenever Box's OfflineMode is enabled.
  */
@@ -100,10 +100,49 @@ object AtomicWebSearchEngine {
     val ddgLite = runCatching { searchDuckDuckGoLite(query, maxResults) }.getOrNull().orEmpty()
     if (ddgLite.isNotEmpty()) return ddgLite
 
+    val gnews = runCatching { searchGoogleNewsRss(query, maxResults) }.getOrNull().orEmpty()
+    if (gnews.isNotEmpty()) return gnews
+
     val wiki = runCatching { searchWikipedia(query, maxResults) }.getOrNull().orEmpty()
     if (wiki.isNotEmpty()) return wiki
 
     return emptyList()
+  }
+
+  private fun searchGoogleNewsRss(query: String, maxResults: Int): List<WebSearchResult> {
+    val encoded = URLEncoder.encode(query, "UTF-8")
+    val url = "https://news.google.com/rss/search?q=$encoded&hl=en-US&gl=US&ceid=US:en"
+    val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+      requestMethod = "GET"
+      connectTimeout = 8000
+      readTimeout = 10000
+      setRequestProperty("User-Agent", "BoxAndroidApp/1.8 (https://github.com/kernel-tester-x/Box)")
+      setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml")
+    }
+    val xml = try {
+      if (conn.responseCode in 200..299) conn.inputStream.bufferedReader().use { it.readText() }
+      else throw RuntimeException("Google News RSS HTTP ${conn.responseCode}")
+    } finally {
+      conn.disconnect()
+    }
+    val itemRegex = Regex("""<item>(.*?)</item>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    val titleRegex = Regex("""<title>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</title>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    val linkRegex = Regex("""<link>(.*?)</link>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    val descRegex = Regex("""<description>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</description>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+
+    val results = mutableListOf<WebSearchResult>()
+    for (m in itemRegex.findAll(xml)) {
+      if (results.size >= maxResults) break
+      val block = m.groupValues[1]
+      val title = stripHtml(titleRegex.find(block)?.groupValues?.getOrNull(1) ?: "")
+      val link = stripHtml(linkRegex.find(block)?.groupValues?.getOrNull(1) ?: "")
+      val desc = stripHtml(descRegex.find(block)?.groupValues?.getOrNull(1) ?: "")
+      if (title.isNotBlank()) {
+        results.add(WebSearchResult(title = title, url = link, snippet = desc.take(360)))
+      }
+    }
+    Log.d(TAG, "Google News RSS returned ${results.size} results for '$query'")
+    return results
   }
 
   private fun searchDuckDuckGoHtml(query: String, maxResults: Int): List<WebSearchResult> {
