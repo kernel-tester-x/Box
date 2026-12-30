@@ -280,7 +280,7 @@ fun ChatView(
           task = task,
           model = selectedModel,
           modelManagerViewModel = modelManagerViewModel,
-          canShowResetSessionButton = true,
+          canShowResetSessionButton = task.id != BuiltInTaskId.LLM_CHAT,
           isResettingSession = uiState.isResettingSession,
           inProgress = uiState.inProgress,
           modelPreparing = uiState.preparing,

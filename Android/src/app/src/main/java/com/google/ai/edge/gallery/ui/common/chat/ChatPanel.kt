@@ -563,7 +563,6 @@ fun ChatPanel(
                   Modifier.padding(horizontal = 32.dp)
                     .glass(shape = cardShape, wash = clear.glass, blur = 18.dp)
                     .clip(cardShape)
-                    .border(1.dp, clear.rim, cardShape)
                     .padding(horizontal = 28.dp, vertical = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
