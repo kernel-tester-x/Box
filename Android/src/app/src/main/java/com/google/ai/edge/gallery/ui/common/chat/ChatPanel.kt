@@ -97,7 +97,15 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import com.box.gallery.ui.atomic.ReasoningEffort
+import com.box.gallery.ui.glass.Capsule
+import com.box.gallery.ui.glass.Feel
 import com.box.gallery.ui.glass.RoundedRectangle
+import com.box.gallery.ui.glass.flatWash
+import com.box.gallery.ui.glass.pressable
+import com.box.gallery.ui.theme.ClearType
 import com.box.gallery.ui.glass.glass
 import com.box.gallery.ui.theme.clear
 import com.google.ai.edge.gallery.R
@@ -138,6 +146,7 @@ fun ChatPanel(
   showAudioPicker: Boolean = false,
   emptyStateComposable: @Composable (Model) -> Unit = {},
   aboveInputComposable: @Composable (Model) -> Unit = {},
+  onBrowseModels: (String) -> Unit = {},
 ) {
   val uiState by viewModel.uiState.collectAsState()
   val modelManagerUiState by modelManagerViewModel.uiState.collectAsState()
@@ -589,11 +598,65 @@ fun ChatPanel(
         )
       }
 
+      val llmVm = viewModel as? com.google.ai.edge.gallery.ui.llmchat.LlmChatViewModelBase
+      val atomicThinking by (llmVm?.thinkingEnabled ?: remember { kotlinx.coroutines.flow.MutableStateFlow(true) }).collectAsState()
+      val atomicEffort by (llmVm?.reasoningEffort ?: remember { kotlinx.coroutines.flow.MutableStateFlow(ReasoningEffort.MEDIUM) }).collectAsState()
+      val atomicWebSearch by (llmVm?.webSearchEnabled ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }).collectAsState()
+
       Column(
         modifier = Modifier
           .align(Alignment.BottomCenter)
           .fillMaxWidth(),
       ) {
+        // Atomic Chat empty-state status + prompt suggestion chips above composer
+        if (task.id == BuiltInTaskId.LLM_CHAT && messages.isEmpty() && pickedImagesCount == 0 && pickedAudioClipsCount == 0) {
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            if (modelInitializationStatus?.status == ModelInitializationStatusType.INITIALIZING) {
+              Text(
+                text = "Loading model...",
+                style = ClearType.Caption,
+                color = clear.inkSoft,
+              )
+            }
+            val suggestions = remember {
+              listOf(
+                "Write professionally" to "Help me write a clear, professional email.",
+                "Surprise me" to "Tell me a fascinating fact most people don't know.",
+                "Learn Spanish" to "Teach me 5 essential conversational Spanish phrases.",
+              )
+            }
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              suggestions.forEach { (label, prompt) ->
+                Box(
+                  modifier = Modifier
+                    .pressable(
+                      enabled = !uiState.inProgress && modelInitializationStatus?.status != ModelInitializationStatusType.INITIALIZING,
+                      shape = Capsule,
+                      feel = Feel.Tap,
+                      onClick = {
+                        onSendMessage(selectedModel, listOf(ChatMessageText(content = prompt, side = ChatSide.USER)))
+                      },
+                    )
+                    .flatWash(shape = Capsule, tint = clear.glass)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                  Text(label, style = ClearType.Body, color = clear.ink, maxLines = 1, softWrap = false)
+                }
+              }
+            }
+          }
+        }
+
         aboveInputComposable(selectedModel)
 
         MessageInputText(
@@ -644,6 +707,13 @@ fun ChatPanel(
         showDocumentPicker = task.id == BuiltInTaskId.LLM_CHAT,
         showStopButtonWhenInProgress = showStopButtonInInputWhenInProgress,
         onImageLimitExceeded = { showImageLimitBanner = true },
+        onBrowseModels = onBrowseModels,
+        thinkingEnabled = atomicThinking,
+        reasoningEffort = atomicEffort,
+        webSearchEnabled = atomicWebSearch,
+        onThinkingToggle = { llmVm?.setThinkingEnabled(it) },
+        onReasoningEffortChange = { llmVm?.setReasoningEffort(it) },
+        onWebSearchToggle = { llmVm?.setWebSearchEnabled(it) },
         )
       }
     }

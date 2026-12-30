@@ -61,7 +61,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.box.gallery.ui.atomic.AtomicHistoryDrawerOverlay
 import com.box.gallery.ui.glass.LocalLiquidBackdrop
+import com.google.ai.edge.gallery.ui.home.SettingsDialog
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.data.ConfigKeys
@@ -105,6 +107,9 @@ fun ChatView(
   curSystemPrompt: String = "",
   onSystemPromptChanged: (String) -> Unit = {},
   sendMessageTrigger: SendMessageTrigger? = null,
+  onBrowseModels: (String) -> Unit = {},
+  onOpenConversation: (String, String) -> Unit = { _, _ -> },
+  onOpenImagesWorkspace: () -> Unit = {},
 ) {
   val uiState by viewModel.uiState.collectAsState()
   val modelManagerUiState by modelManagerViewModel.uiState.collectAsState()
@@ -153,6 +158,8 @@ fun ChatView(
   var selectedImageIndex by remember { mutableIntStateOf(-1) }
   var allImageViewerImages by remember { mutableStateOf<List<Bitmap>>(listOf()) }
   var showImageViewer by remember { mutableStateOf(false) }
+  var showHistoryDrawer by remember { mutableStateOf(false) }
+  var showSettingsDialog by remember { mutableStateOf(false) }
 
   val scope = rememberCoroutineScope()
   var navigatingUp by remember { mutableStateOf(false) }
@@ -183,6 +190,10 @@ fun ChatView(
   }
 
   BackHandler {
+    if (showHistoryDrawer) {
+      showHistoryDrawer = false
+      return@BackHandler
+    }
     val modelInitializationStatus =
       modelManagerUiState.modelInitializationStatus[selectedModel.name]
     val isModelInitializing =
@@ -245,6 +256,7 @@ fun ChatView(
                 showAudioPicker = showAudioPicker,
                 emptyStateComposable = emptyStateComposable,
                 aboveInputComposable = aboveInputComposable,
+                onBrowseModels = onBrowseModels,
               )
             false ->
               Box(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(top = 68.dp).navigationBarsPadding()) {
@@ -296,6 +308,53 @@ fun ChatView(
           allowEditingSystemPrompt = allowEditingSystemPrompt,
           curSystemPrompt = curSystemPrompt,
           onSystemPromptChanged = onSystemPromptChanged,
+          onBrowseModels = { onBrowseModels("") },
+          onMenuClicked = if (task.id == BuiltInTaskId.LLM_CHAT) {
+            { showHistoryDrawer = true }
+          } else null,
+        )
+      }
+
+      // Atomic Chat History slide-over drawer (LLM_CHAT only)
+      if (task.id == BuiltInTaskId.LLM_CHAT) {
+        val llmViewModel = viewModel as? com.google.ai.edge.gallery.ui.llmchat.LlmChatViewModelBase
+        val drawerConversations by (
+          llmViewModel?.observeConversations()
+            ?: remember { kotlinx.coroutines.flow.flowOf(emptyList()) }
+        ).collectAsState(initial = emptyList())
+
+        AtomicHistoryDrawerOverlay(
+          visible = showHistoryDrawer,
+          conversations = drawerConversations,
+          activeConversationId = llmViewModel?.getCurrentConversationId(),
+          onDismiss = { showHistoryDrawer = false },
+          onNewChat = {
+            showHistoryDrawer = false
+            onResetSessionClicked(selectedModel)
+          },
+          onSelectConversation = { conv ->
+            showHistoryDrawer = false
+            onOpenConversation(conv.modelName.ifEmpty { selectedModel.name }, conv.id)
+          },
+          onDeleteConversation = { conv ->
+            llmViewModel?.deleteConversationFromDrawer(conv)
+          },
+          onImagesClicked = {
+            showHistoryDrawer = false
+            onOpenImagesWorkspace()
+          },
+          onSettingsClicked = {
+            showHistoryDrawer = false
+            showSettingsDialog = true
+          },
+        )
+      }
+
+      if (showSettingsDialog) {
+        SettingsDialog(
+          curThemeOverride = modelManagerViewModel.readThemeOverride(),
+          modelManagerViewModel = modelManagerViewModel,
+          onDismissed = { showSettingsDialog = false },
         )
       }
 

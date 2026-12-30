@@ -43,6 +43,13 @@ import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.runtime.runtimeHelper
 import com.google.ai.edge.gallery.ui.theme.emptyStateContent
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material3.Icon
+import com.box.gallery.ui.glass.Squircle
+import com.box.gallery.ui.glass.flatWash
+import com.box.gallery.ui.theme.ClearType
+import com.box.gallery.ui.theme.clear
 import com.google.ai.edge.gallery.ui.theme.emptyStateTitle
 import dagger.Module
 import dagger.Provides
@@ -104,22 +111,38 @@ class LlmChatTask @Inject constructor() : CustomTask {
       navigateUp = myData.onNavUp,
       conversationId = myData.conversationId,
       autoResumeConversation = myData.autoResumeConversation,
+      onBrowseModels = myData.onBrowseModels,
+      onOpenConversation = myData.onOpenConversation,
+      onOpenImagesWorkspace = myData.onOpenImagesWorkspace,
       allowEditingSystemPrompt = true,
       showImagePicker = true,
       showAudioPicker = true,
       emptyStateComposable = {
+        val c = clear
         Box(modifier = Modifier.fillMaxSize()) {
           Column(
             modifier =
-              Modifier.align(Alignment.Center).padding(horizontal = 48.dp).padding(bottom = 48.dp),
+              Modifier.align(Alignment.Center).padding(horizontal = 32.dp).padding(bottom = 72.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
           ) {
-            Text(stringResource(R.string.aichat_emptystate_title), style = emptyStateTitle)
+            Box(
+              modifier = Modifier
+                .size(72.dp)
+                .flatWash(shape = Squircle(22.dp), tint = c.glass),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                tint = c.ink,
+                modifier = Modifier.size(36.dp),
+              )
+            }
             Text(
-              stringResource(R.string.aichat_emptystate_content),
-              style = emptyStateContent,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              text = "What can I help with?",
+              style = ClearType.Headline,
+              color = c.ink,
               textAlign = TextAlign.Center,
             )
           }
