@@ -46,6 +46,13 @@ private:
 
     llama_batch g_batch;
 
+    // Lossless draft-less N-gram speculative decoding state
+    std::vector<llama_token> _specPending;
+    llama_batch _specBatch{};
+    bool _specBatchInit = false;
+    bool _hasFirstDecode = false;
+
+    std::string _emitToken(llama_token tok, int64_t elapsedUs);
     static bool _isValidUtf8(const char *response);
 };
 
