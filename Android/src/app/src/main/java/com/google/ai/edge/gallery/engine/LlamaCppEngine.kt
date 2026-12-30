@@ -256,16 +256,25 @@ class LlamaCppEngine {
     }
 
     private fun extractThinkingContent(raw: String): String {
-        val openIdx = raw.indexOf("<think>")
-        if (openIdx < 0) return ""
-        val afterOpen = openIdx + "<think>".length
-        val closeIdx = raw.indexOf("</think>", afterOpen)
-        val inner = if (closeIdx >= 0) raw.substring(afterOpen, closeIdx) else raw.substring(afterOpen)
-        return inner.trimStart('\r', '\n')
+        val pairs = listOf("<think>" to "</think>", "<thought>" to "</thought>")
+        for ((openTag, closeTag) in pairs) {
+            val openIdx = raw.indexOf(openTag)
+            if (openIdx >= 0) {
+                val afterOpen = openIdx + openTag.length
+                val closeIdx = raw.indexOf(closeTag, afterOpen)
+                val inner = if (closeIdx >= 0) raw.substring(afterOpen, closeIdx) else raw.substring(afterOpen)
+                return inner.trimStart('\r', '\n')
+            }
+        }
+        return ""
     }
 
-    private fun cleanModelOutput(raw: String, isFinal: Boolean): String =
-        com.box.gallery.core.BoxEngineBridge.cleanModelOutput(raw, isFinal)
+    private fun cleanModelOutput(raw: String, isFinal: Boolean): String {
+        val withoutThought = raw
+            .replace(Regex("<thought>.*?</thought>", RegexOption.DOT_MATCHES_ALL), "")
+            .replace(Regex("<thought>.*", RegexOption.DOT_MATCHES_ALL), "")
+        return com.box.gallery.core.BoxEngineBridge.cleanModelOutput(withoutThought, isFinal)
+    }
 
     fun stopGeneration() {
         stateLock.withLock {
