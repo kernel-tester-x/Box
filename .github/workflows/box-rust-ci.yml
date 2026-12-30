@@ -27,6 +27,14 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Install Vulkan headers for GGML_VULKAN GPU offload
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libvulkan-dev
+          mkdir -p /tmp/vulkan-headers
+          cp -r /usr/include/vulkan /tmp/vulkan-headers/
+          [ -d /usr/include/vk_video ] && cp -r /usr/include/vk_video /tmp/vulkan-headers/ || true
+
       - name: Install Android SDK Platforms 36/37, NDK 27.2.12479018, and CMake 3.22.1
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
