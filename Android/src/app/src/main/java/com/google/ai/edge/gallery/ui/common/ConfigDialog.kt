@@ -16,21 +16,18 @@
 
 package com.google.ai.edge.gallery.ui.common
 
-// import androidx.compose.ui.tooling.preview.Preview
-// import com.google.ai.edge.gallery.ui.preview.MODEL_TEST1
-// import com.google.ai.edge.gallery.ui.theme.GalleryTheme
 import android.util.Log
 import androidx.annotation.StringRes
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.border
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -41,14 +38,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -56,23 +52,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.MultiChoiceSegmentedButtonRow
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -85,7 +71,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
@@ -93,25 +78,33 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import com.box.gallery.ui.atomic.AtomicEnginePrefs
+import com.box.gallery.ui.atomic.KvCacheCompression
+import com.box.gallery.ui.glass.Capsule
+import com.box.gallery.ui.glass.Feel
+import com.box.gallery.ui.glass.GlassToggle
+import com.box.gallery.ui.glass.Squircle
+import com.box.gallery.ui.glass.pressable
+import com.box.gallery.ui.theme.Candy
+import com.box.gallery.ui.theme.ClearType
+import com.box.gallery.ui.theme.clear
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.BooleanSwitchConfig
 import com.google.ai.edge.gallery.data.BottomSheetSelectorConfig
 import com.google.ai.edge.gallery.data.BottomSheetSelectorItem
 import com.google.ai.edge.gallery.data.Config
-import com.google.ai.edge.gallery.data.ConfigKeys
 import com.google.ai.edge.gallery.data.LabelConfig
 import com.google.ai.edge.gallery.data.NumberSliderConfig
 import com.google.ai.edge.gallery.data.SegmentedButtonConfig
 import com.google.ai.edge.gallery.data.ValueType
-import com.google.ai.edge.gallery.ui.theme.labelSmallNarrow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -126,8 +119,9 @@ private val TABS =
   )
 
 /**
- * Displays a configuration dialog allowing users to modify settings through various input controls.
+ * Redesigned Artefact Liquid Glass configuration sheet matching Atomic Chat's minimal aesthetic.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConfigDialog(
   title: String,
@@ -135,13 +129,17 @@ fun ConfigDialog(
   initialValues: Map<String, Any>,
   onDismissed: () -> Unit,
   onOk: (values: Map<String, Any>, oldSystemPrompt: String, newSystemPrompt: String) -> Unit,
-  okBtnLabel: String = "OK",
+  okBtnLabel: String = "Apply",
   subtitle: String = "",
   showCancel: Boolean = true,
   showSystemPromptEditorTab: Boolean = false,
   defaultSystemPrompt: String = "",
   curSystemPrompt: String = "",
+  showKvCompression: Boolean = false,
+  onKvCompressionChanged: (KvCacheCompression) -> Unit = {},
 ) {
+  val c = clear
+  val context = LocalContext.current
   val values: SnapshotStateMap<String, Any> = remember {
     mutableStateMapOf<String, Any>().apply { putAll(initialValues) }
   }
@@ -149,174 +147,293 @@ fun ConfigDialog(
   var selectedTabIndex by remember { mutableIntStateOf(0) }
   val savedSystemPrompt = remember { curSystemPrompt }
   var systemPrompt by remember { mutableStateOf(curSystemPrompt) }
+  val initialKvMode = remember { AtomicEnginePrefs.getKvCacheCompression(context) }
+  var selectedKvMode by remember { mutableStateOf(initialKvMode) }
 
-  Dialog(onDismissRequest = onDismissed) {
+  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  val sheetBg = if (c.dark) Color(0xFF14161A) else Color(0xFFF6F7F9)
+  val cardBg = if (c.dark) Color(0xFF1E2128) else Color.White
+  val pillTrackBg = if (c.dark) Color(0xFF1A1D24) else Color(0xFFE9ECF2)
+  val activePillBg = if (c.dark) Color(0xFF2B303A) else Color.White
+
+  ModalBottomSheet(
+    onDismissRequest = onDismissed,
+    sheetState = sheetState,
+    containerColor = sheetBg,
+    contentColor = c.ink,
+    shape = Squircle(28.dp),
+  ) {
     val focusManager = LocalFocusManager.current
-    Card(
-      modifier =
-        Modifier.fillMaxWidth()
-          .clickable(
-            interactionSource = interactionSource,
-            indication = null, // Disable the ripple effect
-          ) {
-            focusManager.clearFocus()
-          }
-          .imePadding(),
-      shape = RoundedCornerShape(16.dp),
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .clickable(interactionSource = interactionSource, indication = null) {
+          focusManager.clearFocus()
+        }
+        .padding(horizontal = 18.dp)
+        .padding(bottom = 24.dp)
+        .navigationBarsPadding()
+        .imePadding()
+        .animateContentSize(animationSpec = spring(dampingRatio = 0.84f, stiffness = 420f)),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-      Column(
-        modifier =
-          Modifier.padding(20.dp)
-            .animateContentSize(animationSpec = spring(dampingRatio = 0.84f, stiffness = 420f)),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
       ) {
-        // Dialog title and subtitle.
-        Column {
-          Text(
-            title,
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(bottom = 8.dp),
-          )
-          // Subtitle.
+        Column(modifier = Modifier.weight(1f)) {
+          Text(title, style = ClearType.Title, color = c.ink)
           if (subtitle.isNotEmpty()) {
-            Text(
-              subtitle,
-              style = labelSmallNarrow,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier = Modifier.offset(y = (-6).dp),
-            )
+            Text(subtitle, style = ClearType.Caption, color = c.inkSoft)
           }
         }
+        Box(
+          modifier = Modifier
+            .size(34.dp)
+            .clip(Capsule)
+            .background(cardBg)
+            .pressable(onClick = onDismissed, shape = Capsule, feel = Feel.Tap, lightweight = true),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(Icons.Rounded.Close, contentDescription = "Close", tint = c.inkSoft, modifier = Modifier.size(18.dp))
+        }
+      }
 
-        // Tab.
-        if (showSystemPromptEditorTab) {
-          PrimaryTabRow(selectedTabIndex = selectedTabIndex, containerColor = Color.Transparent) {
-            TABS.forEachIndexed { index, tab ->
-              Tab(
-                selected = selectedTabIndex == index,
-                onClick = { selectedTabIndex = index },
-                text = {
-                  Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                  ) {
-                    val titleColor =
-                      if (selectedTabIndex == index) MaterialTheme.colorScheme.primary
-                      else MaterialTheme.colorScheme.onSurfaceVariant
-                    Text(stringResource(tab.labelResId), color = titleColor)
-                  }
-                },
+      if (showSystemPromptEditorTab) {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .clip(Capsule)
+            .background(pillTrackBg)
+            .padding(4.dp),
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          TABS.forEachIndexed { index, tab ->
+            val selected = selectedTabIndex == index
+            Box(
+              modifier = Modifier
+                .weight(1f)
+                .clip(Capsule)
+                .background(if (selected) activePillBg else Color.Transparent)
+                .pressable(
+                  onClick = { selectedTabIndex = index },
+                  shape = Capsule,
+                  feel = Feel.Tick,
+                  lightweight = true,
+                )
+                .padding(vertical = 9.dp),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text(
+                text = stringResource(tab.labelResId),
+                style = ClearType.Label,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) c.ink else c.inkSoft,
+                maxLines = 1,
+                softWrap = false,
               )
             }
           }
         }
+      }
 
-        AnimatedContent(
-          targetState = selectedTabIndex,
-          modifier = Modifier.weight(1f, fill = false).clipToBounds(),
-          transitionSpec = {
-            val forward = targetState > initialState
-            (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { if (forward) it / 6 else -it / 6 }) togetherWith
-              (fadeOut(tween(150)) + slideOutHorizontally(tween(200)) { if (forward) -it / 6 else it / 6 })
-          },
-          label = "configTabContent",
-        ) { tabIdx ->
-          if (tabIdx == 0) {
-            // List of config rows.
+      AnimatedContent(
+        targetState = selectedTabIndex,
+        modifier = Modifier.weight(1f, fill = false).clipToBounds(),
+        transitionSpec = {
+          val forward = targetState > initialState
+          (fadeIn(tween(200)) + slideInHorizontally(tween(240)) { if (forward) it / 8 else -it / 8 }) togetherWith
+            (fadeOut(tween(140)) + slideOutHorizontally(tween(180)) { if (forward) -it / 8 else it / 8 })
+        },
+        label = "configTabContent",
+      ) { tabIdx ->
+        if (tabIdx == 0) {
+          Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            if (showKvCompression) {
+              KvCompressionCard(
+                selected = selectedKvMode,
+                onSelect = { selectedKvMode = it },
+                cardBg = cardBg,
+                pillTrackBg = pillTrackBg,
+                activePillBg = activePillBg,
+              )
+            }
             Column(
-              modifier = Modifier.verticalScroll(rememberScrollState()),
+              modifier = Modifier
+                .fillMaxWidth()
+                .clip(Squircle(20.dp))
+                .background(cardBg)
+                .padding(16.dp),
               verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
               ConfigEditorsPanel(configs = configs, values = values)
             }
-          } else {
-            OutlinedTextField(
-              value = systemPrompt,
-              modifier = Modifier.fillMaxWidth(),
-              minLines = 3,
-              textStyle = MaterialTheme.typography.bodySmall,
-              onValueChange = { systemPrompt = it },
-            )
+          }
+        } else {
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+              modifier = Modifier
+                .fillMaxWidth()
+                .clip(Squircle(18.dp))
+                .background(cardBg)
+                .padding(14.dp),
+            ) {
+              BasicTextField(
+                value = systemPrompt,
+                onValueChange = { systemPrompt = it },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 4,
+                textStyle = ClearType.Body.copy(color = c.ink),
+                cursorBrush = SolidColor(Candy.Sky),
+                decorationBox = { inner ->
+                  if (systemPrompt.isEmpty()) {
+                    Text("Custom system instructions for this chat...", style = ClearType.Body, color = c.inkSoft)
+                  }
+                  inner()
+                },
+              )
+            }
+            Box(
+              modifier = Modifier
+                .clip(Capsule)
+                .background(cardBg)
+                .pressable(
+                  onClick = { systemPrompt = defaultSystemPrompt },
+                  shape = Capsule,
+                  feel = Feel.Tick,
+                  lightweight = true,
+                )
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+              Text(stringResource(R.string.restore_default), style = ClearType.Caption, color = c.inkSoft)
+            }
           }
         }
+      }
 
-        // Button row.
-        Row(
-          horizontalArrangement =
-            if (showSystemPromptEditorTab && selectedTabIndex == 1) {
-              Arrangement.SpaceBetween
-            } else {
-              Arrangement.End
-            },
-          verticalAlignment = Alignment.CenterVertically,
-          modifier = Modifier.padding(top = 8.dp),
-        ) {
-          // Restore default button to restore system prompt.
-          if (showSystemPromptEditorTab && selectedTabIndex == 1) {
-            OutlinedButton(
-              onClick = { systemPrompt = defaultSystemPrompt },
-              contentPadding = SMALL_BUTTON_CONTENT_PADDING,
-            ) {
-              Text(stringResource(R.string.restore_default))
-            }
-          }
-
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        if (showCancel) {
+          Box(
+            modifier = Modifier
+              .weight(1f)
+              .clip(Capsule)
+              .background(cardBg)
+              .pressable(onClick = onDismissed, shape = Capsule, feel = Feel.Tap, lightweight = true)
+              .padding(vertical = 13.dp),
+            contentAlignment = Alignment.Center,
           ) {
-            // Cancel button.
-            if (showCancel) {
-              TextButton(onClick = { onDismissed() }) { Text("Cancel") }
-            }
-
-            // Ok button
-            Button(
+            Text("Cancel", style = ClearType.BodyStrong, color = c.inkSoft)
+          }
+        }
+        Box(
+          modifier = Modifier
+            .weight(1f)
+            .clip(Capsule)
+            .background(Candy.Sky)
+            .pressable(
               onClick = {
                 Log.d(TAG, "Values from dialog: $values")
+                if (showKvCompression && selectedKvMode != initialKvMode) {
+                  AtomicEnginePrefs.setKvCacheCompression(context, selectedKvMode)
+                  onKvCompressionChanged(selectedKvMode)
+                }
                 onOk(values.toMap(), savedSystemPrompt, systemPrompt)
-              }
-            ) {
-              Text(okBtnLabel)
-            }
-          }
+              },
+              shape = Capsule,
+              feel = Feel.Confirm,
+              lightweight = true,
+            )
+            .padding(vertical = 13.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(okBtnLabel, style = ClearType.BodyStrong, color = Color.White)
         }
       }
     }
   }
 }
 
-/** Composable function to display a list of config editor rows. */
+@Composable
+private fun KvCompressionCard(
+  selected: KvCacheCompression,
+  onSelect: (KvCacheCompression) -> Unit,
+  cardBg: Color,
+  pillTrackBg: Color,
+  activePillBg: Color,
+) {
+  val c = clear
+  Column(
+    modifier = Modifier
+      .fillMaxWidth()
+      .clip(Squircle(20.dp))
+      .background(cardBg)
+      .padding(16.dp),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Column {
+        Text("KV cache compression", style = ClearType.BodyStrong, color = c.ink)
+        Text("TurboQuant Flash Attention · lower RAM, longer context", style = ClearType.Caption, color = c.inkSoft)
+      }
+    }
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .clip(Capsule)
+        .background(pillTrackBg)
+        .padding(4.dp),
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      KvCacheCompression.entries.forEach { mode ->
+        val isSelected = mode == selected
+        Box(
+          modifier = Modifier
+            .weight(1f)
+            .clip(Capsule)
+            .background(if (isSelected) Candy.Sky.copy(alpha = 0.22f) else Color.Transparent)
+            .pressable(
+              onClick = { onSelect(mode) },
+              shape = Capsule,
+              feel = Feel.Tick,
+              lightweight = true,
+            )
+            .padding(vertical = 8.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = mode.label,
+            style = ClearType.Caption,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (isSelected) Candy.Sky else c.inkSoft,
+            maxLines = 1,
+            softWrap = false,
+          )
+        }
+      }
+    }
+  }
+}
+
 @Composable
 fun ConfigEditorsPanel(configs: List<Config>, values: SnapshotStateMap<String, Any>) {
   for (config in configs) {
     when (config) {
-      // Label.
-      is LabelConfig -> {
-        LabelRow(config = config, values = values)
-      }
-
-      // Number slider.
-      is NumberSliderConfig -> {
-        NumberSliderRow(config = config, values = values)
-      }
-
-      // Boolean switch.
-      is BooleanSwitchConfig -> {
-        BooleanSwitchRow(config = config, values = values)
-      }
-
-      // Segmented button.
-      is SegmentedButtonConfig -> {
-        SegmentedButtonRow(config = config, values = values)
-      }
-
-      // Bottom sheet selector.
-      is BottomSheetSelectorConfig -> {
-        BottomSheetSelectorRow(config = config, values = values)
-      }
-
+      is LabelConfig -> LabelRow(config = config, values = values)
+      is NumberSliderConfig -> NumberSliderRow(config = config, values = values)
+      is BooleanSwitchConfig -> BooleanSwitchRow(config = config, values = values)
+      is SegmentedButtonConfig -> SegmentedButtonRow(config = config, values = values)
+      is BottomSheetSelectorConfig -> BottomSheetSelectorRow(config = config, values = values)
       else -> {}
     }
   }
@@ -324,295 +441,232 @@ fun ConfigEditorsPanel(configs: List<Config>, values: SnapshotStateMap<String, A
 
 @Composable
 fun LabelRow(config: LabelConfig, values: SnapshotStateMap<String, Any>) {
-  Column(modifier = Modifier.fillMaxWidth()) {
-    // Field label.
-    Text(config.key.label, style = MaterialTheme.typography.titleSmall)
-    // Content label.
-    val label =
-      try {
-        values[config.key.label] as String
-      } catch (e: Exception) {
-        ""
-      }
-    Text(label, style = MaterialTheme.typography.bodyMedium)
+  val c = clear
+  val label = try { values[config.key.label] as String } catch (_: Exception) { "" }
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(config.key.label, style = ClearType.BodyStrong, color = c.ink)
+    Box(
+      modifier = Modifier
+        .clip(Capsule)
+        .background(if (c.dark) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.05f))
+        .padding(horizontal = 12.dp, vertical = 5.dp),
+    ) {
+      Text(
+        text = label,
+        style = ClearType.Label.copy(fontFeatureSettings = "tnum, zero"),
+        color = c.ink,
+      )
+    }
   }
 }
 
 fun getTextFieldDisplayValue(valueType: ValueType, value: Float): String {
   return try {
     when (valueType) {
-      ValueType.FLOAT -> {
-        "%.2f".format(value)
-      }
-
-      ValueType.INT -> {
-        "${value.toInt()}"
-      }
-
-      else -> {
-        ""
-      }
+      ValueType.FLOAT -> "%.2f".format(value)
+      ValueType.INT -> "${value.toInt()}"
+      else -> ""
     }
-  } catch (e: Exception) {
+  } catch (_: Exception) {
     ""
   }
 }
 
-/**
- * Composable function to display a number slider with an associated text input field.
- *
- * This function renders a row containing a slider and a text field, both used to modify a numeric
- * value. The slider allows users to visually adjust the value within a specified range, while the
- * text field provides precise numeric input.
- */
 @Composable
 fun NumberSliderRow(config: NumberSliderConfig, values: SnapshotStateMap<String, Any>) {
-  val focusManager = LocalFocusManager.current
+  val c = clear
+  val chipBg = if (c.dark) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.05f)
+  Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    var isFocused by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val rawVal = try {
+      (values[config.key.label] as? Number)?.toFloat() ?: config.sliderMin
+    } catch (_: Exception) {
+      config.sliderMin
+    }
+    var customValue by remember {
+      mutableStateOf(getTextFieldDisplayValue(config.valueType, rawVal))
+    }
 
-  Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-    // Field label.
-    Text(config.key.label, style = MaterialTheme.typography.titleSmall)
-
-    // Controls row.
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-      var isFocused by remember { mutableStateOf(false) }
-      val focusRequester = remember { FocusRequester() }
-
-      // The displaying value for the Text field. It allows hold invalid values that is not a proper
-      // value or out of the slider range, temporary while user is still editing the text.
-      var textFieldDisplayValue by remember {
-        mutableStateOf(
-          getTextFieldDisplayValue(config.valueType, values[config.key.label] as Float)
-        )
-      }
-
-      // Number slider.
-      val sliderValue =
-        try {
-          values[config.key.label] as Float
-        } catch (e: Exception) {
-          0f
-        }
-
-      Text(
-        text = getTextFieldDisplayValue(config.valueType, config.sliderMin),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-
-      Slider(
-        modifier = Modifier.height(24.dp).weight(1f).padding(horizontal = 8.dp),
-        value = sliderValue,
-        valueRange = config.sliderMin..config.sliderMax,
-        onValueChange = {
-          values[config.key.label] = it
-          textFieldDisplayValue = getTextFieldDisplayValue(config.valueType, it)
-        },
-      )
-
-      Spacer(modifier = Modifier.width(8.dp))
-
-      // A smaller text field.
-      BasicTextField(
-        value = textFieldDisplayValue,
-        modifier =
-          Modifier.width(80.dp).focusRequester(focusRequester).onFocusChanged {
-            isFocused = it.isFocused
-
-            // When leaving focus, display the internal value so that any invalid value is cleared.
-            if (!isFocused) {
-              textFieldDisplayValue =
-                getTextFieldDisplayValue(config.valueType, values[config.key.label] as Float)
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Text(config.key.label, style = ClearType.BodyStrong, color = c.ink)
+      Box(
+        modifier = Modifier
+          .width(74.dp)
+          .clip(Squircle(10.dp))
+          .background(chipBg)
+          .padding(horizontal = 10.dp, vertical = 5.dp),
+        contentAlignment = Alignment.CenterEnd,
+      ) {
+        BasicTextField(
+          value = if (isFocused) customValue else getTextFieldDisplayValue(config.valueType, rawVal),
+          onValueChange = { str ->
+            customValue = str
+            val parsed = str.toFloatOrNull()
+            if (parsed != null) {
+              val clamped = parsed.coerceIn(config.sliderMin, config.sliderMax)
+              values[config.key.label] = when (config.valueType) {
+                ValueType.INT -> clamped.toInt()
+                else -> clamped
+              }
             }
           },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-        singleLine = true,
-        onValueChange = {
-          // Always update the display value to reflect the update on the UI.
-          textFieldDisplayValue = it
-
-          // Only if the new value could be converted to a float, then update the internal value,
-          // bounded by the slider range. It prevents invalid values like NaN from crashing the app.
-          it.toFloatOrNull()?.let { floatValue ->
-            values[config.key.label] = minOf(maxOf(floatValue, config.sliderMin), config.sliderMax)
-          }
-        },
-        textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface),
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
-      ) { innerTextField ->
-        Box(
-          modifier =
-            Modifier.border(
-              width = if (isFocused) 2.dp else 1.dp,
-              color =
-                if (isFocused) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.outline,
-              shape = RoundedCornerShape(4.dp),
-            )
-        ) {
-          Box(modifier = Modifier.padding(8.dp)) { innerTextField() }
-        }
-      }
-    }
-
-    if (config.key == ConfigKeys.MAX_TOKENS) {
-      val sliderValue =
-        try {
-          values[config.key.label] as Float
-        } catch (e: Exception) {
-          0f
-        }
-      if (sliderValue >= 10000f) {
-        Text(
-          text = stringResource(R.string.max_tokens_warning_message),
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.error,
-          modifier = Modifier.padding(top = 8.dp),
+          singleLine = true,
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+          keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+          textStyle = ClearType.Label.copy(
+            color = c.ink,
+            textAlign = TextAlign.End,
+            fontFeatureSettings = "tnum, zero",
+          ),
+          cursorBrush = SolidColor(Candy.Sky),
+          modifier = Modifier
+            .fillMaxWidth()
+            .focusRequester(focusRequester)
+            .onFocusChanged { state ->
+              isFocused = state.isFocused
+              if (state.isFocused) {
+                customValue = getTextFieldDisplayValue(config.valueType, rawVal)
+              }
+            },
         )
       }
     }
-  }
-}
 
-/**
- * Composable function to display a row with a boolean switch.
- *
- * This function renders a row containing a label and a switch, allowing users to toggle a boolean
- * value.
- */
-@Composable
-fun BooleanSwitchRow(config: BooleanSwitchConfig, values: SnapshotStateMap<String, Any>) {
-  val switchValue =
-    try {
-      values[config.key.label] as Boolean
-    } catch (e: Exception) {
-      false
-    }
-  Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-    Text(config.key.label, style = MaterialTheme.typography.titleSmall)
-    Switch(checked = switchValue, onCheckedChange = { values[config.key.label] = it })
-  }
-}
-
-/**
- * Composable function to display a row with a segmented button.
- *
- * This function renders a row containing a label and a segmented button, allowing users to select
- * one or more options from a list.
- */
-@Composable
-fun SegmentedButtonRow(config: SegmentedButtonConfig, values: SnapshotStateMap<String, Any>) {
-  val selectedOptions: List<String> = remember { (values[config.key.label] as String).split(",") }
-  var selectionStates: List<Boolean> by remember {
-    mutableStateOf(
-      List(config.options.size) { index -> selectedOptions.contains(config.options[index]) }
+    Slider(
+      value = rawVal.coerceIn(config.sliderMin, config.sliderMax),
+      onValueChange = { newVal ->
+        values[config.key.label] = when (config.valueType) {
+          ValueType.INT -> newVal.toInt()
+          else -> newVal
+        }
+        customValue = getTextFieldDisplayValue(config.valueType, newVal)
+      },
+      valueRange = config.sliderMin..config.sliderMax,
+      colors = SliderDefaults.colors(
+        thumbColor = Candy.Sky,
+        activeTrackColor = Candy.Sky,
+        inactiveTrackColor = if (c.dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.10f),
+      ),
+      modifier = Modifier.fillMaxWidth(),
     )
   }
+}
 
-  Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-    Text(config.key.label, style = MaterialTheme.typography.titleSmall)
-    MultiChoiceSegmentedButtonRow {
-      config.options.forEachIndexed { index, label ->
-        SegmentedButton(
-          shape = SegmentedButtonDefaults.itemShape(index = index, count = config.options.size),
-          onCheckedChange = {
-            var newSelectionStates = selectionStates.toMutableList()
-            val selectedCount = newSelectionStates.count { it }
+@Composable
+fun BooleanSwitchRow(config: BooleanSwitchConfig, values: SnapshotStateMap<String, Any>) {
+  val c = clear
+  val checked = (values[config.key.label] as? Boolean) ?: false
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween,
+  ) {
+    Text(config.key.label, style = ClearType.BodyStrong, color = c.ink)
+    GlassToggle(
+      checked = checked,
+      onChange = { values[config.key.label] = it },
+      accent = Candy.Sky,
+    )
+  }
+}
 
-            // Single select.
-            if (!config.allowMultiple) {
-              if (!newSelectionStates[index]) {
-                newSelectionStates = MutableList(config.options.size) { it == index }
-              }
-            }
-            // Multiple select.
-            else {
-              if (!(selectedCount == 1 && newSelectionStates[index])) {
-                newSelectionStates[index] = !newSelectionStates[index]
-              }
-            }
-            selectionStates = newSelectionStates
+@Composable
+fun SegmentedButtonRow(config: SegmentedButtonConfig, values: SnapshotStateMap<String, Any>) {
+  val c = clear
+  val trackBg = if (c.dark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.05f)
+  val selectedOptions: List<String> = remember(values[config.key.label]) {
+    val raw = values[config.key.label] as? String ?: ""
+    if (raw.isEmpty()) emptyList() else raw.split(",").map { it.trim() }
+  }
 
-            values[config.key.label] =
-              config.options
-                .filterIndexed { index, option -> selectionStates[index] }
-                .joinToString(",")
-          },
-          checked = selectionStates[index],
-          label = { Text(label) },
-        )
+  Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(config.key.label, style = ClearType.BodyStrong, color = c.ink)
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .clip(Capsule)
+        .background(trackBg)
+        .padding(4.dp),
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      config.options.forEach { option ->
+        val selected = selectedOptions.contains(option)
+        Box(
+          modifier = Modifier
+            .weight(1f)
+            .clip(Capsule)
+            .background(if (selected) Candy.Sky.copy(alpha = 0.22f) else Color.Transparent)
+            .pressable(
+              onClick = {
+                if (config.allowMultiple) {
+                  val next = selectedOptions.toMutableList()
+                  if (selected) next.remove(option) else next.add(option)
+                  values[config.key.label] = next.joinToString(",")
+                } else {
+                  values[config.key.label] = option
+                }
+              },
+              shape = Capsule,
+              feel = Feel.Tick,
+              lightweight = true,
+            )
+            .padding(vertical = 8.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = option,
+            style = ClearType.Caption,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) Candy.Sky else c.inkSoft,
+            maxLines = 1,
+            softWrap = false,
+          )
+        }
       }
-    }
-    val selectedLabel = config.options.filterIndexed { i, _ -> selectionStates[i] }.firstOrNull() ?: ""
-    if (selectedLabel.equals("NPU", ignoreCase = true)) {
-      Text(
-        "Experimental: requires NPU-capable hardware on this device",
-        color = MaterialTheme.colorScheme.error,
-        style = MaterialTheme.typography.bodySmall,
-        modifier = Modifier.padding(top = 4.dp),
-      )
     }
   }
 }
 
-/**
- * Composable function to display a row with a bottom sheet selector.
- *
- * This function renders a row containing a label and a button, allowing users to select an option
- * from a bottom sheet.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BottomSheetSelectorRow(
   config: BottomSheetSelectorConfig,
   values: SnapshotStateMap<String, Any>,
-  showLabel: Boolean = true,
-  onSelected: (BottomSheetSelectorItem) -> Unit = {},
 ) {
-  var selectedOption by remember {
-    mutableStateOf(
-      if (config.options.isEmpty()) {
-        null
-      } else {
-        config.options.find { it.label == config.defaultValue }
-      }
-    )
-  }
+  val c = clear
+  val chipBg = if (c.dark) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.05f)
   var showBottomSheet by remember { mutableStateOf(false) }
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val scope = rememberCoroutineScope()
+  val curLabel = values[config.key.label] as? String ?: ""
 
-  Column(
-    modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-    verticalArrangement = Arrangement.spacedBy(4.dp),
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween,
   ) {
-    if (showLabel) {
-      Text(config.key.label, style = MaterialTheme.typography.titleSmall)
-    }
+    Text(config.key.label, style = ClearType.BodyStrong, color = c.ink)
     Row(
-      horizontalArrangement = Arrangement.SpaceBetween,
+      modifier = Modifier
+        .clip(Capsule)
+        .background(chipBg)
+        .pressable(onClick = { showBottomSheet = true }, shape = Capsule, feel = Feel.Tap, lightweight = true)
+        .padding(start = 14.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
       verticalAlignment = Alignment.CenterVertically,
-      modifier =
-        Modifier.height(40.dp)
-          .clip(CircleShape)
-          .clickable { showBottomSheet = true }
-          .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-          .padding(start = 12.dp, end = 8.dp),
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-      Text(
-        selectedOption?.label ?: "-",
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.weight(1f),
-        maxLines = 1,
-        overflow = TextOverflow.MiddleEllipsis,
-      )
-      Icon(
-        Icons.Rounded.ArrowDropDown,
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.onSurface,
-      )
+      Text(curLabel, style = ClearType.Label, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, tint = c.inkSoft, modifier = Modifier.size(18.dp))
     }
   }
 
@@ -620,48 +674,43 @@ fun BottomSheetSelectorRow(
     ModalBottomSheet(
       onDismissRequest = { showBottomSheet = false },
       sheetState = sheetState,
-      containerColor = MaterialTheme.colorScheme.surface,
+      containerColor = if (c.dark) Color(0xFF14161A) else Color(0xFFF6F7F9),
+      shape = Squircle(28.dp),
     ) {
-      Column(modifier = Modifier.fillMaxWidth()) {
-        val titleResId = config.bottomSheetTitleResId
-        if (titleResId != null) {
-          Text(
-            stringResource(titleResId),
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(16.dp),
-          )
-        }
-        LazyColumn {
-          items(config.options) { option ->
-            Row(
-              modifier =
-                Modifier.clickable {
-                    selectedOption = option
-                    values[config.key.label] = option.label
-                    onSelected(option)
-                    scope.launch {
-                      delay(200)
-                      sheetState.hide()
-                      showBottomSheet = false
-                    }
+      LazyColumn(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 18.dp)
+          .padding(bottom = 24.dp)
+          .navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        items(config.options) { item: BottomSheetSelectorItem ->
+          val selected = item.label == curLabel
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(Squircle(16.dp))
+              .background(if (selected) Candy.Sky.copy(alpha = 0.16f) else chipBg)
+              .pressable(
+                onClick = {
+                  values[config.key.label] = item.label
+                  scope.launch {
+                    delay(120)
+                    showBottomSheet = false
                   }
-                  .padding(horizontal = 16.dp, vertical = 12.dp)
-                  .fillMaxWidth(),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-              Icon(
-                Icons.Rounded.CheckCircle,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.secondary,
-                modifier = Modifier.alpha(if (option == selectedOption) 1f else 0f),
+                },
+                shape = Squircle(16.dp),
+                feel = Feel.Tick,
+                lightweight = true,
               )
-              Text(
-                option.label,
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.labelLarge,
-              )
+              .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text(item.label, style = ClearType.BodyStrong, color = if (selected) Candy.Sky else c.ink)
+            if (selected) {
+              Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Candy.Sky, modifier = Modifier.size(20.dp))
             }
           }
         }
