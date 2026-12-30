@@ -1,5 +1,11 @@
 # Box Changelog
 
+## v1.8.0-test.10
+- Fixed `loadModel() failed` on Qwen3.5-4B and FP16 models: changed FP16 Flash Attention from forced ENABLED to AUTO with a guaranteed 3-step fallback (ending in F16 KV + Flash Attention DISABLED) and detailed error reporting.
+- Fixed 'Box isn't responding' (ANR) freeze/crash while loading or switching Gemma 4 / LiteRT-LM models: offloaded blocking model cleanup off the Main UI thread and lowered LiteRT-LM initialization thread priority.
+- Fixed update changelog showing `• null` before updating: BoxAppUpdater now safely ignores JSON null release bodies and automatically fetches the full changelog from CHANGELOG.md before updating.
+- Includes all v1.8.0-test.9 & test.8 upgrades: silent background KV pre-warming (~30-50% faster first "hi"), instant <1ms chat reset without reloading, clean mmap (GGML_CPU_REPACK=OFF) for zero OS lag, serialized background native thread, and onTrimMemory auto-unload.
+
 ## v1.8.0-test.9
 - Silent KV Pre-Warming: automatically pre-evaluates the exact chat-template & system-prompt prefix in the background right after load so your first "hi" gets an instant KV prefix cache hit (~30-50% faster TTFT with 100% identical output).
 - Instant <1ms New Chat / Reset: clears the KV cache in place instead of closing and reloading the entire 2.6GB model from disk.

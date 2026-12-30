@@ -41,12 +41,19 @@ struct has_use_mlock : std::false_type {};
 template <typename T>
 struct has_use_mlock<T, std::void_t<decltype(std::declval<T&>().use_mlock)>> : std::true_type {};
 
+// mode: 0 = disabled, 1 = auto (safe for hybrid models like Qwen3.5), 2 = forced enabled
 template <typename Params>
-void enable_flash_attention(Params& params) {
+void set_flash_attention(Params& params, int mode) {
     if constexpr (has_flash_attn_type<Params>::value) {
-        params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
+        if (mode <= 0) {
+            params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED;
+        } else if (mode == 1) {
+            params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
+        } else {
+            params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
+        }
     } else if constexpr (has_flash_attn_bool<Params>::value) {
-        params.flash_attn = true;
+        params.flash_attn = (mode >= 2);
     }
 }
 
@@ -200,6 +207,7 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
 
     ggml_backend_load_all();
 
+    std::string lastErr = "loadModel() failed";
     auto initWithGpu = [&](bool tryGpu) -> bool {
         if (_ctx) { llama_free(_ctx); _ctx = nullptr; }
         if (_model) { llama_model_free(_model); _model = nullptr; }
@@ -210,6 +218,8 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
 
         _model = llama_model_load_from_file(model_path, model_params);
         if (!_model) {
+            lastErr = std::string("llama_model_load_from_file failed (gpu=") + (tryGpu ? "1" : "0") + ")";
+            LOGe("%s", lastErr.c_str());
             return false;
         }
 
@@ -222,28 +232,49 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
         ctx_params.n_threads_batch = std::min<int>(nThreads + 2, 6);
         ctx_params.no_perf = true;
 
-        // Always enable Flash Attention (including for FP16!) to cut attention RAM & speed up TTFT/decode
-        enable_flash_attention(ctx_params);
         const std::string kvMode = kvCacheType ? std::string(kvCacheType) : "turbo3";
-        if (strcasecmp(kvMode.c_str(), "f16") == 0) {
+        const bool isF16 = (strcasecmp(kvMode.c_str(), "f16") == 0);
+        if (isF16) {
             ctx_params.type_k = GGML_TYPE_F16;
             ctx_params.type_v = GGML_TYPE_F16;
+            // Use AUTO for FP16 so hybrid architectures (e.g. Qwen3.5 Gated DeltaNet) are never rejected
+            set_flash_attention(ctx_params, 1);
         } else if (strcasecmp(kvMode.c_str(), "q8_0") == 0) {
             ctx_params.type_k = GGML_TYPE_Q8_0;
             ctx_params.type_v = GGML_TYPE_Q8_0;
+            set_flash_attention(ctx_params, 2);
         } else {
             // TurboQuant default: K = q8_0, V = turbo3 (~4.3x V-cache compression with Flash Attention)
             ctx_params.type_k = GGML_TYPE_Q8_0;
             ctx_params.type_v = resolve_kv_cache_type("turbo3", GGML_TYPE_Q8_0);
+            set_flash_attention(ctx_params, 2);
         }
 
+        // Attempt 1: requested KV cache + Flash Attention (AUTO for f16, ENABLED for q8_0/turbo3)
         _ctx = llama_init_from_model(_model, ctx_params);
-        if (!_ctx && strcasecmp(kvMode.c_str(), "f16") != 0) {
-            // Fallback to F16 KV cache if model architecture rejects quantized KV
-            LOGe("Quantized KV cache init failed, retrying with F16 KV cache");
+
+        // Attempt 2: F16 KV cache + Flash Attention AUTO (if Attempt 1 used quantized KV)
+        if (!_ctx && !isF16) {
+            LOGe("Quantized KV cache init failed, retrying with F16 KV + Flash Attention AUTO");
             ctx_params.type_k = GGML_TYPE_F16;
             ctx_params.type_v = GGML_TYPE_F16;
+            set_flash_attention(ctx_params, 1);
             _ctx = llama_init_from_model(_model, ctx_params);
+        }
+
+        // Attempt 3: Guaranteed safe fallback — F16 KV cache + Flash Attention DISABLED
+        if (!_ctx) {
+            LOGe("Context init failed with Flash Attention, retrying with F16 KV + Flash Attention DISABLED");
+            ctx_params.type_k = GGML_TYPE_F16;
+            ctx_params.type_v = GGML_TYPE_F16;
+            set_flash_attention(ctx_params, 0);
+            _ctx = llama_init_from_model(_model, ctx_params);
+        }
+
+        if (!_ctx) {
+            lastErr = "llama_init_from_model failed (gpu=" + std::string(tryGpu ? "1" : "0") +
+                      ", ctx=" + std::to_string(contextSize) + ", kv=" + kvMode + ")";
+            LOGe("%s", lastErr.c_str());
         }
         return _ctx != nullptr;
     };
@@ -252,10 +283,10 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
         if (useGpu) {
             LOGe("GPU/Vulkan init failed, falling back to CPU");
             if (!initWithGpu(false)) {
-                throw std::runtime_error("loadModel() failed");
+                throw std::runtime_error(lastErr);
             }
         } else {
-            throw std::runtime_error("loadModel() failed");
+            throw std::runtime_error(lastErr);
         }
     }
 

@@ -120,7 +120,17 @@ object LlmChatModelHelper : LlmModelHelper {
       )
 
     // Create an instance of LiteRT LM engine and conversation.
+    // Lower thread priority during heavy model/shader loading so the Android UI thread never hits ANR.
+    val prevPriority =
+      try {
+        android.os.Process.getThreadPriority(android.os.Process.myTid())
+      } catch (_: Throwable) {
+        android.os.Process.THREAD_PRIORITY_DEFAULT
+      }
     try {
+      try {
+        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+      } catch (_: Throwable) {}
       val engine = Engine(engineConfig)
       engine.initialize()
 
@@ -148,6 +158,10 @@ object LlmChatModelHelper : LlmModelHelper {
     } catch (e: Exception) {
       onDone(cleanUpMediapipeTaskErrorMessage(e.message ?: "Unknown error"))
       return
+    } finally {
+      try {
+        android.os.Process.setThreadPriority(prevPriority)
+      } catch (_: Throwable) {}
     }
     onDone("")
   }
@@ -210,32 +224,40 @@ object LlmChatModelHelper : LlmModelHelper {
   }
 
   override fun cleanUp(model: Model, onDone: () -> Unit) {
-    if (model.instance == null) {
-      return
-    }
-
-    val instance = model.instance as LlmModelInstance
-
-    try {
-      instance.conversation.close()
-    } catch (e: Exception) {
-      Log.e(TAG, "Failed to close the conversation: ${e.message}")
-    }
-
-    try {
-      instance.engine.close()
-    } catch (e: Exception) {
-      Log.e(TAG, "Failed to close the engine: ${e.message}")
-    }
-
-    val onCleanUp = cleanUpListeners.remove(model.name)
-    if (onCleanUp != null) {
-      onCleanUp()
-    }
+    val instance = model.instance as? LlmModelInstance ?: return
     model.instance = null
+    val onCleanUp = cleanUpListeners.remove(model.name)
 
-    onDone()
-    Log.d(TAG, "Clean up done.")
+    val doClose: () -> Unit = {
+      try {
+        instance.conversation.close()
+      } catch (e: Exception) {
+        Log.e(TAG, "Failed to close the conversation: ${e.message}")
+      }
+
+      try {
+        instance.engine.close()
+      } catch (e: Exception) {
+        Log.e(TAG, "Failed to close the engine: ${e.message}")
+      }
+
+      if (onCleanUp != null) {
+        onCleanUp()
+      }
+
+      onDone()
+      Log.d(TAG, "Clean up done.")
+    }
+
+    // Never block the Android Main UI thread on native LiteRT teardown (prevents "Box isn't responding" ANR)
+    if (android.os.Looper.getMainLooper().isCurrentThread) {
+      Thread(doClose, "litert-cleanup").apply {
+        priority = Thread.MIN_PRIORITY
+        start()
+      }
+    } else {
+      doClose()
+    }
   }
 
   override fun stopResponse(model: Model) {

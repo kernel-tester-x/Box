@@ -60,24 +60,15 @@ object BoxAppUpdater {
   private const val USER_AGENT = "Box-Android-Updater"
 
   const val CURRENT_VERSION_NOTES: String =
-    "• Silent KV Pre-Warming: pre-evaluates system prompt & chat template in background right after load so first \"hi\" skips prefix prefill (~30-50% faster TTFT, zero quality loss)\n" +
-      "• Instant <1ms New Chat / Reset: clears KV cache in place instead of reloading the 2.6GB model from disk\n" +
-      "• Zero-lag Android OS: disabled RAM-heavy GGML_CPU_REPACK (clean mmap), halved scratch RAM (512/128), added onTrimMemory auto-unload, and serialized background native thread\n" +
-      "• Enabled Flash Attention for FP16 (1x) + O(1) stop-sequence & pre-compiled regex token loop + Vulkan GPU"
+    "• Fixed Qwen3.5 / FP16 model loading failure: switched FP16 Flash Attention to AUTO with a guaranteed 3-step fallback (ending in F16 + Flash Attention OFF) and descriptive error reporting\n" +
+      "• Fixed 'Box isn't responding' ANR on Gemma 4 / LiteRT-LM: moved blocking model cleanup off the UI thread and lowered native init thread priority so loading never freezes the app\n" +
+      "• Fixed update changelog showing 'null' before updating: updater now safely ignores JSON null release bodies and automatically loads full bullets from CHANGELOG.md\n" +
+      "• Silent KV Pre-Warming + Instant <1ms Reset: pre-evaluates system prompt in background after load (~30-50% faster first reply) and resets chats in place without reloading from disk\n" +
+      "• Zero-lag Android OS: clean mmap (GGML_CPU_REPACK=OFF), halved scratch RAM (512/128), onTrimMemory idle auto-unload, and serialized background native thread"
   private const val MAGIC = "BOXP1"
   private const val OP_EOF = 0
   private const val OP_COPY = 1
   private const val OP_LITERAL = 2
-
-  fun formatBytes(bytes: Long): String {
-    if (bytes <= 0L) return "0 MB"
-    val mb = bytes.toDouble() / (1024.0 * 1024.0)
-    return if (mb >= 10.0) {
-      String.format(Locale.US, "%.1f MB", mb)
-    } else {
-      String.format(Locale.US, "%.2f MB", mb)
-    }
-  }
 
   suspend fun checkForUpdate(currentVersion: String): UpdateCheckResult =
     withContext(Dispatchers.IO) {
@@ -155,8 +146,9 @@ object BoxAppUpdater {
       val finalApkUrl = apkUrl
         ?: return UpdateCheckResult.Error("No APK asset found in $latestTag")
 
-      val rawNotes = json.optString("body", "").trim()
-      val releaseNotes = formatReleaseNotes(rawNotes.ifBlank { fetchChangelogSection(latestTag) })
+      val rawNotes = if (json.isNull("body")) "" else json.optString("body", "").trim()
+      val validNotes = if (rawNotes.equals("null", ignoreCase = true)) "" else rawNotes
+      val releaseNotes = formatReleaseNotes(validNotes.ifBlank { fetchChangelogSection(latestTag) })
 
       UpdateCheckResult.Available(
         BoxReleaseUpdate(
@@ -257,7 +249,7 @@ object BoxAppUpdater {
     return raw
       .lines()
       .map { it.trim() }
-      .filter { it.isNotEmpty() && !it.startsWith("#") }
+      .filter { it.isNotEmpty() && !it.startsWith("#") && !it.equals("null", ignoreCase = true) }
       .take(8)
       .joinToString("\n") { line ->
         val cleaned = line.removePrefix("- ").removePrefix("* ").replace("**", "").replace("`", "")
