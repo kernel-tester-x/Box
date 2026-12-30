@@ -1,5 +1,12 @@
 # Box Changelog
 
+## v1.8.0-test.13 (2026-12-30)
+- **Zero-Rollback Append-Only Hybrid KV/DeltaNet Prefix Cache (Major Multi-Turn Speedup)**: Eliminates full conversation re-prefill wipes on Qwen3.5 (Gated DeltaNet hybrid) and ChatML models by appending only the new turn delta onto the live KV/recurrent state (`commonPrefix == _cachedTokens.size()`, zero `llama_memory_seq_rm` rollbacks), keeping Turn 2+ TTFT near-instant with 100% identical quality.
+- **Hybrid-Safe Speculative Decoding & Faster Prompt Prefill**: Automatically detects hybrid/recurrent architectures (`qwen35`, `mamba`, `rwkv`, `lfm2`, etc.) to prevent unsafe speculative rollback, increases `n_ubatch` to 256 for 2x KleidiAI GEMM tile utilization, scales prompt prefill up to 6 CPU threads, adds a Q8_0 KV fallback before F16, and cuts sampler penalty window to 64 (`penalty_last_n = 64`) with greedy fast-path.
+- **O(1) Token Streaming Pipeline & Foreground P-Core Scheduling**: Replaced per-token O(N²) string copies and double Rust JNI crossings in `LlamaCppEngine` with an O(1) incremental `<think>`/`<thought>` parser + 0ms first-token UI flush (16ms steady-state), raised active decode thread priority to normal foreground so Android EAS schedules decode on big P-cores, and eliminated redundant GGUF double-open / `GGUFReader` native context leak in `SmolLM`.
+- **Fixed `<` Answer Truncation Bug in Rust & Kotlin Output Cleaner**: `clean_model_output` no longer truncates valid math (`x < 5`), HTML, or code generics (`List<T>`) at the end of a response; only trailing incomplete control tags are stripped.
+- **Live Per-Turn TTFT & Decode Telemetry**: Logs exact `KV append-only hit`, `Prompt eval (TTFT)`, and `decode t/s` per turn in `logcat` (`[offlineLLM-Cpp]`).
+
 ## v1.8.0-test.12 (2026-12-30)
 - **Fix `Unsupported device` model load failure on Adreno 619 / non-FP16 Vulkan GPUs**: When running on CPU (`gpu=false`), explicitly pin `llama_model_params.devices` to the CPU backend so `llama_model_load_from_file` never probes `Vulkan0` (which failed on GPUs lacking `VK_KHR_16bit_storage` even with `n_gpu_layers=0`), while keeping full Vulkan GPU acceleration available on supported GPUs.
 

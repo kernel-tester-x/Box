@@ -15,6 +15,7 @@ import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ToolProvider
 import com.jegly.offlineLLM.smollm.SmolLM
 import kotlinx.coroutines.CoroutineScope
+import java.io.File
 
 private const val TAG = "BoxLlamaCppModelHelper"
 
@@ -24,6 +25,35 @@ private const val TAG = "BoxLlamaCppModelHelper"
 object LlamaCppModelHelper : LlmModelHelper {
 
     private val engines: MutableMap<String, LlamaCppEngine> = mutableMapOf()
+
+    /**
+     * Detect Performance (big/prime) CPU cores via sysfs max frequency (>= 92% of highest core freq).
+     * On big.LITTLE mobile SoCs (e.g., 2× Cortex-A78 @ 2.30 GHz + 6× Cortex-A55 @ 2.02 GHz),
+     * using too many LITTLE cores during memory-bound token decode creates barrier stalls; keeping
+     * decode threads tight to performance cores balances bandwidth saturation while prompt prefill
+     * scales up to 6 cores.
+     */
+    private fun detectOptimalDecodeThreads(): Int {
+        val totalCores = Runtime.getRuntime().availableProcessors().coerceAtLeast(2)
+        return runCatching {
+            val freqs = (0 until totalCores).mapNotNull { idx ->
+                val f = File("/sys/devices/system/cpu/cpu$idx/cpufreq/cpuinfo_max_freq")
+                if (f.canRead()) f.readText().trim().toLongOrNull() else null
+            }
+            if (freqs.size < 2) {
+                return@runCatching if (totalCores >= 6) 4 else totalCores
+            }
+            val maxFreq = freqs.max()
+            val pCoreCount = freqs.count { it >= (maxFreq * 92L) / 100L }
+            when {
+                pCoreCount >= 4 -> pCoreCount.coerceAtMost(6)
+                pCoreCount >= 2 -> 4
+                else -> totalCores.coerceIn(2, 4)
+            }
+        }.getOrElse {
+            if (totalCores >= 6) 4 else totalCores
+        }
+    }
 
     override fun initialize(
         context: Context,
@@ -49,17 +79,12 @@ object LlamaCppModelHelper : LlmModelHelper {
         val kvCacheType = AtomicEnginePrefs.getKvCacheCompression(context).id
 
         val modelPath = model.getPath(context = context)
-        Log.d(TAG, "Initializing TurboQuant llama.cpp engine: $modelPath (useGpu=$useGpu, kv=$kvCacheType)")
+        val optimalThreads = detectOptimalDecodeThreads()
+        Log.d(TAG, "Initializing TurboQuant llama.cpp engine: $modelPath (useGpu=$useGpu, kv=$kvCacheType, threads=$optimalThreads)")
 
         val engine = LlamaCppEngine()
         engines[model.name] = engine
 
-        val cpuCores = Runtime.getRuntime().availableProcessors()
-        val optimalThreads = when {
-            cpuCores >= 8 -> 4
-            cpuCores >= 6 -> 4
-            else -> cpuCores.coerceAtLeast(2)
-        }
         // RAM-aware context ceiling so FP16 KV cache never starves Android SystemUI / triggers lmkd
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
         val memInfo = android.app.ActivityManager.MemoryInfo()

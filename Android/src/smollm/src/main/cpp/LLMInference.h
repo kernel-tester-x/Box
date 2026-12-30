@@ -29,7 +29,7 @@ private:
     llama_context *_ctx = nullptr;
     llama_sampler *_sampler = nullptr;
     llama_batch *_batch = nullptr;
-    llama_token _currToken;
+    llama_token _currToken = 0;
 
     std::vector<llama_chat_message> _messages;
     std::vector<char> _formattedMessages;
@@ -39,16 +39,22 @@ private:
     std::string _response;
     std::string _cacheResponseTokens;
     const char *_chatTemplate = nullptr;
+    bool _ownsChatTemplate = false;
     bool _storeChats = true;
+    bool _isChatMl = false;
+    bool _isHybridOrRecurrent = false;
+    bool _hasCompletedTurn = false;
     std::string _assistantRole = "assistant";
 
     int64_t _responseGenerationTime = 0;
+    int64_t _promptEvalTimeUs = 0;
+    int _promptEvalTokens = 0;
     int _responseNumTokens = 0;
     int _nCtxUsed = 0;
 
-    llama_batch g_batch;
+    llama_batch g_batch{};
 
-    // Lossless draft-less N-gram speculative decoding state
+    // Lossless draft-less N-gram speculative decoding state (disabled automatically on hybrid/recurrent models)
     std::vector<llama_token> _specPending;
     llama_batch _specBatch{};
     bool _specBatchInit = false;

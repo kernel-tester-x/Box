@@ -95,26 +95,35 @@ class SmolLM {
             val prevPrio = runCatching { android.os.Process.getThreadPriority(android.os.Process.myTid()) }.getOrDefault(0)
             runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
             try {
-            val ggufReader = GGUFReader()
-            ggufReader.load(modelPath)
-            val modelContextSize = ggufReader.getContextSize() ?: DefaultParams.CONTEXT_SIZE
-            val modelChatTemplate = ggufReader.getChatTemplate() ?: DefaultParams.CHAT_TEMPLATE
-            nativePtr = loadModel(
-                modelPath,
-                params.minP,
-                params.temperature,
-                params.topP,
-                params.topK,
-                params.repeatPenalty,
-                params.storeChats,
-                params.contextSize ?: modelContextSize,
-                params.chatTemplate ?: modelChatTemplate,
-                params.numThreads,
-                params.useMmap,
-                params.useMlock,
-                params.useGpu,
-                params.kvCacheType,
-            )
+                // Skip redundant double-open of the GGUF file (and avoid GGUFReader native context leak)
+                // whenever contextSize is explicitly provided — llama_model_chat_template reads the
+                // embedded template directly from the already-loaded llama_model.
+                var resolvedContextSize = params.contextSize
+                var resolvedChatTemplate = params.chatTemplate ?: ""
+                if (resolvedContextSize == null) {
+                    val ggufReader = GGUFReader()
+                    ggufReader.load(modelPath)
+                    resolvedContextSize = ggufReader.getContextSize() ?: DefaultParams.CONTEXT_SIZE
+                    if (resolvedChatTemplate.isEmpty()) {
+                        resolvedChatTemplate = ggufReader.getChatTemplate() ?: DefaultParams.CHAT_TEMPLATE
+                    }
+                }
+                nativePtr = loadModel(
+                    modelPath,
+                    params.minP,
+                    params.temperature,
+                    params.topP,
+                    params.topK,
+                    params.repeatPenalty,
+                    params.storeChats,
+                    resolvedContextSize,
+                    resolvedChatTemplate,
+                    params.numThreads,
+                    params.useMmap,
+                    params.useMlock,
+                    params.useGpu,
+                    params.kvCacheType,
+                )
             } finally {
                 runCatching { android.os.Process.setThreadPriority(prevPrio) }
             }
@@ -167,13 +176,13 @@ class SmolLM {
         verifyHandle()
         startCompletion(nativePtr, query)
         var piece = completionLoop(nativePtr)
-        var response = ""
+        val response = StringBuilder(256)
         while (piece != "[EOG]") {
-            response += piece
+            response.append(piece)
             piece = completionLoop(nativePtr)
         }
         stopCompletion(nativePtr)
-        return response
+        return response.toString()
     }
 
     fun benchModel(pp: Int, tg: Int, pl: Int, nr: Int): String {

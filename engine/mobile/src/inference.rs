@@ -131,8 +131,12 @@ pub fn clean_model_output(raw: &str, is_final: bool) -> String {
     s = s.replace("System instruction:", "");
 
     if is_final {
-        if let Some(idx) = s.find('<') {
-            s.truncate(idx);
+        if let Some(idx) = s.rfind('<') {
+            let tail = &s[idx + 1..];
+            let starts_like_tag = tail.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '|' || c == '/');
+            if !tail.contains('>') && (tail.is_empty() || starts_like_tag) {
+                s.truncate(idx);
+            }
         }
     }
     s.trim().to_string()

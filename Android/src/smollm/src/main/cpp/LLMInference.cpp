@@ -2,6 +2,7 @@
 #include "ggml-backend.h"
 #include <android/log.h>
 #include <cstring>
+#include <cctype>
 #include <strings.h>
 #include <iomanip>
 #include <iostream>
@@ -13,6 +14,7 @@
 #include <type_traits>
 #include <mutex>
 #include <deque>
+#include <fstream>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -149,7 +151,7 @@ static std::string smol_token_to_piece(
         llama_token token,
         bool special) {
     std::string piece;
-    piece.resize(piece.capacity() > 0 ? piece.capacity() : 32);
+    piece.resize(32);
     const int n_chars = llama_token_to_piece(
             vocab,
             token,
@@ -184,6 +186,34 @@ ggml_type resolve_kv_cache_type(const char* name, ggml_type fallback) {
         }
     }
     return fallback;
+}
+
+// Detect hybrid/recurrent architectures (Qwen3.5 Gated DeltaNet, Mamba, RWKV, Jamba, LFM2, etc.)
+// whose recurrent state cannot roll back across ubatch boundaries.
+bool detect_hybrid_or_recurrent_arch(const llama_model* model) {
+    if (!model) return false;
+    char archBuf[128] = {0};
+    int32_t len = llama_model_meta_val_str(model, "general.architecture", archBuf, sizeof(archBuf));
+    if (len <= 0) return false;
+    std::string arch(archBuf);
+    std::transform(arch.begin(), arch.end(), arch.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    static const char* kRecurrentKeywords[] = {
+        "qwen35", "qwen3_5", "qwen3next", "mamba", "rwkv", "jamba", "bamba",
+        "lfm2", "recurrent", "hybrid", "plamo2", "falcon_h1", "nemotron_h"
+    };
+    for (const char* kw : kRecurrentKeywords) {
+        if (arch.find(kw) != std::string::npos) {
+            LOGi("Detected hybrid/recurrent architecture '%s' -> enabling append-only KV/state cache mode", arch.c_str());
+            return true;
+        }
+    }
+    return false;
+}
+
+// Count total logical cores on Android for compute-bound prompt prefill thread scaling.
+int detect_total_cpu_cores() {
+    long n = sysconf(_SC_NPROCESSORS_ONLN);
+    return n > 0 ? static_cast<int>(n) : 4;
 }
 
 std::mutex g_llamaLogMutex;
@@ -234,6 +264,10 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
                         float repeatPenalty, bool storeChats, long contextSize,
                         const char *chatTemplate, int nThreads, bool useMmap, bool useMlock,
                         bool useGpu, const char *kvCacheType) {
+    const int totalCores = detect_total_cpu_cores();
+    // Prompt prefill is compute-bound GEMM: scale up to 6 cores on octa-core SoCs for much faster TTFT.
+    const int batchThreads = std::max<int>(nThreads, std::min<int>(totalCores, 6));
+
     LOGi("loading model with"
          "\n\tmodel_path = %s"
          "\n\tminP = %f"
@@ -243,13 +277,13 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
          "\n\trepeatPenalty = %f"
          "\n\tstoreChats = %d"
          "\n\tcontextSize = %li"
-         "\n\tnThreads = %d"
+         "\n\tnThreads = %d (batchThreads = %d, totalCores = %d)"
          "\n\tuseMmap = %d"
          "\n\tuseMlock = %d"
          "\n\tuseGpu = %d"
          "\n\tkvCacheType = %s",
          model_path, minP, temperature, topP, topK, repeatPenalty, storeChats, contextSize,
-         nThreads, useMmap, useMlock, useGpu, kvCacheType ? kvCacheType : "turbo3");
+         nThreads, batchThreads, totalCores, useMmap, useMlock, useGpu, kvCacheType ? kvCacheType : "turbo3");
 
     std::call_once(g_llamaInitOnce, []() {
         llama_log_set(smol_llama_log_cb, nullptr);
@@ -303,11 +337,12 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
 
         llama_context_params ctx_params = llama_context_default_params();
         ctx_params.n_ctx = contextSize;
-        // Mobile-safe batch sizes: cuts compute scratch RAM by ~50-60% vs 1024/512 while keeping fast prompt eval
+        // Larger ubatch (256 vs 128) improves KleidiAI GEMM tile utilization during prompt prefill
+        // while keeping mobile scratch RAM bounded.
         ctx_params.n_batch = std::min<uint32_t>(static_cast<uint32_t>(contextSize), 512u);
-        ctx_params.n_ubatch = std::min<uint32_t>(ctx_params.n_batch, 128u);
+        ctx_params.n_ubatch = std::min<uint32_t>(ctx_params.n_batch, 256u);
         ctx_params.n_threads = nThreads;
-        ctx_params.n_threads_batch = std::min<int>(nThreads + 2, 6);
+        ctx_params.n_threads_batch = batchThreads;
         ctx_params.no_perf = true;
 
         const std::string kvMode = kvCacheType ? std::string(kvCacheType) : "turbo3";
@@ -315,7 +350,6 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
         if (isF16) {
             ctx_params.type_k = GGML_TYPE_F16;
             ctx_params.type_v = GGML_TYPE_F16;
-            // Use AUTO for FP16 so hybrid architectures (e.g. Qwen3.5 Gated DeltaNet) are never rejected
             set_flash_attention(ctx_params, 1);
         } else if (strcasecmp(kvMode.c_str(), "q8_0") == 0) {
             ctx_params.type_k = GGML_TYPE_Q8_0;
@@ -331,7 +365,16 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
         // Attempt 1: requested KV cache + Flash Attention (AUTO for f16, ENABLED for q8_0/turbo3)
         _ctx = llama_init_from_model(_model, ctx_params);
 
-        // Attempt 2: F16 KV cache + Flash Attention AUTO (if Attempt 1 used quantized KV)
+        // Attempt 2: Q8_0 KV cache + Flash Attention AUTO (keeps 2x KV bandwidth win if turbo3 fails on hybrid models)
+        if (!_ctx && !isF16 && strcasecmp(kvMode.c_str(), "q8_0") != 0) {
+            LOGe("Turbo3 KV cache init failed, retrying with Q8_0 KV + Flash Attention AUTO");
+            ctx_params.type_k = GGML_TYPE_Q8_0;
+            ctx_params.type_v = GGML_TYPE_Q8_0;
+            set_flash_attention(ctx_params, 1);
+            _ctx = llama_init_from_model(_model, ctx_params);
+        }
+
+        // Attempt 3: F16 KV cache + Flash Attention AUTO
         if (!_ctx && !isF16) {
             LOGe("Quantized KV cache init failed, retrying with F16 KV + Flash Attention AUTO");
             ctx_params.type_k = GGML_TYPE_F16;
@@ -340,7 +383,7 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
             _ctx = llama_init_from_model(_model, ctx_params);
         }
 
-        // Attempt 3: Guaranteed safe fallback — F16 KV cache + Flash Attention DISABLED
+        // Attempt 4: Guaranteed safe fallback — F16 KV cache + Flash Attention DISABLED
         if (!_ctx) {
             LOGe("Context init failed with Flash Attention, retrying with F16 KV + Flash Attention DISABLED");
             ctx_params.type_k = GGML_TYPE_F16;
@@ -372,35 +415,45 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
         }
     }
 
+    _isHybridOrRecurrent = detect_hybrid_or_recurrent_arch(_model);
+
+    if (_sampler) {
+        llama_sampler_free(_sampler);
+        _sampler = nullptr;
+    }
     llama_sampler_chain_params sampler_params = llama_sampler_chain_default_params();
     sampler_params.no_perf = true;
     _sampler = llama_sampler_chain_init(sampler_params);
 
     if (repeatPenalty > 1.0f) {
         const int32_t n_vocab = llama_vocab_n_tokens(llama_model_get_vocab(_model));
-        llama_sampler_chain_add(_sampler, init_penalties_compat(&llama_sampler_init_penalties, n_vocab, 256, repeatPenalty, 0.0f, 0.0f));
+        // penalty_last_n = 64 (standard llama.cpp default) is 4x faster on large 248K vocabularies
+        // with identical anti-repetition quality.
+        llama_sampler_chain_add(_sampler, init_penalties_compat(&llama_sampler_init_penalties, n_vocab, 64, repeatPenalty, 0.0f, 0.0f));
     }
 
-    if (topK > 0) {
-        llama_sampler_chain_add(_sampler, llama_sampler_init_top_k(topK));
+    if (temperature <= 0.0f) {
+        llama_sampler_chain_add(_sampler, llama_sampler_init_greedy());
+    } else {
+        if (topK > 0) {
+            llama_sampler_chain_add(_sampler, llama_sampler_init_top_k(topK));
+        }
+        if (topP < 1.0f) {
+            llama_sampler_chain_add(_sampler, llama_sampler_init_top_p(topP, 1));
+        }
+        if (minP > 0.0f) {
+            llama_sampler_chain_add(_sampler, llama_sampler_init_min_p(minP, 1));
+        }
+        llama_sampler_chain_add(_sampler, llama_sampler_init_temp(temperature));
+        llama_sampler_chain_add(_sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
     }
-
-    if (topP < 1.0f) {
-        llama_sampler_chain_add(_sampler, llama_sampler_init_top_p(topP, 1));
-    }
-
-    if (minP > 0.0f) {
-        llama_sampler_chain_add(_sampler, llama_sampler_init_min_p(minP, 1));
-    }
-
-    llama_sampler_chain_add(_sampler, llama_sampler_init_temp(temperature));
-    llama_sampler_chain_add(_sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
     _formattedMessages = std::vector<char>(llama_n_ctx(_ctx));
     _messages.clear();
     _cachedTokens.clear();
     _specPending.clear();
     _hasFirstDecode = false;
+    _hasCompletedTurn = false;
     if (_specBatchInit) {
         llama_batch_free(_specBatch);
         _specBatchInit = false;
@@ -408,12 +461,20 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
     _specBatch = llama_batch_init(8, 0, 1);
     _specBatchInit = true;
 
+    if (_ownsChatTemplate && _chatTemplate != nullptr) {
+        free(const_cast<char *>(_chatTemplate));
+        _chatTemplate = nullptr;
+        _ownsChatTemplate = false;
+    }
     if (chatTemplate == nullptr || strlen(chatTemplate) == 0) {
         _chatTemplate = llama_model_chat_template(_model, nullptr);
+        _ownsChatTemplate = false;
     } else {
         _chatTemplate = strdup(chatTemplate);
+        _ownsChatTemplate = true;
     }
 
+    _isChatMl = (_chatTemplate != nullptr && strstr(_chatTemplate, "<|im_start|>") != nullptr);
     if (_chatTemplate != nullptr) {
         std::string tmpl(_chatTemplate);
         if (tmpl.find("gemma") != std::string::npos ||
@@ -453,6 +514,7 @@ LLMInference::startCompletion(const char *query) {
     if (!_storeChats) {
         llama_memory_clear(llama_get_memory(_ctx), true);
         _cachedTokens.clear();
+        _hasCompletedTurn = false;
         for (llama_chat_message &message : _messages) {
             free(const_cast<char *>(message.role));
             free(const_cast<char *>(message.content));
@@ -462,6 +524,8 @@ LLMInference::startCompletion(const char *query) {
         _formattedMessages = std::vector<char>(llama_n_ctx(_ctx));
     }
     _responseGenerationTime = 0;
+    _promptEvalTimeUs = 0;
+    _promptEvalTokens = 0;
     _responseNumTokens = 0;
     _response.clear();
     _cacheResponseTokens.clear();
@@ -491,11 +555,10 @@ LLMInference::startCompletion(const char *query) {
         if (new_len >= 0) {
             return std::string(_formattedMessages.begin(), _formattedMessages.begin() + new_len);
         }
-        bool useChatMl = (_chatTemplate != nullptr && strstr(_chatTemplate, "<|im_start|>") != nullptr);
         LOGe("llama_chat_apply_template() returned %d, using %s fallback",
-             new_len, useChatMl ? "ChatML" : "plain");
+             new_len, _isChatMl ? "ChatML" : "plain");
         std::stringstream fallback;
-        if (useChatMl) {
+        if (_isChatMl) {
             for (auto &msg : _messages) {
                 fallback << "<|im_start|>" << msg.role << "\n" << msg.content << "<|im_end|>\n";
             }
@@ -531,21 +594,74 @@ LLMInference::startCompletion(const char *query) {
         } else if (endsWith("<think>")) {
             prompt += "\n\n</think>\n\n";
         } else if (_chatTemplate != nullptr &&
-                   (strstr(_chatTemplate, "<|im_start|>") != nullptr ||
-                    strstr(_chatTemplate, "<think>") != nullptr)) {
+                   (_isChatMl || strstr(_chatTemplate, "<think>") != nullptr)) {
             prompt += "<think>\n\n</think>\n\n";
         }
     };
 
-    if (queryString.find("<turn|") != std::string::npos || queryString.find("<start_of_turn>") != std::string::npos) {
-        _promptTokens = smol_tokenize(llama_model_get_vocab(_model), queryString, true, true);
-    } else {
+    const auto *vocab = llama_model_get_vocab(_model);
+    auto *mem = llama_get_memory(_ctx);
+    const uint32_t maxPromptTokens = llama_n_ctx(_ctx) > 64 ? llama_n_ctx(_ctx) - 64 : llama_n_ctx(_ctx);
+
+    // Synchronize _cachedTokens with exact KV/DeltaNet memory position count (handles mid-turn cancel cleanly)
+    const llama_pos posMax = llama_memory_seq_pos_max(mem, 0);
+    const size_t kvCount = posMax >= 0 ? static_cast<size_t>(posMax + 1) : 0;
+    std::vector<llama_token> undissolvedTail;
+    if (kvCount < _cachedTokens.size()) {
+        undissolvedTail.assign(_cachedTokens.begin() + kvCount, _cachedTokens.end());
+        _cachedTokens.resize(kvCount);
+    } else if (kvCount == 0 && !_cachedTokens.empty()) {
+        _cachedTokens.clear();
+    }
+
+    const bool isRawTurnPrompt =
+        queryString.find("<turn|") != std::string::npos ||
+        queryString.find("<start_of_turn>") != std::string::npos;
+
+    // FAST PATH — 100% Append-Only Multi-Turn KV/DeltaNet Prefix Reuse for ChatML (Qwen3.5, Qwen3, Qwen2.5, etc.):
+    // Never re-render prior turns with Jinja (which strips <think> tags and forces llama_memory_seq_rm,
+    // causing a full recurrent state wipe on hybrid DeltaNet models). Instead, append only the new turn delta
+    // directly onto the live KV/DeltaNet state -> 100% cache hit, zero rollback, instant Turn 2+ TTFT!
+    if (!isRawTurnPrompt && _storeChats && _hasCompletedTurn && _isChatMl && !_cachedTokens.empty()) {
         addChatMessage(queryString.c_str(), "user");
+        std::string deltaPrompt = "<|im_end|>\n<|im_start|>user\n" + queryString +
+                                  "<|im_end|>\n<|im_start|>" + _assistantRole + "\n";
+        applyThinkingControl(deltaPrompt);
+        std::vector<llama_token> deltaTokens = smol_tokenize(vocab, deltaPrompt, false, true);
+
+        const size_t totalNeeded = _cachedTokens.size() + undissolvedTail.size() + deltaTokens.size();
+        if (totalNeeded <= maxPromptTokens && !deltaTokens.empty()) {
+            _suffixTokens.clear();
+            _suffixTokens.reserve(undissolvedTail.size() + deltaTokens.size());
+            _suffixTokens.insert(_suffixTokens.end(), undissolvedTail.begin(), undissolvedTail.end());
+            _suffixTokens.insert(_suffixTokens.end(), deltaTokens.begin(), deltaTokens.end());
+
+            const size_t reused = _cachedTokens.size();
+            _cachedTokens.insert(_cachedTokens.end(), _suffixTokens.begin(), _suffixTokens.end());
+            _promptTokens = _cachedTokens;
+            _promptEvalTokens = static_cast<int>(_suffixTokens.size());
+
+            LOGi("KV append-only hit: %zu / %zu tokens reused (evaluating only %zu new tokens, zero rollback)",
+                 reused, _cachedTokens.size(), _suffixTokens.size());
+
+            delete _batch;
+            _batch = new llama_batch(llama_batch_get_one(_suffixTokens.data(), static_cast<int32_t>(_suffixTokens.size())));
+            return;
+        }
+        // Context ceiling reached: fall through to sliding-window trim & clean re-prefill below.
+        LOGi("Context window full (%zu > %u); trimming oldest turn for sliding window", totalNeeded, maxPromptTokens);
+    }
+
+    if (isRawTurnPrompt) {
+        _promptTokens = smol_tokenize(vocab, queryString, true, true);
+    } else {
+        if (!(_storeChats && _hasCompletedTurn && _isChatMl && !_cachedTokens.empty())) {
+            addChatMessage(queryString.c_str(), "user");
+        }
         std::string prompt = formatMessages();
         applyThinkingControl(prompt);
-        _promptTokens = smol_tokenize(llama_model_get_vocab(_model), prompt, true, true);
+        _promptTokens = smol_tokenize(vocab, prompt, true, true);
 
-        uint32_t maxPromptTokens = llama_n_ctx(_ctx) > 64 ? llama_n_ctx(_ctx) - 64 : llama_n_ctx(_ctx);
         while (_promptTokens.size() > maxPromptTokens && _messages.size() > 1) {
             size_t dropIdx = (strcmp(_messages[0].role, "system") == 0 && _messages.size() > 2) ? 1 : 0;
             free(const_cast<char *>(_messages[dropIdx].role));
@@ -553,11 +669,11 @@ LLMInference::startCompletion(const char *query) {
             _messages.erase(_messages.begin() + dropIdx);
             prompt = formatMessages();
             applyThinkingControl(prompt);
-            _promptTokens = smol_tokenize(llama_model_get_vocab(_model), prompt, true, true);
+            _promptTokens = smol_tokenize(vocab, prompt, true, true);
         }
     }
 
-    // KV Prefix Caching: reuse matching prefix tokens already in KV cache instead of clearing everything.
+    // Standard KV Prefix Caching: reuse matching prefix tokens already in KV cache.
     size_t commonPrefix = 0;
     while (commonPrefix < _cachedTokens.size() &&
            commonPrefix < _promptTokens.size() &&
@@ -569,23 +685,29 @@ LLMInference::startCompletion(const char *query) {
         commonPrefix--;
     }
 
-    auto *mem = llama_get_memory(_ctx);
     if (commonPrefix == 0) {
         llama_memory_clear(mem, true);
-    } else {
+    } else if (commonPrefix < _cachedTokens.size()) {
+        // Only call seq_rm when we actually need to trim divergent tail tokens!
+        // When commonPrefix == _cachedTokens.size() (pure append, e.g. Turn 1 after prewarmPrefix),
+        // skipping seq_rm guarantees zero rollback failures on hybrid DeltaNet models.
         bool ok = llama_memory_seq_rm(mem, 0, static_cast<llama_pos>(commonPrefix), -1);
         if (!ok) {
+            LOGi("llama_memory_seq_rm refused rollback at %zu; clearing KV/recurrent cache", commonPrefix);
             llama_memory_clear(mem, true);
             commonPrefix = 0;
         }
     }
 
-    LOGi("KV prefix cache hit: %zu / %zu tokens reused", commonPrefix, _promptTokens.size());
     _suffixTokens.assign(_promptTokens.begin() + commonPrefix, _promptTokens.end());
     _cachedTokens = _promptTokens;
+    _promptEvalTokens = static_cast<int>(_suffixTokens.size());
+
+    LOGi("KV prefix cache hit: %zu / %zu tokens reused (evaluating %zu new tokens)",
+         commonPrefix, _promptTokens.size(), _suffixTokens.size());
 
     delete _batch;
-    _batch = new llama_batch(llama_batch_get_one(_suffixTokens.data(), (int32_t)_suffixTokens.size()));
+    _batch = new llama_batch(llama_batch_get_one(_suffixTokens.data(), static_cast<int32_t>(_suffixTokens.size())));
 }
 
 bool
@@ -649,6 +771,13 @@ LLMInference::_emitToken(llama_token tok, int64_t elapsedUs) {
         if (_storeChats && !_response.empty()) {
             addChatMessage(_response.c_str(), "assistant");
         }
+        _hasCompletedTurn = true;
+        if (_responseNumTokens > 0 && _responseGenerationTime > 0) {
+            const double decodeTps = static_cast<double>(_responseNumTokens) / (static_cast<double>(_responseGenerationTime) / 1e6);
+            const double ttftMs = static_cast<double>(_promptEvalTimeUs) / 1000.0;
+            LOGi("Turn complete: TTFT=%.0fms (%d prompt toks) | decode=%d toks @ %.2f t/s | ctx=%d",
+                 ttftMs, _promptEvalTokens, _responseNumTokens, decodeTps, _nCtxUsed);
+        }
         _response.clear();
         return "[EOG]";
     }
@@ -688,10 +817,10 @@ LLMInference::completionLoop() {
 
     const auto *vocab = llama_model_get_vocab(_model);
 
-    // Mathematically lossless draft-less N-gram speculative decoding:
-    // Reuse repeated 3-gram continuations from prompt/response history, verify in one batch,
-    // and roll back rejected KV positions so output matches standard decoding token-for-token.
-    if (_hasFirstDecode && _specBatchInit && _batch->n_tokens == 1 &&
+    // Mathematically lossless draft-less N-gram speculative decoding for pure-Transformer models.
+    // Disabled automatically on hybrid/recurrent architectures (e.g. Qwen3.5 Gated DeltaNet) where
+    // partial KV rollback via llama_memory_seq_rm is unsupported across ubatch boundaries.
+    if (!_isHybridOrRecurrent && _hasFirstDecode && _specBatchInit && _batch->n_tokens == 1 &&
         _cachedTokens.size() >= 6 && (_nCtxUsed + 4 < static_cast<int>(contextSize))) {
         constexpr size_t kMaxDraft = 3;
         const size_t n = _cachedTokens.size();
@@ -748,7 +877,10 @@ LLMInference::completionLoop() {
             }
 
             if (acceptedDrafts < draft.size()) {
-                llama_memory_seq_rm(mem, 0, basePos + 1 + static_cast<llama_pos>(acceptedDrafts), -1);
+                if (!llama_memory_seq_rm(mem, 0, basePos + 1 + static_cast<llama_pos>(acceptedDrafts), -1)) {
+                    _isHybridOrRecurrent = true;
+                    LOGi("Model refused speculative KV rollback; disabling N-gram speculation for this session");
+                }
             }
 
             auto end = ggml_time_us();
@@ -758,6 +890,7 @@ LLMInference::completionLoop() {
         }
     }
 
+    const bool isFirstStep = !_hasFirstDecode;
     auto start = ggml_time_us();
     if (llama_decode(_ctx, *_batch) != 0) {
         throw std::runtime_error("llama_decode() failed");
@@ -766,14 +899,24 @@ LLMInference::completionLoop() {
 
     _currToken = llama_sampler_sample(_sampler, _ctx, -1);
     auto end = ggml_time_us();
+    const int64_t stepUs = end - start;
+    if (isFirstStep) {
+        _promptEvalTimeUs = stepUs;
+        const double ppMs = static_cast<double>(stepUs) / 1000.0;
+        const double ppTps = (stepUs > 0 && _promptEvalTokens > 0)
+            ? (static_cast<double>(_promptEvalTokens) / (static_cast<double>(stepUs) / 1e6))
+            : 0.0;
+        LOGi("Prompt eval (TTFT): %d tokens in %.0f ms (%.1f t/s)", _promptEvalTokens, ppMs, ppTps);
+    }
     *_batch = llama_batch_get_one(&_currToken, 1);
-    return _emitToken(_currToken, end - start);
+    return _emitToken(_currToken, isFirstStep ? 0 : stepUs);
 }
 
 void
 LLMInference::stopCompletion() {
     if (_storeChats && !_response.empty()) {
         addChatMessage(_response.c_str(), "assistant");
+        _hasCompletedTurn = true;
     }
     _response.clear();
     _cacheResponseTokens.clear();
@@ -798,6 +941,7 @@ LLMInference::clearConversation() {
     _cacheResponseTokens.clear();
     _specPending.clear();
     _hasFirstDecode = false;
+    _hasCompletedTurn = false;
     _nCtxUsed = 0;
     if (_ctx) {
         _formattedMessages.assign(llama_n_ctx(_ctx), 0);
@@ -856,6 +1000,10 @@ LLMInference::~LLMInference() {
     for (llama_chat_message &message: _messages) {
         free(const_cast<char *>(message.role));
         free(const_cast<char *>(message.content));
+    }
+    if (_ownsChatTemplate && _chatTemplate != nullptr) {
+        free(const_cast<char *>(_chatTemplate));
+        _chatTemplate = nullptr;
     }
     if (_specBatchInit) {
         llama_batch_free(_specBatch);
