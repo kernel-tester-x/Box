@@ -1,4 +1,5 @@
 #include "LLMInference.h"
+#include "ggml-backend.h"
 #include <android/log.h>
 #include <cstring>
 #include <strings.h>
@@ -270,6 +271,18 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
         llama_model_params model_params = llama_model_default_params();
         set_model_mmap_mlock(model_params, useMmap, useMlock);
         model_params.n_gpu_layers = tryGpu ? 99 : 0;
+
+        // When running on CPU (tryGpu == false), explicitly restrict model_params.devices to the
+        // CPU backend so llama_model_load never initializes Vulkan0 (fixes "Unsupported device" on
+        // Adreno 619 and other GPUs lacking VK_KHR_16bit_storage even when gpu=0).
+        ggml_backend_dev_t cpu_only_devices[2] = { nullptr, nullptr };
+        if (!tryGpu) {
+            ggml_backend_dev_t cpu_dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);
+            if (cpu_dev != nullptr) {
+                cpu_only_devices[0] = cpu_dev;
+                model_params.devices = cpu_only_devices;
+            }
+        }
 
         _model = llama_model_load_from_file(model_path, model_params);
         if (!_model && useMmap) {

@@ -60,10 +60,9 @@ object BoxAppUpdater {
   private const val USER_AGENT = "Box-Android-Updater"
 
   const val CURRENT_VERSION_NOTES: String =
-    "• Fixed Qwen3.5-4B model load failure: restored GGML_CPU_REPACK=ON (matching working test.7), added llama_backend_init(), and automatic mmap=false fallback retry\n" +
-      "• Built-in llama.cpp Error Diagnostics + Copy button: captures exact native llama.cpp error logs and free RAM right inside the Error popup\n" +
-      "• Verified automatically by Cloud Android 15 Emulator smoke-test in CI + automatic GitHub Release notes\n" +
-      "• Includes Gemma 4 ANR fix, FP16 Flash Attention AUTO fallback, Silent KV Pre-Warming, <1ms chat reset, and onTrimMemory idle auto-unload"
+    "• Fixed 'Unsupported device' model load failure on Adreno 619 and GPUs without Vulkan 16-bit storage\n" +
+      "• Pins CPU mode strictly to the CPU backend so llama_model_load never probes Vulkan0 when gpu=false\n" +
+      "• Keeps full Vulkan GPU acceleration available on supported devices + in-app llama.cpp diagnostics & Copy button"
   private const val MAGIC = "BOXP1"
   private const val OP_EOF = 0
   private const val OP_COPY = 1

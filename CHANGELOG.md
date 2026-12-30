@@ -1,5 +1,8 @@
 # Box Changelog
 
+## v1.8.0-test.12 (2026-12-30)
+- **Fix `Unsupported device` model load failure on Adreno 619 / non-FP16 Vulkan GPUs**: When running on CPU (`gpu=false`), explicitly pin `llama_model_params.devices` to the CPU backend so `llama_model_load_from_file` never probes `Vulkan0` (which failed on GPUs lacking `VK_KHR_16bit_storage` even with `n_gpu_layers=0`), while keeping full Vulkan GPU acceleration available on supported GPUs.
+
 ## v1.8.0-test.11
 - Fixed `llama_model_load_from_file failed (gpu=0)` on Qwen3.5-4B: restored `GGML_CPU_REPACK=ON` alongside Arm KleidiAI (matching working v1.8.0-test.7), added `llama_backend_init()`, and added automatic `useMmap=false` fallback retry when mmap fails on Android 15/16/17.
 - Built-in `llama.cpp` Error Diagnostics + Copy button: hooks `llama_log_set(...)` directly into Box's Error dialog (scrollable, with free/total RAM, model size, and a one-tap Copy button) so any native error shows its exact root cause on screen with zero laptop/ADB needed.
