@@ -449,24 +449,40 @@ fun GalleryNavHost(
       popExitTransition = { sheetExit() },
     ) { backStackEntry ->
       val startImport = backStackEntry.arguments?.getBoolean("startImport") ?: false
-      GlobalModelManager(
-        viewModel = modelManagerViewModel,
-        navigateUp = {
-          enableHomeScreenAnimation = false
-          navController.navigateUp()
-        },
-        onModelSelected = { task, model ->
-          navController.navigate("$ROUTE_MODEL/${task.id}/${model.name}")
-        },
-        onBenchmarkClicked = { model ->
-          firebaseAnalytics?.logEvent(
-            GalleryEvent.CAPABILITY_SELECT.id,
-            Bundle().apply { putString("capability_name", "benchmark_${model.name}") },
-          )
-          navController.navigate("$ROUTE_BENCHMARK/${model.name}")
-        },
-        startImport = startImport,
-      )
+      val llmChatTask = modelManagerViewModel.getTaskById(BuiltInTaskId.LLM_CHAT)
+      if (llmChatTask != null) {
+        com.box.gallery.ui.atomic.AtomicModelsScreen(
+          task = llmChatTask,
+          viewModel = modelManagerViewModel,
+          navigateUp = {
+            enableHomeScreenAnimation = false
+            navController.navigateUp()
+          },
+          onModelClicked = { model ->
+            navController.navigate("$ROUTE_MODEL/${llmChatTask.id}/${model.name}")
+          },
+          startImport = startImport,
+        )
+      } else {
+        GlobalModelManager(
+          viewModel = modelManagerViewModel,
+          navigateUp = {
+            enableHomeScreenAnimation = false
+            navController.navigateUp()
+          },
+          onModelSelected = { task, model ->
+            navController.navigate("$ROUTE_MODEL/${task.id}/${model.name}")
+          },
+          onBenchmarkClicked = { model ->
+            firebaseAnalytics?.logEvent(
+              GalleryEvent.CAPABILITY_SELECT.id,
+              Bundle().apply { putString("capability_name", "benchmark_${model.name}") },
+            )
+            navController.navigate("$ROUTE_BENCHMARK/${model.name}")
+          },
+          startImport = startImport,
+        )
+      }
     }
 
     // Box: Chat history page.

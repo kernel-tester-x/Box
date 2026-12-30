@@ -542,7 +542,8 @@ fun ChatPanel(
         }
         // Loading screen when model is initialized for that first time.
         val isFirstInitializing =
-          modelInitializationStatus?.status == ModelInitializationStatusType.INITIALIZING &&
+          task.id != BuiltInTaskId.LLM_CHAT &&
+            modelInitializationStatus?.status == ModelInitializationStatusType.INITIALIZING &&
             modelInitializationStatus.isFirstInitialization(selectedModel)
         Column(
           horizontalAlignment = Alignment.CenterHorizontally,
@@ -563,6 +564,7 @@ fun ChatPanel(
                   Modifier.padding(horizontal = 32.dp)
                     .glass(shape = cardShape, wash = clear.glass, blur = 18.dp)
                     .clip(cardShape)
+                    .border(1.dp, clear.rim, cardShape)
                     .padding(horizontal = 28.dp, vertical = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
