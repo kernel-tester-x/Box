@@ -513,9 +513,7 @@ open class LlmChatViewModelBase() : ChatViewModel() {
             lowerName.contains("think") ||
             lowerName.contains("reason")
           if (!enableThinking) {
-            if (isNativeReasoning) {
-              effectiveInput = "/no_think\n$effectiveInput"
-            }
+            effectiveInput = "/no_think\n$effectiveInput"
           } else {
             val effortHint = when (_reasoningEffort.value) {
               com.box.gallery.ui.atomic.ReasoningEffort.LOW ->
