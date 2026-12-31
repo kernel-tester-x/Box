@@ -17,6 +17,7 @@
 #include <fstream>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <fcntl.h>
 
 #define TAG "[offlineLLM-Cpp]"
 #define LOGi(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
@@ -324,6 +325,14 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
             set_model_mmap_mlock(model_params, false, false);
             _model = llama_model_load_from_file(model_path, model_params);
         }
+        if (_model && useMmap && model_path) {
+            int fd = open(model_path, O_RDONLY);
+            if (fd >= 0) {
+                posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);
+                close(fd);
+                LOGi("Released duplicate mmap page-cache via posix_fadvise(DONTNEED) after weight repack");
+            }
+        }
         if (!_model) {
             std::string logs = get_captured_llama_errors();
             lastErr = std::string("llama_model_load_from_file failed (gpu=") + (tryGpu ? "1" : "0") +
@@ -340,7 +349,7 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
         // Larger ubatch (256 vs 128) improves KleidiAI GEMM tile utilization during prompt prefill
         // while keeping mobile scratch RAM bounded.
         ctx_params.n_batch = std::min<uint32_t>(static_cast<uint32_t>(contextSize), 512u);
-        ctx_params.n_ubatch = std::min<uint32_t>(ctx_params.n_batch, 256u);
+        ctx_params.n_ubatch = std::min<uint32_t>(ctx_params.n_batch, 128u);
         ctx_params.n_threads = nThreads;
         ctx_params.n_threads_batch = batchThreads;
         ctx_params.no_perf = true;
@@ -425,18 +434,20 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
     sampler_params.no_perf = true;
     _sampler = llama_sampler_chain_init(sampler_params);
 
-    if (repeatPenalty > 1.0f) {
-        const int32_t n_vocab = llama_vocab_n_tokens(llama_model_get_vocab(_model));
-        // penalty_last_n = 64 (standard llama.cpp default) is 4x faster on large 248K vocabularies
-        // with identical anti-repetition quality.
-        llama_sampler_chain_add(_sampler, init_penalties_compat(&llama_sampler_init_penalties, n_vocab, 64, repeatPenalty, 0.0f, 0.0f));
-    }
-
     if (temperature <= 0.0f) {
+        if (repeatPenalty > 1.0f) {
+            const int32_t n_vocab = llama_vocab_n_tokens(llama_model_get_vocab(_model));
+            llama_sampler_chain_add(_sampler, init_penalties_compat(&llama_sampler_init_penalties, n_vocab, 64, repeatPenalty, 0.0f, 0.0f));
+        }
         llama_sampler_chain_add(_sampler, llama_sampler_init_greedy());
     } else {
+        // Run top_k FIRST to prune 248K-vocab logits down to top-K before penalties/top_p/min_p
         if (topK > 0) {
             llama_sampler_chain_add(_sampler, llama_sampler_init_top_k(topK));
+        }
+        if (repeatPenalty > 1.0f) {
+            const int32_t n_vocab = llama_vocab_n_tokens(llama_model_get_vocab(_model));
+            llama_sampler_chain_add(_sampler, init_penalties_compat(&llama_sampler_init_penalties, n_vocab, 64, repeatPenalty, 0.0f, 0.0f));
         }
         if (topP < 1.0f) {
             llama_sampler_chain_add(_sampler, llama_sampler_init_top_p(topP, 1));

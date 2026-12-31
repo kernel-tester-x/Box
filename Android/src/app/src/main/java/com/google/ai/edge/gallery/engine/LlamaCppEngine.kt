@@ -250,7 +250,7 @@ class LlamaCppEngine {
                 try {
                     // Normal foreground priority (nice 0) so Android EAS schedules decode on big P-cores
                     // instead of demoting to slow LITTLE E-cores, while still staying below RenderThread (-4).
-                    runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT) }
+                    runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_FOREGROUND) }
                     isGenerating = true
                     val fullResponseBuf = StringBuilder(512)
                     val pendingText = StringBuilder(128)
