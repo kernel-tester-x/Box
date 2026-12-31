@@ -46,11 +46,11 @@ object LlamaCppModelHelper : LlmModelHelper {
             }
             val maxFreq = freqs.max()
             val pCoreCount = freqs.count { it >= (maxFreq * 92L) / 100L }
-            // Pin decode strictly to P-cores (big/prime cores) so fast Cortex-A78/X cores never stall
-            // waiting at ggml layer barriers for slow in-order Cortex-A55 cores. Prompt prefill still uses 6 batchThreads.
+            // On 4+ P-core flagships, pin decode strictly to P-cores; on 2-big + 6-little mid-range SoCs
+            // (e.g. Snapdragon 6s Gen 3 / SM6375), 4 high-prio decode threads saturate LPDDR4X bandwidth best.
             when {
                 pCoreCount >= 4 -> pCoreCount.coerceAtMost(6)
-                pCoreCount >= 2 -> pCoreCount
+                pCoreCount >= 2 -> 4
                 else -> totalCores.coerceIn(2, 4)
             }
         }.getOrElse {

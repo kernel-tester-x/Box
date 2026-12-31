@@ -42,7 +42,10 @@ private:
     llama_batch _draftBatch{};
     bool _draftBatchInit = false;
     bool _draftActive = false;
+    bool _draftIsHybridOrRecurrent = false;
     int _draftCtxUsed = 0;
+    std::vector<uint8_t> _targetStateBuf;
+    std::vector<uint8_t> _draftStateBuf;
 
     llama_token _currToken = 0;
 

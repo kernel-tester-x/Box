@@ -463,7 +463,7 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
                 _tpBatch = tpNewFn(&tppBatch);
                 if (_tpDecode && _tpBatch) {
                     llama_attach_threadpool(_ctx, _tpDecode, _tpBatch);
-                    LOGi("Attached custom ggml threadpools (decode=%d P-core pinned, batch=%d)", nThreads, batchThreads);
+                    LOGi("Attached custom ggml threadpools (decode=%d%s, batch=%d)", nThreads, tppDec.strict_cpu ? " P-core pinned" : " high-prio", batchThreads);
                 }
             }
         }
@@ -577,7 +577,12 @@ void LLMInference::_freeThreadpools() {
 
 void LLMInference::_freeDraftModel() {
     _draftActive = false;
+    _draftIsHybridOrRecurrent = false;
     _draftCtxUsed = 0;
+    _draftStateBuf.clear();
+    _draftStateBuf.shrink_to_fit();
+    _targetStateBuf.clear();
+    _targetStateBuf.shrink_to_fit();
     if (_draftBatchInit) {
         llama_batch_free(_draftBatch);
         _draftBatchInit = false;
@@ -681,10 +686,12 @@ void LLMInference::_tryLoadDraftModel(const char *targetPath, long contextSize, 
     llama_sampler_chain_add(_draftSampler, llama_sampler_init_greedy());
     _draftBatch = llama_batch_init(8, 0, 1);
     _draftBatchInit = true;
+    _draftIsHybridOrRecurrent = detect_hybrid_or_recurrent_arch(dm);
     _draftActive = true;
     _draftCtxUsed = 0;
-    LOGi("Draft-Model Speculative Decoding ENABLED: draft=%s (%lld MB) -> target (%lld MB)",
-         bestCandidate.c_str(), bestSize / (1024LL * 1024LL), targetBytes / (1024LL * 1024LL));
+    LOGi("Draft-Model Speculative Decoding ENABLED: draft=%s (%lld MB, hybrid=%d) -> target (%lld MB, hybrid=%d)",
+         bestCandidate.c_str(), bestSize / (1024LL * 1024LL), _draftIsHybridOrRecurrent ? 1 : 0,
+         targetBytes / (1024LL * 1024LL), _isHybridOrRecurrent ? 1 : 0);
 }
 
 void
@@ -1039,20 +1046,48 @@ LLMInference::completionLoop() {
 
         if (_draftCtxUsed == static_cast<int>(_cachedTokens.size())) {
             constexpr int kDraftK = 4;
+            constexpr size_t kMaxStateSnapBytes = 96ULL * 1024ULL * 1024ULL;
+            const llama_pos draftBasePos = static_cast<llama_pos>(_draftCtxUsed);
+
+            // On hybrid/recurrent models (e.g. Qwen3.5 Gated DeltaNet + Attention), llama_memory_seq_rm
+            // cannot partially roll back recurrent states. Snapshot seq 0 before speculating so rejected
+            // draft tokens can be cleanly rolled back via llama_state_seq_set_data + replay of accepted tokens.
+            size_t draftSnapBytes = 0;
+            if (_draftIsHybridOrRecurrent) {
+                const size_t sz = llama_state_seq_get_size(_draftCtx, 0);
+                if (sz > 0 && sz <= kMaxStateSnapBytes) {
+                    if (_draftStateBuf.size() < sz) _draftStateBuf.resize(sz);
+                    draftSnapBytes = llama_state_seq_get_data(_draftCtx, _draftStateBuf.data(), sz, 0);
+                }
+            }
+
             std::vector<llama_token> draft;
             draft.reserve(kDraftK);
             llama_token dTok = _currToken;
-            const llama_pos draftBasePos = static_cast<llama_pos>(_draftCtxUsed);
+            size_t draftStepsDecoded = 0;
             for (int k = 0; k < kDraftK; ++k) {
                 smol_batch_clear(_draftBatch);
                 smol_batch_add(_draftBatch, dTok, draftBasePos + k, { 0 }, true);
                 if (llama_decode(_draftCtx, _draftBatch) != 0) break;
+                draftStepsDecoded++;
                 dTok = llama_sampler_sample(_draftSampler, _draftCtx, 0);
                 if (llama_vocab_is_eog(vocab, dTok)) break;
                 draft.push_back(dTok);
             }
+            if (draft.empty() && draftStepsDecoded > 0) {
+                _draftCtxUsed = static_cast<int>(draftBasePos + draftStepsDecoded);
+            }
 
             if (!draft.empty()) {
+                size_t targetSnapBytes = 0;
+                if (_isHybridOrRecurrent) {
+                    const size_t sz = llama_state_seq_get_size(_ctx, 0);
+                    if (sz > 0 && sz <= kMaxStateSnapBytes) {
+                        if (_targetStateBuf.size() < sz) _targetStateBuf.resize(sz);
+                        targetSnapBytes = llama_state_seq_get_data(_ctx, _targetStateBuf.data(), sz, 0);
+                    }
+                }
+
                 const llama_pos basePos = static_cast<llama_pos>(_nCtxUsed);
                 smol_batch_clear(_specBatch);
                 smol_batch_add(_specBatch, _currToken, basePos, { 0 }, true);
@@ -1085,12 +1120,39 @@ LLMInference::completionLoop() {
 
                 if (acceptedDrafts < draft.size()) {
                     if (!llama_memory_seq_rm(mem, 0, basePos + 1 + static_cast<llama_pos>(acceptedDrafts), -1)) {
-                        _draftActive = false;
-                        LOGi("Target model refused draft speculative KV rollback; disabling draft speculation");
+                        if (targetSnapBytes > 0 &&
+                            llama_state_seq_set_data(_ctx, _targetStateBuf.data(), targetSnapBytes, 0) > 0) {
+                            smol_batch_clear(_specBatch);
+                            smol_batch_add(_specBatch, _currToken, basePos, { 0 }, acceptedDrafts == 0);
+                            for (size_t j = 0; j < acceptedDrafts; ++j) {
+                                smol_batch_add(_specBatch, draft[j], basePos + 1 + static_cast<llama_pos>(j), { 0 }, (j + 1) == acceptedDrafts);
+                            }
+                            if (llama_decode(_ctx, _specBatch) != 0) {
+                                _draftActive = false;
+                                LOGe("Target state checkpoint replay failed; disabling draft speculation");
+                            }
+                        } else {
+                            _draftActive = false;
+                            LOGi("Target model refused draft speculative KV rollback (no state snapshot); disabling draft speculation");
+                        }
                     }
                 }
-                llama_memory_seq_rm(draftMem, 0, draftBasePos + 1 + static_cast<llama_pos>(acceptedDrafts), -1);
-                _draftCtxUsed = static_cast<int>(draftBasePos + 1 + acceptedDrafts);
+
+                const size_t draftDecodedCount = draftStepsDecoded;
+                const size_t targetKeptCount = 1 + acceptedDrafts;
+                if (targetKeptCount < draftDecodedCount) {
+                    if (llama_memory_seq_rm(draftMem, 0, draftBasePos + static_cast<llama_pos>(targetKeptCount), -1)) {
+                        _draftCtxUsed = static_cast<int>(draftBasePos + targetKeptCount);
+                    } else if (draftSnapBytes > 0 &&
+                               llama_state_seq_set_data(_draftCtx, _draftStateBuf.data(), draftSnapBytes, 0) > 0) {
+                        _draftCtxUsed = static_cast<int>(draftBasePos);
+                    } else {
+                        llama_memory_clear(draftMem, true);
+                        _draftCtxUsed = 0;
+                    }
+                } else {
+                    _draftCtxUsed = static_cast<int>(draftBasePos + draftDecodedCount);
+                }
 
                 auto end = ggml_time_us();
                 _currToken = lastAccepted;
