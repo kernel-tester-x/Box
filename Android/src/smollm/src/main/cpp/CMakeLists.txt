@@ -48,8 +48,8 @@ set(LLAMA_BUILD_COMMON OFF CACHE BOOL "" FORCE)
 # minSdk = 35 guarantees ARMv8.2-A + FP16 + DotProd on every arm64-v8a device.
 # Apply to ggml-cpu/llama directly (not just smollm wrapper .so) for 1.5x-2x faster CPU decode/prefill.
 if (${ANDROID_ABI} STREQUAL "arm64-v8a")
-    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -march=armv8.2-a+fp16+dotprod")
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -march=armv8.2-a+fp16+dotprod")
+    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -march=armv8.2-a+fp16+dotprod -mtune=cortex-a78 -O3")
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -march=armv8.2-a+fp16+dotprod -mtune=cortex-a78 -O3")
 endif()
 
 # Auto-enable Vulkan GPU backend when both NDK glslc and vulkan.hpp are present on host

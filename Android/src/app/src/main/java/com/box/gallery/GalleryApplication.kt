@@ -33,6 +33,9 @@ class GalleryApplication : Application() {
   override fun onCreate() {
     super.onCreate()
 
+    // Pre-compile AGSL Liquid Glass shaders off the UI thread to prevent first-frame GPU stalls.
+    com.kyant.backdrop.GlassShaderWarmup.warmAllAsync()
+
     // Load saved theme.
     ThemeSettings.themeOverride.value = dataStoreRepository.readTheme()
 

@@ -10,6 +10,8 @@ import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.annotation.RequiresApi
 import org.intellij.lang.annotations.Language
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 sealed interface RuntimeShaderCache {
 
@@ -20,7 +22,7 @@ sealed interface RuntimeShaderCache {
     ): RuntimeShader
 }
 
-private val sharedRuntimeShaders = HashMap<String, RuntimeShader>()
+private val sharedRuntimeShaders = ConcurrentHashMap<String, RuntimeShader>()
 
 internal class RuntimeShaderCacheImpl : RuntimeShaderCache {
 
@@ -32,6 +34,7 @@ internal class RuntimeShaderCacheImpl : RuntimeShaderCache {
 
 object GlassShaderWarmup {
     private var step = 0
+    private val started = AtomicBoolean(false)
 
     @Suppress("NewApi")
     fun next(): Boolean {
@@ -42,8 +45,29 @@ object GlassShaderWarmup {
             1 -> cache.obtainRuntimeShader("RefractionWithDispersion", RoundedRectRefractionWithDispersionShaderString)
             2 -> cache.obtainRuntimeShader("Default", DefaultHighlightShaderString)
             3 -> cache.obtainRuntimeShader("Ambient", AmbientHighlightShaderString)
+            4 -> cache.obtainRuntimeShader("GammaAdjustment", GammaAdjustmentShaderString)
             else -> return false
         }
-        return step < 4
+        return step < 5
+    }
+
+    /**
+     * Pre-compile all AGSL RuntimeShader objects off the UI thread at app startup so
+     * mid-range Adreno 619/6xx GPUs never hit multi-second first-frame shader compile stalls.
+     */
+    @Suppress("NewApi")
+    fun warmAllAsync() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (!started.compareAndSet(false, true)) return
+        Thread({
+            runCatching {
+                val cache = RuntimeShaderCacheImpl()
+                cache.obtainRuntimeShader("Refraction", RoundedRectRefractionShaderString)
+                cache.obtainRuntimeShader("RefractionWithDispersion", RoundedRectRefractionWithDispersionShaderString)
+                cache.obtainRuntimeShader("Default", DefaultHighlightShaderString)
+                cache.obtainRuntimeShader("Ambient", AmbientHighlightShaderString)
+                cache.obtainRuntimeShader("GammaAdjustment", GammaAdjustmentShaderString)
+            }
+        }, "box-agsl-warmup").apply { isDaemon = true }.start()
     }
 }

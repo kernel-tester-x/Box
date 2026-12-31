@@ -38,8 +38,8 @@ android {
     applicationId = "com.box.gallery"
     minSdk = 35
     targetSdk = 37
-    versionCode = 191
-    versionName = "1.8.0-test.16"
+    versionCode = 192
+    versionName = "1.8.0-test.17"
 
     // Needed for HuggingFace auth workflows.
     // Use the scheme of the "Redirect URLs" in HuggingFace app.
@@ -78,6 +78,15 @@ android {
   packaging {
     jniLibs {
       useLegacyPackaging = true
+      // Strip ~125 MB of unused vendor NPU/DSP blobs (Hexagon HTP V69-V81, MediaTek, Tensor)
+      // Box runs GGUF on Arm64 CPU+KleidiAI and LiteRT-LM on CPU/GPU.
+      excludes += listOf(
+        "**/libQnnHtp*.so",
+        "**/libQnnSystem.so",
+        "**/libLiteRtDispatch_Qualcomm.so",
+        "**/libLiteRtDispatch_MediaTek.so",
+        "**/libLiteRtDispatch_GoogleTensor.so",
+      )
     }
     dex {
       useLegacyPackaging = true
