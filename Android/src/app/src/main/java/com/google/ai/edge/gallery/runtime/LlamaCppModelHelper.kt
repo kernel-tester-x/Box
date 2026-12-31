@@ -46,11 +46,11 @@ object LlamaCppModelHelper : LlmModelHelper {
             }
             val maxFreq = freqs.max()
             val pCoreCount = freqs.count { it >= (maxFreq * 92L) / 100L }
-            // On 2-big + 6-little chips (like Snapdragon 6s Gen 3), 4 threads balances big-core
-            // decode with dual-channel LPDDR4X memory saturation; on 4+ big-core flagships, use pCoreCount (capped at 4-6).
+            // Pin decode strictly to P-cores (big/prime cores) so fast Cortex-A78/X cores never stall
+            // waiting at ggml layer barriers for slow in-order Cortex-A55 cores. Prompt prefill still uses 6 batchThreads.
             when {
                 pCoreCount >= 4 -> pCoreCount.coerceAtMost(6)
-                pCoreCount >= 2 -> 4
+                pCoreCount >= 2 -> pCoreCount
                 else -> totalCores.coerceIn(2, 4)
             }
         }.getOrElse {

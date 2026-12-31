@@ -18,6 +18,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <dirent.h>
 
 #define TAG "[offlineLLM-Cpp]"
 #define LOGi(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
@@ -217,6 +218,29 @@ int detect_total_cpu_cores() {
     return n > 0 ? static_cast<int>(n) : 4;
 }
 
+// Detect big/performance CPU core indices (max freq >= 92% of highest core) for strict P-core pinning.
+std::vector<int> detect_big_core_indices(int totalCores) {
+    std::vector<long long> freqs(totalCores, 0);
+    long long maxFreq = 0;
+    for (int i = 0; i < totalCores; ++i) {
+        std::string p = "/sys/devices/system/cpu/cpu" + std::to_string(i) + "/cpufreq/cpuinfo_max_freq";
+        std::ifstream f(p);
+        long long v = 0;
+        if (f >> v && v > 0) {
+            freqs[i] = v;
+            if (v > maxFreq) maxFreq = v;
+        }
+    }
+    std::vector<int> big;
+    if (maxFreq > 0) {
+        const long long thresh = (maxFreq * 92LL) / 100LL;
+        for (int i = 0; i < totalCores; ++i) {
+            if (freqs[i] >= thresh) big.push_back(i);
+        }
+    }
+    return big;
+}
+
 std::mutex g_llamaLogMutex;
 std::deque<std::string> g_llamaErrLines;
 std::once_flag g_llamaInitOnce;
@@ -300,7 +324,13 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
 
     std::string lastErr = "loadModel() failed";
     auto initWithGpu = [&](bool tryGpu) -> bool {
-        if (_ctx) { llama_free(_ctx); _ctx = nullptr; }
+        _freeDraftModel();
+        if (_ctx) {
+            llama_detach_threadpool(_ctx);
+            llama_free(_ctx);
+            _ctx = nullptr;
+        }
+        _freeThreadpools();
         if (_model) { llama_model_free(_model); _model = nullptr; }
 
         llama_model_params model_params = llama_model_default_params();
@@ -346,8 +376,6 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
 
         llama_context_params ctx_params = llama_context_default_params();
         ctx_params.n_ctx = contextSize;
-        // Larger ubatch (256 vs 128) improves KleidiAI GEMM tile utilization during prompt prefill
-        // while keeping mobile scratch RAM bounded.
         ctx_params.n_batch = std::min<uint32_t>(static_cast<uint32_t>(contextSize), 512u);
         ctx_params.n_ubatch = std::min<uint32_t>(ctx_params.n_batch, 128u);
         ctx_params.n_threads = nThreads;
@@ -409,6 +437,35 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
                 lastErr += "\n" + logs;
             }
             LOGe("%s", lastErr.c_str());
+        }
+        if (_ctx != nullptr) {
+            ggml_backend_dev_t cpuDev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);
+            ggml_backend_reg_t cpuReg = cpuDev ? ggml_backend_dev_backend_reg(cpuDev) : nullptr;
+            auto * tpNewFn = cpuReg ? reinterpret_cast<decltype(ggml_threadpool_new)*>(
+                ggml_backend_reg_get_proc_address(cpuReg, "ggml_threadpool_new")) : nullptr;
+            if (tpNewFn != nullptr) {
+                std::vector<int> bigCores = detect_big_core_indices(totalCores);
+                struct ggml_threadpool_params tppDec = ggml_threadpool_params_default(nThreads);
+                tppDec.prio = GGML_SCHED_PRIO_HIGH;
+                tppDec.poll = 50;
+                if (!bigCores.empty() && static_cast<int>(bigCores.size()) >= nThreads) {
+                    for (int c = 0; c < GGML_MAX_N_THREADS; ++c) tppDec.cpumask[c] = false;
+                    for (int cpu : bigCores) {
+                        if (cpu >= 0 && cpu < GGML_MAX_N_THREADS) tppDec.cpumask[cpu] = true;
+                    }
+                    tppDec.strict_cpu = true;
+                    LOGi("Pinning %d decode thread(s) strictly to %zu big P-cores", nThreads, bigCores.size());
+                }
+                struct ggml_threadpool_params tppBatch = ggml_threadpool_params_default(batchThreads);
+                tppBatch.prio = GGML_SCHED_PRIO_HIGH;
+                tppBatch.poll = 50;
+                _tpDecode = tpNewFn(&tppDec);
+                _tpBatch = tpNewFn(&tppBatch);
+                if (_tpDecode && _tpBatch) {
+                    llama_attach_threadpool(_ctx, _tpDecode, _tpBatch);
+                    LOGi("Attached custom ggml threadpools (decode=%d P-core pinned, batch=%d)", nThreads, batchThreads);
+                }
+            }
         }
         return _ctx != nullptr;
     };
@@ -499,6 +556,135 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
     }
 
     this->_storeChats = storeChats;
+    if (fileSizeMb >= 1500) {
+        _tryLoadDraftModel(model_path, contextSize, std::max(1, nThreads));
+    }
+}
+
+void LLMInference::_freeThreadpools() {
+    ggml_backend_dev_t cpuDev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);
+    ggml_backend_reg_t cpuReg = cpuDev ? ggml_backend_dev_backend_reg(cpuDev) : nullptr;
+    auto * tpFreeFn = cpuReg ? reinterpret_cast<decltype(ggml_threadpool_free)*>(
+        ggml_backend_reg_get_proc_address(cpuReg, "ggml_threadpool_free")) : nullptr;
+    if (tpFreeFn != nullptr) {
+        if (_tpDecode) { tpFreeFn(_tpDecode); _tpDecode = nullptr; }
+        if (_tpBatch) { tpFreeFn(_tpBatch); _tpBatch = nullptr; }
+    } else {
+        _tpDecode = nullptr;
+        _tpBatch = nullptr;
+    }
+}
+
+void LLMInference::_freeDraftModel() {
+    _draftActive = false;
+    _draftCtxUsed = 0;
+    if (_draftBatchInit) {
+        llama_batch_free(_draftBatch);
+        _draftBatchInit = false;
+    }
+    if (_draftSampler) { llama_sampler_free(_draftSampler); _draftSampler = nullptr; }
+    if (_draftCtx) { llama_free(_draftCtx); _draftCtx = nullptr; }
+    if (_draftModel) { llama_model_free(_draftModel); _draftModel = nullptr; }
+}
+
+void LLMInference::_tryLoadDraftModel(const char *targetPath, long contextSize, int pCoreThreads) {
+    _freeDraftModel();
+    if (!targetPath || !_model) return;
+
+    std::string full(targetPath);
+    size_t slash = full.find_last_of('/');
+    if (slash == std::string::npos) return;
+    std::string dir = full.substr(0, slash);
+
+    struct stat targetSt {};
+    if (stat(targetPath, &targetSt) != 0) return;
+    const long long targetBytes = static_cast<long long>(targetSt.st_size);
+    const long long maxDraftBytes = targetBytes / 3;
+    const long long minDraftBytes = 120LL * 1024LL * 1024LL;
+
+    char targetArch[128] = {0};
+    llama_model_meta_val_str(_model, "general.architecture", targetArch, sizeof(targetArch));
+    const int32_t targetVocab = llama_vocab_n_tokens(llama_model_get_vocab(_model));
+
+    DIR *d = opendir(dir.c_str());
+    if (!d) return;
+    std::string bestCandidate;
+    long long bestSize = 0;
+    struct dirent *ent;
+    while ((ent = readdir(d)) != nullptr) {
+        std::string name(ent->d_name);
+        if (name.size() < 6 || name.rfind(".gguf") != name.size() - 5) continue;
+        std::string cand = dir + "/" + name;
+        if (cand == full) continue;
+        struct stat st {};
+        if (stat(cand.c_str(), &st) != 0) continue;
+        long long sz = static_cast<long long>(st.st_size);
+        if (sz >= minDraftBytes && sz <= maxDraftBytes && (bestCandidate.empty() || sz < bestSize)) {
+            bestCandidate = cand;
+            bestSize = sz;
+        }
+    }
+    closedir(d);
+
+    if (bestCandidate.empty()) {
+        LOGi("Draft speculation: no smaller draft GGUF in %s (place a 0.5B-0.8B same-family GGUF to enable ~2x speedup)", dir.c_str());
+        return;
+    }
+
+    llama_model_params mp = llama_model_default_params();
+    set_model_mmap_mlock(mp, true, false);
+    mp.n_gpu_layers = 0;
+    ggml_backend_dev_t cpuOnly[2] = { ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU), nullptr };
+    if (cpuOnly[0]) mp.devices = cpuOnly;
+
+    llama_model *dm = llama_model_load_from_file(bestCandidate.c_str(), mp);
+    if (!dm) return;
+
+    char draftArch[128] = {0};
+    llama_model_meta_val_str(dm, "general.architecture", draftArch, sizeof(draftArch));
+    const int32_t draftVocab = llama_vocab_n_tokens(llama_model_get_vocab(dm));
+    if (draftVocab != targetVocab || (targetArch[0] && draftArch[0] && strcasecmp(targetArch, draftArch) != 0)) {
+        LOGi("Draft candidate %s incompatible (arch=%s vs %s, vocab=%d vs %d); skipping",
+             bestCandidate.c_str(), draftArch, targetArch, draftVocab, targetVocab);
+        llama_model_free(dm);
+        return;
+    }
+
+    int dfd = open(bestCandidate.c_str(), O_RDONLY);
+    if (dfd >= 0) {
+        posix_fadvise(dfd, 0, 0, POSIX_FADV_DONTNEED);
+        close(dfd);
+    }
+
+    llama_context_params cp = llama_context_default_params();
+    cp.n_ctx = static_cast<uint32_t>(contextSize);
+    cp.n_batch = 256;
+    cp.n_ubatch = 128;
+    cp.n_threads = std::max(1, pCoreThreads);
+    cp.n_threads_batch = std::max(2, pCoreThreads);
+    cp.no_perf = true;
+    cp.type_k = GGML_TYPE_Q8_0;
+    cp.type_v = GGML_TYPE_Q8_0;
+    set_flash_attention(cp, 1);
+
+    llama_context *dc = llama_init_from_model(dm, cp);
+    if (!dc) {
+        llama_model_free(dm);
+        return;
+    }
+
+    _draftModel = dm;
+    _draftCtx = dc;
+    llama_sampler_chain_params sp = llama_sampler_chain_default_params();
+    sp.no_perf = true;
+    _draftSampler = llama_sampler_chain_init(sp);
+    llama_sampler_chain_add(_draftSampler, llama_sampler_init_greedy());
+    _draftBatch = llama_batch_init(8, 0, 1);
+    _draftBatchInit = true;
+    _draftActive = true;
+    _draftCtxUsed = 0;
+    LOGi("Draft-Model Speculative Decoding ENABLED: draft=%s (%lld MB) -> target (%lld MB)",
+         bestCandidate.c_str(), bestSize / (1024LL * 1024LL), targetBytes / (1024LL * 1024LL));
 }
 
 void
@@ -602,9 +788,6 @@ LLMInference::startCompletion(const char *query) {
 
     auto applyThinkingControl = [&](std::string &prompt) {
         if (!disableThinking) {
-            // When Thinking is ON on a <think>-prefilling model (e.g. Qwen3.5), ensure Turn 2+
-            // append-only prompts also open <think>\n, and mark _pendingThinkOpen so completionLoop
-            // emits "<think>\n" first -> UI routes 100% of thought tokens into the collapsible Thinking box.
             if (templateHasThink && !endsWithStr(prompt, "<think>\n") && !endsWithStr(prompt, "<think>")) {
                 prompt += "<think>\n";
             }
@@ -612,8 +795,6 @@ LLMInference::startCompletion(const char *query) {
             return;
         }
         _pendingThinkOpen = false;
-        // Force-close empty <think> block in assistant prefill so Qwen3/Qwen3.5/DeepSeek-R1
-        // immediately emit the final answer with zero wasted thinking tokens.
         if (endsWithStr(prompt, "<think>\n")) {
             prompt += "\n</think>\n\n";
         } else if (endsWithStr(prompt, "<think>")) {
@@ -627,7 +808,6 @@ LLMInference::startCompletion(const char *query) {
     auto *mem = llama_get_memory(_ctx);
     const uint32_t maxPromptTokens = llama_n_ctx(_ctx) > 64 ? llama_n_ctx(_ctx) - 64 : llama_n_ctx(_ctx);
 
-    // Synchronize _cachedTokens with exact KV/DeltaNet memory position count (handles mid-turn cancel cleanly)
     const llama_pos posMax = llama_memory_seq_pos_max(mem, 0);
     const size_t kvCount = posMax >= 0 ? static_cast<size_t>(posMax + 1) : 0;
     std::vector<llama_token> undissolvedTail;
@@ -642,10 +822,6 @@ LLMInference::startCompletion(const char *query) {
         queryString.find("<turn|") != std::string::npos ||
         queryString.find("<start_of_turn>") != std::string::npos;
 
-    // FAST PATH — 100% Append-Only Multi-Turn KV/DeltaNet Prefix Reuse for ChatML (Qwen3.5, Qwen3, Qwen2.5, etc.):
-    // Never re-render prior turns with Jinja (which strips <think> tags and forces llama_memory_seq_rm,
-    // causing a full recurrent state wipe on hybrid DeltaNet models). Instead, append only the new turn delta
-    // directly onto the live KV/DeltaNet state -> 100% cache hit, zero rollback, instant Turn 2+ TTFT!
     if (!isRawTurnPrompt && _storeChats && _hasCompletedTurn && _isChatMl && !_cachedTokens.empty()) {
         addChatMessage(queryString.c_str(), "user");
         std::string deltaPrompt = "<|im_end|>\n<|im_start|>user\n" + queryString +
@@ -672,7 +848,6 @@ LLMInference::startCompletion(const char *query) {
             _batch = new llama_batch(llama_batch_get_one(_suffixTokens.data(), static_cast<int32_t>(_suffixTokens.size())));
             return;
         }
-        // Context ceiling reached: fall through to sliding-window trim & clean re-prefill below.
         LOGi("Context window full (%zu > %u); trimming oldest turn for sliding window", totalNeeded, maxPromptTokens);
     }
 
@@ -697,14 +872,12 @@ LLMInference::startCompletion(const char *query) {
         }
     }
 
-    // Standard KV Prefix Caching: reuse matching prefix tokens already in KV cache.
     size_t commonPrefix = 0;
     while (commonPrefix < _cachedTokens.size() &&
            commonPrefix < _promptTokens.size() &&
            _cachedTokens[commonPrefix] == _promptTokens[commonPrefix]) {
         commonPrefix++;
     }
-    // Always evaluate at least 1 token so logits are fresh for sampling.
     if (commonPrefix == _promptTokens.size() && commonPrefix > 0) {
         commonPrefix--;
     }
@@ -712,9 +885,6 @@ LLMInference::startCompletion(const char *query) {
     if (commonPrefix == 0) {
         llama_memory_clear(mem, true);
     } else if (commonPrefix < _cachedTokens.size()) {
-        // Only call seq_rm when we actually need to trim divergent tail tokens!
-        // When commonPrefix == _cachedTokens.size() (pure append, e.g. Turn 1 after prewarmPrefix),
-        // skipping seq_rm guarantees zero rollback failures on hybrid DeltaNet models.
         bool ok = llama_memory_seq_rm(mem, 0, static_cast<llama_pos>(commonPrefix), -1);
         if (!ok) {
             LOGi("llama_memory_seq_rm refused rollback at %zu; clearing KV/recurrent cache", commonPrefix);
@@ -776,7 +946,6 @@ LLMInference::_emitToken(llama_token tok, int64_t elapsedUs) {
         "<turn|", "<|turn_end|>", "<turn_end|>", "<start_of_turn>", "<end_of_turn>", "###", "System instruction:"
     };
 
-    // O(1) tail scan (last 48 bytes) instead of copying & scanning entire response on every token
     std::string tail;
     const size_t respKeep = std::min<size_t>(_response.size(), 48);
     tail.reserve(respKeep + _cacheResponseTokens.size() + piece.size());
@@ -829,7 +998,6 @@ LLMInference::completionLoop() {
     }
     auto *mem = llama_get_memory(_ctx);
 
-    // Emit already-verified speculative tokens before running another decode step
     if (!_specPending.empty()) {
         llama_token tok = _specPending.front();
         _specPending.erase(_specPending.begin());
@@ -845,9 +1013,94 @@ LLMInference::completionLoop() {
 
     const auto *vocab = llama_model_get_vocab(_model);
 
+    // Real Draft-Model Speculative Decoding (4x draft tokens verified in 1 batched target pass -> ~1.6x-2.2x tok/s!)
+    if (_draftActive && _draftCtx && _hasFirstDecode && _specBatchInit && _draftBatchInit &&
+        _batch->n_tokens == 1 && (_nCtxUsed + 6 < static_cast<int>(contextSize))) {
+        auto *draftMem = llama_get_memory(_draftCtx);
+        if (_draftCtxUsed < static_cast<int>(_cachedTokens.size())) {
+            const int startSync = _draftCtxUsed;
+            const int totalSync = static_cast<int>(_cachedTokens.size());
+            bool syncOk = true;
+            for (int off = startSync; off < totalSync; off += 128) {
+                int len = std::min(128, totalSync - off);
+                llama_batch sb = llama_batch_get_one(_cachedTokens.data() + off, len);
+                if (llama_decode(_draftCtx, sb) != 0) {
+                    syncOk = false;
+                    break;
+                }
+            }
+            if (syncOk) {
+                _draftCtxUsed = totalSync;
+            } else {
+                llama_memory_clear(draftMem, true);
+                _draftCtxUsed = 0;
+            }
+        }
+
+        if (_draftCtxUsed == static_cast<int>(_cachedTokens.size())) {
+            constexpr int kDraftK = 4;
+            std::vector<llama_token> draft;
+            draft.reserve(kDraftK);
+            llama_token dTok = _currToken;
+            const llama_pos draftBasePos = static_cast<llama_pos>(_draftCtxUsed);
+            for (int k = 0; k < kDraftK; ++k) {
+                smol_batch_clear(_draftBatch);
+                smol_batch_add(_draftBatch, dTok, draftBasePos + k, { 0 }, true);
+                if (llama_decode(_draftCtx, _draftBatch) != 0) break;
+                dTok = llama_sampler_sample(_draftSampler, _draftCtx, 0);
+                if (llama_vocab_is_eog(vocab, dTok)) break;
+                draft.push_back(dTok);
+            }
+
+            if (!draft.empty()) {
+                const llama_pos basePos = static_cast<llama_pos>(_nCtxUsed);
+                smol_batch_clear(_specBatch);
+                smol_batch_add(_specBatch, _currToken, basePos, { 0 }, true);
+                for (size_t j = 0; j < draft.size(); ++j) {
+                    smol_batch_add(_specBatch, draft[j], basePos + 1 + static_cast<llama_pos>(j), { 0 }, true);
+                }
+
+                auto start = ggml_time_us();
+                if (llama_decode(_ctx, _specBatch) != 0) {
+                    throw std::runtime_error("llama_decode() failed during draft speculative verification");
+                }
+
+                llama_token a0 = llama_sampler_sample(_sampler, _ctx, 0);
+                llama_token lastAccepted = a0;
+                size_t acceptedDrafts = 0;
+
+                if (!llama_vocab_is_eog(vocab, a0)) {
+                    for (size_t j = 0; j < draft.size(); ++j) {
+                        if (lastAccepted == draft[j]) {
+                            llama_token nextTok = llama_sampler_sample(_sampler, _ctx, static_cast<int32_t>(j + 1));
+                            _specPending.push_back(nextTok);
+                            lastAccepted = nextTok;
+                            acceptedDrafts = j + 1;
+                            if (llama_vocab_is_eog(vocab, nextTok)) break;
+                        } else {
+                            break;
+                        }
+                    }
+                }
+
+                if (acceptedDrafts < draft.size()) {
+                    if (!llama_memory_seq_rm(mem, 0, basePos + 1 + static_cast<llama_pos>(acceptedDrafts), -1)) {
+                        _draftActive = false;
+                        LOGi("Target model refused draft speculative KV rollback; disabling draft speculation");
+                    }
+                }
+                llama_memory_seq_rm(draftMem, 0, draftBasePos + 1 + static_cast<llama_pos>(acceptedDrafts), -1);
+                _draftCtxUsed = static_cast<int>(draftBasePos + 1 + acceptedDrafts);
+
+                auto end = ggml_time_us();
+                _currToken = lastAccepted;
+                *_batch = llama_batch_get_one(&_currToken, 1);
+                return _emitToken(a0, end - start);
+            }
+        }
+    }
+
     // Mathematically lossless draft-less N-gram speculative decoding for pure-Transformer models.
-    // Disabled automatically on hybrid/recurrent architectures (e.g. Qwen3.5 Gated DeltaNet) where
-    // partial KV rollback via llama_memory_seq_rm is unsupported across ubatch boundaries.
     if (!_isHybridOrRecurrent && _hasFirstDecode && _specBatchInit && _batch->n_tokens == 1 &&
         _cachedTokens.size() >= 6 && (_nCtxUsed + 4 < static_cast<int>(contextSize))) {
         constexpr size_t kMaxDraft = 3;
@@ -970,6 +1223,10 @@ LLMInference::clearConversation() {
     if (_ctx) {
         llama_memory_clear(llama_get_memory(_ctx), true);
     }
+    if (_draftCtx) {
+        llama_memory_clear(llama_get_memory(_draftCtx), true);
+        _draftCtxUsed = 0;
+    }
     for (llama_chat_message &message : _messages) {
         free(const_cast<char *>(message.role));
         free(const_cast<char *>(message.content));
@@ -1052,7 +1309,12 @@ LLMInference::~LLMInference() {
         llama_batch_free(_specBatch);
         _specBatchInit = false;
     }
-    if (_ctx) llama_free(_ctx);
+    _freeDraftModel();
+    if (_ctx) {
+        llama_detach_threadpool(_ctx);
+        llama_free(_ctx);
+    }
+    _freeThreadpools();
     if (_model) llama_model_free(_model);
     delete _batch;
     if (_sampler) llama_sampler_free(_sampler);

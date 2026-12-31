@@ -3,6 +3,7 @@
 
 #include "llama.h"
 #include "ggml.h"
+#include "ggml-cpu.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -29,6 +30,20 @@ private:
     llama_context *_ctx = nullptr;
     llama_sampler *_sampler = nullptr;
     llama_batch *_batch = nullptr;
+
+    // Big-core P-core pinned decode threadpool + multi-core prefill threadpool
+    ggml_threadpool_t _tpDecode = nullptr;
+    ggml_threadpool_t _tpBatch = nullptr;
+
+    // Auto-detected Draft-Model Speculative Decoding (e.g. Qwen3.5-0.8B drafting for Qwen3.5-4B)
+    llama_model *_draftModel = nullptr;
+    llama_context *_draftCtx = nullptr;
+    llama_sampler *_draftSampler = nullptr;
+    llama_batch _draftBatch{};
+    bool _draftBatchInit = false;
+    bool _draftActive = false;
+    int _draftCtxUsed = 0;
+
     llama_token _currToken = 0;
 
     std::vector<llama_chat_message> _messages;
@@ -63,6 +78,9 @@ private:
 
     std::string _emitToken(llama_token tok, int64_t elapsedUs);
     static bool _isValidUtf8(const char *response);
+    void _freeThreadpools();
+    void _freeDraftModel();
+    void _tryLoadDraftModel(const char *targetPath, long contextSize, int pCoreThreads);
 };
 
 #endif // LLMINFERENCE_H
